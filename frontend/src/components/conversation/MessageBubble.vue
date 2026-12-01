@@ -488,10 +488,13 @@
             class="failed-reason"
           >{{ failedReason }}</span>
           <button
+            type="button"
             class="retry-btn"
-            title="重试发送"
+            title="重新傳送這則訊息"
             @click.stop="handleRetry"
-          />
+          >
+            重試
+          </button>
         </div>
 
         <!-- Default状态 -->
@@ -927,8 +930,11 @@
   // - showActions, showActionsMenu state
 
 // Server-provided send error (stored in metadata.error by handleMessageFailed), e.g. Shopee's 「尚未開通…發訊權限」
+// The conversation-room endpoint returns metadata as a JSON string; the REST list returns an object.
 const failedReason = computed(() => {
-  const err = (props.message.metadata as Record<string, unknown> | null | undefined)?.error
+  const raw = props.message.metadata as unknown
+  const meta = typeof raw === 'string' ? (() => { try { return JSON.parse(raw) as unknown } catch { return null } })() : raw
+  const err = meta && typeof meta === 'object' ? (meta as Record<string, unknown>).error : undefined
   return typeof err === 'string' ? err : ''
 })
 </script>

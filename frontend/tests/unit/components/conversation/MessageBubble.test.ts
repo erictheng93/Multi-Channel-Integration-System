@@ -487,6 +487,15 @@ describe('MessageBubble.vue', () => {
       expect(wrapper.find('.status-delivered').exists()).toBe(false)
     })
 
+    it('reads the failure reason from string metadata too (conversation-room endpoint)', () => {
+      const wrapper = mountBubble({
+        senderType: 'agent',
+        deliveryStatus: 'failed',
+        metadata: JSON.stringify({ error: '蝦皮發送失敗（x）' }) as unknown as Message['metadata'],
+      })
+      expect(wrapper.find('.failed-reason').text()).toBe('蝦皮發送失敗（x）')
+    })
+
     it('shows failed icon for failed delivery status', () => {
       const wrapper = mountBubble(
         {
