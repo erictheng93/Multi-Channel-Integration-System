@@ -68,14 +68,19 @@ shopeeOAuthRouter.get('/authorize-url', jwtAuth, requireAdmin(), async (c) => {
   const state = crypto.randomUUID();
   const payload: OAuthState = { teamId, agentId: String(c.get('user').id), env: app.env };
   await c.env.CACHE.put(stateKey(state), JSON.stringify(payload), { expirationTtl: STATE_TTL_SECONDS });
-  const redirectUri = `${getBackendUrlFromContext(c)}${SHOPEE_OAUTH_CALLBACK_PATH}`;
+  // state rides inside redirect_uri: Shopee appends code/shop_id to it but does not echo a separate state param.
+  const redirectUri = `${getBackendUrlFromContext(c)}${SHOPEE_OAUTH_CALLBACK_PATH}?state=${state}`;
   return c.json({ success: true, data: { url: buildAuthorizationUrl(app, redirectUri, state) } });
 });
 
 shopeeOAuthRouter.get('/oauth/callback', async (c) => {
   const { code, shop_id: shopIdParam, state, main_account_id: mainAccountId } = c.req.query();
 
-  if (!state || !UUID_RE.test(state)) {return redirectToChannels(c, 'invalid_state');}
+  if (!state || !UUID_RE.test(state)) {
+    // Names only: values carry the one-time code.
+    log.warn('Shopee OAuth callback without a valid state', { params: Object.keys(c.req.query()) });
+    return redirectToChannels(c, 'invalid_state');
+  }
   const raw = await c.env.CACHE.get(stateKey(state));
   if (!raw) {return redirectToChannels(c, 'invalid_state');}
   // shortcut: get+delete is not atomic; a racing replay still fails at Shopee because the code is single-use.

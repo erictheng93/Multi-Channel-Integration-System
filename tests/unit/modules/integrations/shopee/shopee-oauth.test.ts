@@ -42,8 +42,9 @@ describe('GET /authorize-url', () => {
     const body = (await res.json()) as { success: boolean; data: { url: string } };
     expect(body.success).toBe(true);
     const url = new URL(body.data.url);
-    expect(url.searchParams.get('redirect_uri')).toBe('https://api.example.test/api/integrations/shopee/oauth/callback');
     const state = url.searchParams.get('state')!;
+    // The callback must get state back even if Shopee only appends code/shop_id to redirect_uri.
+    expect(url.searchParams.get('redirect_uri')).toBe(`https://api.example.test/api/integrations/shopee/oauth/callback?state=${state}`);
     expect(JSON.parse(env.CACHE.store.get(`shopee:oauth:state:${state}`)!)).toEqual({ teamId: 7, agentId: 'agent-1', env: 'sandbox' });
   });
 
