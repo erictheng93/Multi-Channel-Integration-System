@@ -72,7 +72,7 @@ shopeeOAuthRouter.get('/authorize-url', jwtAuth, requireAdmin(), async (c) => {
   const state = crypto.randomUUID();
   const payload: OAuthState = { teamId, agentId: String(c.get('user').id), env: app.env };
   await c.env.CACHE.put(stateKey(state), JSON.stringify(payload), { expirationTtl: STATE_TTL_SECONDS });
-  // state rides inside redirect_uri: Shopee appends code/shop_id to it but does not echo a separate state param.
+  // state also rides inside redirect_uri. Shopee does echo its own state param too (seen 2026-12-01); both carry the same value.
   const redirectUri = `${getBackendUrlFromContext(c)}${SHOPEE_OAUTH_CALLBACK_PATH}?state=${state}`;
   return c.json({ success: true, data: { url: buildAuthorizationUrl(app, redirectUri, state) } });
 });
