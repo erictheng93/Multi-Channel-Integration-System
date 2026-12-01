@@ -52,6 +52,16 @@ describe('ChannelManagement Shopee', () => {
     expect(wrapper.findAll('button').some(b => b.text() === '重新授權')).toBe(false)
   })
 
+  it('names the card after the shop and shows authorization instead of credential verification', async () => {
+    h.list.mockResolvedValue({ success: true, data: [shop('active')] })
+    const wrapper = await mountPage()
+    const card = wrapper.text()
+    expect(card).toContain('測試商店')
+    expect(card).not.toContain('尚未命名')
+    expect(card).not.toContain('未驗證')
+    expect(card).not.toContain('已驗證')
+  })
+
   it('shows a notice from ?shopee=error and cleans the query', async () => {
     h.list.mockResolvedValue({ success: true, data: [] })
     h.query = { shopee: 'error', reason: 'access_denied', keep: '1' }

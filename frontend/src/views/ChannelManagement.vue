@@ -238,7 +238,14 @@
             <div class="chname">
               <b>{{ channelHeading(channel) }}</b>
               <span>{{ isUnnamed(channel) ? '尚未命名' : PLATFORM_KIND[channel.platform] }}</span>
+              <!-- Shopee is verified by OAuth, not by the credential check: show its authorization status instead -->
               <span
+                v-if="channel.platform === 'shopee'"
+                class="ui-pill hd-pill"
+                :class="`ui-pill-${SHOPEE_AUTH_TONES[shopeeInfo(channel).status]}`"
+              >{{ shopeeInfo(channel).statusLabel }}</span>
+              <span
+                v-else
                 class="ui-pill hd-pill"
                 :class="channel.isVerified ? 'ui-pill-green' : 'ui-pill-orange'"
               >{{ channel.isVerified ? '已驗證' : '未驗證' }}</span>
@@ -423,6 +430,7 @@
 
           <div class="pills">
             <span
+              v-if="channel.platform !== 'shopee'"
               class="ui-pill"
               :class="channel.isVerified ? 'ui-pill-green' : 'ui-pill-orange'"
             >{{ channel.isVerified ? '已驗證' : '未驗證' }}</span>
@@ -624,15 +632,19 @@ onMounted(() => {
 
 const problemIds = computed(() => new Set(problemChannels.value.map(c => c.id)))
 
-/** Optional display name lives in configMetadata.name; fall back to the platform. */
-function channelTitle(channel: ChannelIntegration): string {
+/** Display name: configMetadata.name, or for Shopee the shop name from the authorization (its card has no edit form). */
+function channelName(channel: ChannelIntegration): string {
   const name = channel.configMetadata?.name
-  return typeof name === 'string' && name.trim() ? name.trim() : `${PLATFORM_KIND[channel.platform]}（未命名）`
+  if (typeof name === 'string' && name.trim()) { return name.trim() }
+  return channel.platform === 'shopee' ? shopeeInfo(channel).shopName : ''
+}
+
+function channelTitle(channel: ChannelIntegration): string {
+  return channelName(channel) || `${PLATFORM_KIND[channel.platform]}（未命名）`
 }
 
 function isUnnamed(channel: ChannelIntegration): boolean {
-  const name = channel.configMetadata?.name
-  return !(typeof name === 'string' && name.trim())
+  return !channelName(channel)
 }
 
 /** Card heading: the display name, or the plain platform name when none was given (a prompt offers to name it) */
