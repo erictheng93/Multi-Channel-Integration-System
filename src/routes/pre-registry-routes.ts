@@ -10,7 +10,6 @@ import websocketDashboardApp from '@modules/websocket/handlers/websocket-dashboa
 import websocketMainHandler from '@modules/websocket/handlers/websocket-main';
 import teamPresenceHandler from '@modules/websocket/handlers/team-presence';
 import { getConfigCheck } from '@modules/system/handlers/health-main';
-import { comparisonAPI } from '@modules/analytics/handlers/comparison-api';
 import kvOptimizationMonitoringHandler from '@modules/system/handlers/kv-optimization-monitoring';
 import monitoringMainHandler from '@modules/monitoring/handlers/monitoring-main';
 import corsMonitoringHandler from '@modules/monitoring/handlers/cors-monitoring';
@@ -147,13 +146,6 @@ export function registerPreRegistryRoutes(app: Hono<{ Bindings: Bindings }>): vo
       'GET /api/r2-public/:folder/:filename (public, CORS enabled)',
       'OPTIONS /api/r2-public/:folder/:filename (CORS preflight)'
     ]
-  });
-
-  // Org-wide aggregates: admin only, like the rest of /api/analytics
-  app.use('/api/analytics/comparison/*', jwtAuth, requireAdmin());
-  app.route('/api/analytics/comparison', comparisonAPI);
-  log.info('Analytics Comparison API registered', {
-    endpoints: ['/api/analytics/comparison/* (with internal OPTIONS handler)']
   });
 
   app.route('/api/monitoring/kv', kvOptimizationMonitoringHandler);

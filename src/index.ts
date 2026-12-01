@@ -253,10 +253,6 @@ app.get('/join', async (c) => {
   }
 });
 
-// ==================== Analytics Comparison API ====================
-// Period comparison endpoints have been pre-registered (lines 162-167)
-// to prevent the main /api/analytics/* handler from intercepting them
-
 // ==================== WebSocket Real-time System ====================
 // WebSocket routes are now managed by the Unified Route Registry (src/core/route-config.ts)
 // This prevents duplicate mounting and ensures consistent auth handling
@@ -270,10 +266,8 @@ log.info('WebSocket routes managed by Unified Route Registry');
 // Realtime, Queue Monitor
 // 這些模組現在通過 RouteRegistry 自動註冊
 
-// Realtime + Queue monitor — fine-grained routers
-import realtimeRouter from './handlers/realtime-router';
+// Queue monitor — fine-grained router
 import queueMonitorRouter from './handlers/queue-monitor-router';
-app.route('/api/realtime', realtimeRouter);
 
 // 活動記錄路由
 // Only register the main activities handler here

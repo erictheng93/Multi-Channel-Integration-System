@@ -10,8 +10,6 @@ import {
   systemMainHandler,
   customerMainHandler,
   tagMainHandler,
-  sessionMainHandler,
-  agentMainHandler,
   notificationMainHandler,
   healthMainHandler
 } from '../handlers';
@@ -24,9 +22,6 @@ import fileMainHandler from '@modules/file-management/handlers/file-main';
 import { autoReplyRulesHandler, autoReplySchedulesHandler, autoReplyLogsHandler, autoReplyStatsHandler } from '../modules/auto-reply/handlers';
 
 // Import additional handlers
-import { analyticsHandler } from '@modules/analytics/handlers/analytics-main';
-import { dashboardHandler } from '@modules/analytics/handlers/dashboard-main';
-import { realtimeDashboardHandler } from '@modules/analytics/handlers/realtime-dashboard-main';
 import reportsHandler from '@modules/reports/handlers/reports-main';
 import websocketAnalyticsHandler from '@modules/websocket/handlers/websocket-analytics-main';
 import alertConfigHandler from '@modules/system/handlers/alert-config-management';
@@ -185,24 +180,6 @@ const collaborationGroup = createRouteGroup({
       version: '1.1.0',
       dependencies: ['auth'],
       healthCheck: '/health'
-    }),
-    createRouteModule({
-      name: 'agents',
-      path: '',
-      handler: agentMainHandler(),
-      description: 'Agent Management',
-      version: '1.0.0',
-      dependencies: ['auth', 'teams'],
-      healthCheck: '/agents/health'
-    }),
-    createRouteModule({
-      name: 'sessions',
-      path: '/sessions',
-      handler: sessionMainHandler,
-      description: 'Session Management',
-      version: '1.0.0',
-      dependencies: ['auth', 'conversations'],
-      healthCheck: '/health'
     })
   ]
 });
@@ -246,33 +223,6 @@ const monitoringGroup = createRouteGroup({
   description: 'System Monitoring and Analytics',
   modules: [
     createRouteModule({
-      name: 'analytics',
-      path: '/analytics',
-      handler: analyticsHandler,
-      description: 'Analytics Module',
-      version: '1.0.0',
-      dependencies: ['auth'],
-      healthCheck: '/health'
-    }),
-    createRouteModule({
-      name: 'analytics-dashboard',
-      path: '/analytics/dashboard',
-      handler: dashboardHandler,
-      description: 'Analytics Dashboard',
-      version: '1.0.0',
-      dependencies: ['auth', 'analytics'],
-      healthCheck: '/health'
-    }),
-    createRouteModule({
-      name: 'analytics-realtime',
-      path: '/analytics/realtime',
-      handler: realtimeDashboardHandler,
-      description: 'Realtime Analytics Dashboard',
-      version: '1.0.0',
-      dependencies: ['auth', 'analytics'],
-      healthCheck: '/health'
-    }),
-    createRouteModule({
       name: 'reports',
       path: '/reports',
       handler: reportsHandler,
@@ -311,8 +261,6 @@ const realtimeGroup = createRouteGroup({
       dependencies: ['auth'], // websocket dependency removed as it's manually registered
       healthCheck: '/health'
     }),
-    // Note: Realtime routes are registered directly in src/index.ts (lines 1143-1154)
-    // for explicit endpoint control. This module is intentionally not included here.
   ]
 });
 

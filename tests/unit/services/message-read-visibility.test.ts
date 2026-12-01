@@ -1,10 +1,8 @@
 import SQLite from 'better-sqlite3'
 import { getTableColumns, getTableName } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createDbClient } from '@/db/drizzle-factory'
 import { messages, fileAttachments, conversations, customers, teams, conversationReadStates, agents, agentTeams } from '@/db/schema'
 import type { Bindings } from '@/types'
-import type { ConversationSession } from '@/modules/session/types/session-types'
 
 // Keep the existing Node test setup; queries run against real SQLite through
 // Drizzle's D1 adapter rather than mocked query results.
@@ -28,7 +26,6 @@ vi.mock('@/utils/file-url', () => ({
 }))
 
 import { CustomerMessageDO } from '@/durable-objects/CustomerMessageDO'
-import { SessionMessageService } from '@/modules/session/services/session-message-service'
 import { LatestMessageCache } from '@/services/latest-message-cache'
 import conversationQueriesHandler from '@/modules/conversations/handlers/conversation-queries'
 
@@ -120,25 +117,6 @@ describe('soft-deleted message read visibility', () => {
     expect(await load('?before=m3')).toEqual({ success: true, messages: [], hasMore: false })
   })
 
-  it('keeps session totals and pages consistent with the visible messages', async () => {
-    const service = new SessionMessageService(createDbClient(env.DB))
-    const getSession = async () => ({ id: 'session-1' }) as ConversationSession
-    const page = await service.getMessages('session-1', 2, 2, getSession)
-    expect(page.messages.map(message => message.id)).toEqual(['m4', 'm5'])
-    expect(page.messageCount).toBe(4)
-    expect(page.pagination).toMatchObject({ total: 4, totalPages: 2, hasNext: false })
-  })
-
-  it('does not reuse the sequence of a deleted last message', async () => {
-    sqlite.exec("UPDATE messages SET deleted_at = 'deleted' WHERE id = 'm5'")
-    const service = new SessionMessageService(createDbClient(env.DB))
-    const added = await service.addMessage('session-1', {
-      conversationId: 'conv-1', senderType: 'customer', senderId: '1',
-      content: 'new', messageType: 'text'
-    }, async () => ({ id: 'session-1' }) as ConversationSession, vi.fn())
-    expect(added.sessionSequence).toBe(6)
-  })
-
   it('refills the latest-message cache with the same visible message as the window', async () => {
     sqlite.exec("UPDATE messages SET deleted_at = 'deleted' WHERE id = 'm5'")
     const latest = await new LatestMessageCache(env).getLatestMessage('conv-1')
@@ -175,7 +153,7 @@ describe('soft-deleted message read visibility', () => {
     expect(list.data[0].lastMessage.id).toBe('m5')
   })
 
-  it('returns empty previews and session pages when every message is deleted', async () => {
+  it('returns empty previews when every message is deleted', async () => {
     sqlite.exec("UPDATE messages SET deleted_at = 'deleted'")
     const listResponse = await conversationQueriesHandler.request('/', {}, env)
     const list = await listResponse.json() as { data: Array<{ lastMessage: unknown }> }
@@ -185,11 +163,6 @@ describe('soft-deleted message read visibility', () => {
     const detail = await detailResponse.json() as { data: { lastMessage: unknown } }
     expect(detailResponse.status).toBe(200)
     expect(detail.data.lastMessage).toBeNull()
-    const service = new SessionMessageService(createDbClient(env.DB))
-    const page = await service.getMessages('session-1', 1, 2,
-      async () => ({ id: 'session-1' }) as ConversationSession)
-    expect(page.messages).toEqual([])
-    expect(page.messageCount).toBe(0)
     expect(await new LatestMessageCache(env).warmupCache()).toBe(0)
     expect(cachePut).not.toHaveBeenCalled()
   })

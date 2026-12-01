@@ -8,7 +8,6 @@ vi.mock('cloudflare:workers', () => ({ DurableObject: class {}, WorkerEntrypoint
 
 import worker from '@/index';
 import teamsRouter from '@modules/teams/handlers/index';
-import { createAgentRouter } from '@modules/agents/handlers/agent-main';
 
 const REFUSED = 'The system account cannot be modified';
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -23,8 +22,7 @@ async function call(method: string, path: string, init: { body?: string; type?: 
 
 // Every mutating route that takes a member in its path, read from the real routers so a new route is covered.
 const memberRoutes = [
-  ...teamsRouter.routes.map(r => ({ method: r.method, path: `/api/teams${r.path}` })),
-  ...createAgentRouter().routes.map(r => ({ method: r.method, path: `/api${r.path}` }))
+  ...teamsRouter.routes.map(r => ({ method: r.method, path: `/api/teams${r.path}` }))
 ].filter(r => MUTATING.has(r.method) && /:(agentId|memberId)\b/.test(r.path));
 const unique = [...new Map(memberRoutes.map(r => [`${r.method} ${r.path}`, r])).values()];
 
@@ -33,7 +31,7 @@ const target = (path: string, id: string) =>
 
 describe('path targets', () => {
   it('finds the member routes (guards against an empty table)', () => {
-    expect(unique.length).toBeGreaterThanOrEqual(15);
+    expect(unique.length).toBeGreaterThanOrEqual(12);
   });
 
   it.each(unique.map(r => [r.method, r.path] as const))('%s %s refuses the system actor, not another member', async (method, path) => {
@@ -49,9 +47,7 @@ describe('body targets', () => {
     ['POST', '/api/teams/members/batch-edit', id => ({ members: [{ memberId: id }] })],
     ['POST', '/api/teams/1/members', id => ({ agentId: id })],
     ['POST', '/api/teams/1/members/batch', id => ({ agentIds: [id] })],
-    ['POST', '/api/teams/1/members/bulk-remove', id => ({ agentIds: [id] })],
-    ['PUT', '/api/agents/batch', id => ({ agentIds: [id], updates: {} })],
-    ['PUT', '/api/agents/batch/transfer', id => ({ agentIds: [id], toTeamId: 1 })]
+    ['POST', '/api/teams/1/members/bulk-remove', id => ({ agentIds: [id] })]
   ];
 
   describe.each(routes)('%s %s', (method, path, body) => {

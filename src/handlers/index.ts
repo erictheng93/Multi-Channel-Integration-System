@@ -14,8 +14,6 @@ export { default as systemMainHandler } from '../modules/system/handlers/system-
 export { default as customerMainHandler } from '../modules/customer/handlers/customer-main'
 export { default as tagMainHandler } from '../modules/tags/handlers' // Updated to use modular tags handler
 export { default as qrcodeMainHandler } from '../modules/system/handlers/qrcode-main'
-export { default as sessionMainHandler } from '../modules/session/handlers/session-main' // Fixed: point to enterprise handler with comprehensive middleware
-export { createAgentRouter as agentMainHandler } from '../modules/agents/handlers/agent-main' // Agents module handler
 
 // Auto-Reply 模組處理器
 export { autoReplyRulesHandler, autoReplySchedulesHandler, autoReplyLogsHandler } from '../modules/auto-reply/handlers'
@@ -30,14 +28,6 @@ export { default as healthMainHandler } from '../modules/system/handlers/health-
 export {
   createNotificationHandlerMethods as legacyNotificationHandler
 } from '../modules/notifications'
-
-// Real-time 模組處理器 (統一的即時通訊系統 - WebSocket only)
-export {
-  realtimeMainHandler as realtimeHandler,
-  realtimeManagementHandler,
-  eventHandler,
-  realtime
-} from '../modules/realtime'
 
 // 處理器類型定義
 export interface HandlerContext {

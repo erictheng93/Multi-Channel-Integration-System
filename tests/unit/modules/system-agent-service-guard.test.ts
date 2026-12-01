@@ -8,7 +8,6 @@ import { describe, expect, it } from 'vitest';
 import { MemberService } from '@/modules/teams/services/member-service';
 import { AgentTeamsService } from '@/modules/teams/services/agent-teams-service';
 import { TeamService } from '@/modules/teams/services/team-service';
-import { AgentService } from '@/modules/agents/services/agent-crud';
 import {
   addTeamMembership, restoreField, restoreFields, restoreSoftDeleted, softDelete
 } from '@/modules/activities/services/restore-helpers';
@@ -50,7 +49,6 @@ describe('single-target service writes refuse the system actor before any query'
   const member = new MemberService(noDb);
   const teams = new AgentTeamsService(noDb);
   const team = new TeamService(noDb);
-  const crud = new AgentService(noDb as never);
   const caller = { id: 'a1', role: 'admin' };
 
   it.each<[string, () => Promise<unknown>]>([
@@ -59,8 +57,6 @@ describe('single-target service writes refuse the system actor before any query'
     ['updateMember', () => member.updateMember('system', { displayName: 'x' } as never, 'a1')],
     ['deleteMember', () => member.deleteMember('system', 'a1')],
     ['hardDeleteMember', () => member.hardDeleteMember('system', 'a1')],
-    ['updateAgent', () => crud.updateAgent('system', { displayName: 'x' } as never)],
-    ['deleteAgent', () => crud.deleteAgent('system')],
     ['addAgentToTeam', () => teams.addAgentToTeam({ agentId: 'system', teamId: 1 })],
     ['addAgentToMultipleTeams', () => teams.addAgentToMultipleTeams('system', [1])],
     ['addMembersToTeam', () => teams.addMembersToTeam(1, ['a1', 'system'])],
@@ -91,15 +87,6 @@ describe('bulk member writes treat the system actor as not found', () => {
     expect(result).toMatchObject({ updated: [], failed: [{ memberId: 'system' }] });
     expect(systemRow(db)).toEqual({ role: 'agent', is_active: 0 });
   });
-});
-
-it('batchTransferAgents reports the system actor as an error and never touches its memberships', async () => {
-  const db = {
-    select: () => ({ from: () => ({ where: () => ({ get: async () => ({ id: 2 }) }) }) }),
-    delete: () => { throw new Error('membership deleted'); }
-  };
-  const result = await new AgentService(db as never).batchTransferAgents({ agentIds: ['system'], toTeamId: 2 } as never);
-  expect(result).toEqual({ success: false, errors: [{ agentId: 'system', error: REFUSED }] });
 });
 
 describe('activity restore refuses to write the system actor', () => {

@@ -9,8 +9,6 @@ import { createContextLogger } from '../utils/logger';
 import { incrementRequestCounter, trackTheoreticalKVSavings } from '@modules/system/handlers/kv-optimization-monitoring';
 import type { SystemPermissions, SystemAccessScope } from '@modules/system/middleware/system-auth';
 import type { CustomerPermissions, CustomerAccessScope, CreateCustomerData, UpdateCustomerData, CustomerFilters, CustomerTagOperation, CustomerSearchQuery } from '@modules/customer/types/customer-types';
-import type { CreateSessionData, UpdateSessionData, SessionListQuery, SessionSearchQuery } from '@modules/session/types/session-types';
-import type { RealtimeAuthPayload } from '@modules/realtime/middleware/realtime-auth';
 import type { FileValidationResult } from '@modules/file-management/types/validation-types';
 import type {
   BatchReportOperation,
@@ -184,12 +182,6 @@ declare module 'hono' {
     createCustomerData: CreateCustomerData;
     customerId: string;
     updateCustomerData: UpdateCustomerData;
-    // 會話模組變數 (P2-6: Type-safe session data)
-    sessionId: string;
-    createSessionData: CreateSessionData;
-    updateSessionData: UpdateSessionData;
-    sessionQuery: SessionListQuery;
-    sessionSearchQuery: SessionSearchQuery | Record<string, unknown>;
     batchOperation: BatchReportOperation | Record<string, unknown>; // Flexible for different batch operations
     // 系統變數
     requestId: string;
@@ -213,9 +205,6 @@ declare module 'hono' {
     canModify: boolean;
     validatedData: Record<string, unknown>; // Flexible validated data
     validatedQuery: Record<string, unknown>; // Flexible query params
-    // Realtime module variables (P2-6: Type-safe realtime auth)
-    realtimeAuth: RealtimeAuthPayload;
-    connectionValidation: Record<string, unknown>; // Flexible connection data
     // File management variables (P2-6: Union types for file validation)
     fileValidation: FileValidationResult | Record<string, unknown>;
     validatedFile: File | FileValidationResult;

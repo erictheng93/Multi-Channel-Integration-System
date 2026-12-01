@@ -28,29 +28,6 @@ function request(path: string, init?: RequestInit) {
   return app.request(path, init, { DB: {}, KV: {}, CACHE: {} } as unknown as Bindings);
 }
 
-describe('pre-registry route auth', () => {
-  beforeEach(() => { auth.user = { id: 'a1', role: 'agent' }; });
-
-  describe('/api/analytics/comparison', () => {
-    it('is closed to agents', async () => {
-      expect((await request('/api/analytics/comparison/metric?metric=x')).status).toBe(403);
-      expect((await request('/api/analytics/comparison/cache/stats')).status).toBe(403);
-    });
-
-    it('rejects ranges over 366 days for admins', async () => {
-      auth.user = { id: 'adm', role: 'admin' };
-      const res = await request('/api/analytics/comparison/metric?metric=x&currentStart=2020-01-01&currentEnd=2026-01-01');
-      expect(res.status).toBe(400);
-    });
-
-    it('rejects malformed or inverted periods for admins', async () => {
-      auth.user = { id: 'adm', role: 'admin' };
-      expect((await request('/api/analytics/comparison/metric?metric=x&currentStart=nope&currentEnd=2026-01-01')).status).toBe(400);
-      expect((await request('/api/analytics/comparison/metric?metric=x&currentStart=2026-02-01&currentEnd=2026-01-01')).status).toBe(400);
-    });
-  });
-});
-
 describe('websocket probes', () => {
   beforeEach(() => { auth.user = { id: 'a1', role: 'agent' }; });
 
