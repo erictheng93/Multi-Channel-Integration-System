@@ -177,7 +177,7 @@ export default defineConfig({
     },
 
     // --- locale / clock -----------------------------------------------------
-    // `TeamMemberCard.formatDate` and `PlatformStatus.formatTime` both call
+    // `TeamMemberCard.formatDate` calls
     // `toLocaleString('zh-TW')`, which renders the *machine's* timezone. Pin
     // both so the rendered date strings are stable everywhere.
     locale: 'zh-TW',

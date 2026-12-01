@@ -32,9 +32,8 @@ import { feedbackHandler } from '@modules/system/handlers/feedback-main';
 import backupHandler from '@modules/data/handlers/backup';
 import { broadcastRouter } from '@modules/broadcast';
 
-// System-legacy and credential functions now in extracted routers:
+// System-legacy functions now in extracted router:
 //   src/handlers/system-settings-router.ts
-//   src/handlers/credentials-router.ts
 // Import middleware and utilities
 import { getSecurityConfig, getSecurityHeaders } from './config/security';
 import { apiMetricsMiddleware } from './middleware/api-metrics';
@@ -179,12 +178,10 @@ app.get('/', (c) => {
 // 注意：大部分路由已遷移到統一路由管理系統 (src/core/route-config.ts)
 // 此處僅保留特殊的細粒度路由和需要直接註冊的端點
 
-// System settings + credentials — fine-grained routers
+// System settings — fine-grained router
 import systemSettingsRouter from './handlers/system-settings-router';
-import credentialsRouter from './handlers/credentials-router';
 app.route('/api/system', systemSettingsRouter);
 // Note: /api/system/config-check is registered as a PUBLIC endpoint at the top of this file
-app.route('/api/credentials', credentialsRouter);
 
 import passwordHandler from '@modules/teams/handlers/password';
 

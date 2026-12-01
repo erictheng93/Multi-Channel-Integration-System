@@ -75,10 +75,6 @@ export const systemContracts = {
   info: defineApiContract<Record<string, never>, void, unknown>({ method: 'GET', path: () => '/system/info' }),
   settings: defineApiContract<Record<string, never>, void, unknown>({ method: 'GET', path: () => '/system/settings' }),
   updateSettings: defineApiContract<Record<string, never>, unknown, void>({ method: 'PUT', path: () => '/system/settings' }),
-  testIntegration: defineApiContract<{ platform: IntegrationPlatform }, unknown, { status: string; message?: string; latencyMs?: number; testedAt?: string }>({
-    method: 'POST',
-    path: ({ platform }) => `/system/integrations/${platform}/test`
-  }),
   metrics: defineApiContract<Record<string, never>, void, unknown>({ method: 'GET', path: () => '/system/metrics' }),
   logs: defineApiContract<SystemLogParams | undefined, void, unknown>({
     method: 'GET',
@@ -119,36 +115,6 @@ export const systemContracts = {
   maintenanceStatus: defineApiContract<Record<string, never>, void, unknown>({
     method: 'GET',
     path: () => '/system/maintenance'
-  })
-} as const
-
-/** A stored credential as seen by clients: the secret itself is never returned. */
-export interface MaskedCredential {
-  configured: boolean
-  last4: string | null
-}
-
-export interface CredentialsStatus {
-  line: { channelId: MaskedCredential; channelSecret: MaskedCredential; accessToken: MaskedCredential }
-  facebook: { appId: MaskedCredential; appSecret: MaskedCredential; pageId: MaskedCredential; pageToken: MaskedCredential }
-}
-
-export const credentialContracts = {
-  store: defineApiContract<Record<string, never>, { platform: IntegrationPlatform; type: string; value: string }, void>({
-    method: 'POST',
-    path: () => '/credentials'
-  }),
-  get: defineApiContract<{ platform: IntegrationPlatform; type: string }, void, MaskedCredential>({
-    method: 'GET',
-    path: ({ platform, type }) => `/credentials/${platform}/${type}`
-  }),
-  all: defineApiContract<Record<string, never>, void, CredentialsStatus>({
-    method: 'GET',
-    path: () => '/credentials'
-  }),
-  clearPlatform: defineApiContract<{ platform: IntegrationPlatform }, void, void>({
-    method: 'DELETE',
-    path: ({ platform }) => `/credentials/${platform}`
   })
 } as const
 

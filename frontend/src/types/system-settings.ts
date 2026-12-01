@@ -23,16 +23,6 @@ export interface GeneralSettings {
 }
 
 /**
- * Result of the most recent connection test (persisted server-side, no secrets)
- */
-export interface IntegrationLastTest {
-  status: 'success' | 'error'
-  message: string
-  latencyMs: number
-  testedAt: string
-}
-
-/**
  * Advanced system configuration
  */
 export interface AdvancedSettings {

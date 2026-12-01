@@ -51,7 +51,6 @@
  - `GET /system/info`
  - `GET /system/settings`
  - `PUT /system/settings`
- - `POST /system/integrations/:platform/test`
  - `GET /system/metrics`
  - `POST /system/backup`
  - `GET /system/backups`

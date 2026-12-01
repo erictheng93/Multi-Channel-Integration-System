@@ -34,7 +34,6 @@
 
 | 介面 | 用途 |
 |---|---|
-| `PlatformIntegration.vue` | 平台連線總覽 |
 | `ChannelManagement.vue` | 渠道清單與設定 |
 
 ## 5. 主要 API 端點

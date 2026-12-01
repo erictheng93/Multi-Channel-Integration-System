@@ -89,10 +89,6 @@ export const VRT_STATES = [
   { id: 'team-member-card-avatar', group: 'team', label: 'TeamMemberCard with avatar image' },
   { id: 'team-member-card-selected', group: 'team', label: 'TeamMemberCard selection mode, selected' },
 
-  // --- src/components/platform -------------------------------------------
-  { id: 'platform-status-line-connected', group: 'platform', label: 'PlatformStatus LINE connected + metrics' },
-  { id: 'platform-status-facebook-error', group: 'platform', label: 'PlatformStatus Facebook error' },
-  { id: 'platform-status-line-connecting', group: 'platform', label: 'PlatformStatus LINE connecting' },
 ] as const satisfies readonly VrtStateMeta[]
 
 /** Union of every covered state id. */

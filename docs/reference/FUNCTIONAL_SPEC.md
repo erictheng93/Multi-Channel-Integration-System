@@ -831,7 +831,6 @@ Primary API surface:
 | GET | `/api/system/logs` | Logs |
 | GET | `/api/system/metrics` | Metrics |
 | GET/POST | `/api/system/maintenance` | Maintenance |
-| POST/GET/DELETE | `/api/credentials` | Credentials |
 | POST/GET | `/api/feedback` | Feedback |
 
 ## 6. Cross-Cutting Rules

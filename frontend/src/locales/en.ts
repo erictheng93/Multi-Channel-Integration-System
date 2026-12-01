@@ -91,7 +91,6 @@ export default {
     // Navigation tabs
     tabs: {
       general: 'General Settings',
-      integrations: 'Platform Integrations',
       advanced: 'Advanced Settings',
       system: 'System Management'
     },
@@ -105,40 +104,6 @@ export default {
       language: 'Language',
       systemNamePlaceholder: 'Multi-Channel Support',
       contactEmailPlaceholder: "admin{'@'}example.com"
-    },
-
-    // Platform integrations
-    integrations: {
-      title: 'Platform Integrations',
-      line: {
-        title: 'LINE Official Account',
-        description: 'Configure LINE Messaging API credentials to receive and reply to customer messages',
-        channelId: 'Channel ID',
-        channelSecret: 'Channel Secret',
-        accessToken: 'Access Token',
-        channelIdPlaceholder: 'Enter LINE Channel ID',
-        channelSecretPlaceholder: 'Enter LINE Channel Secret',
-        accessTokenPlaceholder: 'Enter LINE Access Token'
-      },
-      facebook: {
-        title: 'Facebook Messenger',
-        description: 'Configure Facebook Messenger platform credentials to receive and reply to customer messages',
-        appId: 'App ID',
-        appSecret: 'App Secret',
-        pageId: 'Page ID',
-        pageToken: 'Page Token',
-        appIdPlaceholder: 'Enter Facebook App ID',
-        appSecretPlaceholder: 'Enter Facebook App Secret',
-        pageIdPlaceholder: 'Enter Facebook Page ID',
-        pageTokenPlaceholder: 'Enter Facebook Page Token'
-      },
-      status: {
-        connected: 'Connected',
-        disconnected: 'Disconnected',
-        error: 'Error'
-      },
-      testConnection: 'Test Connection',
-      testing: 'Testing...'
     },
 
     // Advanced settings

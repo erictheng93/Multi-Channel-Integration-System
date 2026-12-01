@@ -18,9 +18,8 @@
  *     depend on how many components rendered earlier on the page.
  *
  *  2. The wall clock
- *     Every fixture passes explicit fixed dates, but `withDefaults` blocks such
- *     as `PlatformStatus`'s `webhookStatus: () => ({ lastVerified: new Date() })`
- *     reach for `new Date()` on their own. Freezing the clock makes those paths
+ *     Every fixture passes explicit fixed dates, but `withDefaults` blocks
+ *     may reach for `new Date()` on their own. Freezing the clock makes those paths
  *     deterministic too, and stops any future "3 minutes ago" rendering from
  *     silently rotting the baselines.
  *

@@ -4,9 +4,6 @@
 // ======================== Handlers 導出 ========================
 // Active handler: system-main.ts (registered via src/handlers/index.ts)
 
-// ======================== Services 導出 ========================
-export { SystemService } from './services/system-service';
-
 // ======================== Middleware 導出 ========================
 export * from './middleware/index';
 
@@ -37,9 +34,6 @@ export const SYSTEM_MODULE_INFO = {
       'GET /settings', // 獲取設置
       'PUT /settings', // 更新設置
       'POST /config/validate', // 配置驗證
-
-      // 平台整合
-      'POST /integrations/:platform/test',  // 測試整合
 
       // 維護操作
       'POST /maintenance/mode', // 維護模式
@@ -120,26 +114,10 @@ export const SYSTEM_MODULE_INFO = {
   ]
 } as const;
 
-// ======================== 服務工廠函數 ========================
-import type { Bindings } from '../../types';
 import { nowISO } from '@/utils/timestamp'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/**
- * 創建完整的 System 服務實例
- * 提供統一的系統服務初始化接口
- */
-export async function createSystemModule(db: D1Database, cache: KVNamespace, env: Bindings) {
-  const { SystemService } = await import('./services/system-service');
-  const systemService = new SystemService(db, cache, env);
-
-  return {
-    service: systemService,
-    moduleInfo: SYSTEM_MODULE_INFO
-  };
 }
 
 // ======================== 類型守衛和工具函數 ========================

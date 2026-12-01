@@ -41,8 +41,7 @@ docs/
 │ ├── ConversationCard.md # 对话卡片组件
 │ ├── EmptyState.md # 空状态组件
 │ ├── FileUpload.md # 文件上传组件
-│ ├── Login.md # 登录组件
-│ └── PlatformStatus.md # 平台状态组件
+│ └── Login.md # 登录组件
 │
 ├── database/ # 数据库文档
 │ ├── README.md # 数据库文档索引

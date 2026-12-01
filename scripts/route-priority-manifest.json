@@ -52,7 +52,6 @@
     { "method": "GET", "route": "/api/monitoring/metrics", "category": "admin", "access": "admin", "reason": "Admin monitoring metrics endpoint." },
     { "method": "GET", "route": "/api/monitoring/stats", "category": "admin", "access": "admin", "reason": "Admin monitoring stats endpoint." },
     { "method": "ROUTE", "route": "/api/system", "category": "fine-grained", "access": "mixed", "reason": "System settings router remains a direct fine-grained router." },
-    { "method": "ROUTE", "route": "/api/credentials", "category": "fine-grained", "access": "auth", "reason": "Credentials router remains a direct fine-grained router." },
     { "method": "ROUTE", "route": "/api/auth", "category": "fine-grained", "access": "auth", "reason": "Password self-service router remains mounted under auth." },
     { "method": "ROUTE", "route": "/api/realtime", "category": "fine-grained", "access": "mixed", "reason": "Realtime router remains a direct fine-grained router." },
     { "method": "ROUTE", "route": "/api/activities", "category": "fine-grained", "access": "auth", "reason": "Activity handler remains direct." },

@@ -1,7 +1,6 @@
 // 系統管理 API 客戶端
 import { authenticatedFetch } from './authenticatedFetch'
-import { credentialContracts, feedbackContracts, systemContracts } from '@shared/api-contracts'
-import type { CredentialsStatus, MaskedCredential } from '@shared/api-contracts/system'
+import { feedbackContracts, systemContracts } from '@shared/api-contracts'
 import { callApiContract } from './contract-client'
 import type { ApiResponse } from '@/types'
 
@@ -22,8 +21,6 @@ interface SystemInfo {
   };
 }
 
-import type { IntegrationLastTest } from '@/types/system-settings'
-
 interface SystemSettings {
   general?: {
     systemName: string;
@@ -37,7 +34,6 @@ interface SystemSettings {
       channelSecret?: string;
       accessToken?: string;
       status: 'connected' | 'disconnected' | 'error';
-      lastTest?: IntegrationLastTest | null;
     };
     facebook?: {
       appId?: string;
@@ -45,7 +41,6 @@ interface SystemSettings {
       pageId?: string;
       pageToken?: string;
       status: 'connected' | 'disconnected' | 'error';
-      lastTest?: IntegrationLastTest | null;
     };
   };
   advanced?: {
@@ -81,16 +76,6 @@ interface SystemSettingsUpdate {
   advanced?: Partial<SystemSettings['advanced']>;
 }
 
-interface IntegrationTestRequest {
-  channelId?: string;
-  channelSecret?: string;
-  accessToken?: string;
-  appId?: string;
-  appSecret?: string;
-  pageId?: string;
-  pageToken?: string;
-}
-
 interface SystemMetrics {
   activeUsers: number;
   totalConversations: number;
@@ -114,14 +99,6 @@ export const systemApi = {
   // 更新系統設定
   updateSettings: async (settings: SystemSettingsUpdate): Promise<ApiResponse<void>> => {
     return callApiContract(systemContracts.updateSettings, {}, settings)
-  },
-
-  // 測試平台集成
-  testIntegration: async (
-    platform: 'line' | 'facebook', 
-    config: IntegrationTestRequest
-  ): Promise<ApiResponse<{ status: string; message?: string; latencyMs?: number; testedAt?: string }>> => {
-    return callApiContract(systemContracts.testIntegration, { platform }, config)
   },
 
   // 獲取系統指標
@@ -365,39 +342,6 @@ export const systemApi = {
       scheduledAt?: Date | string;
     }>>
   }
-}
-
-// 憑證管理 API
-export const credentialsApi = {
-  // 儲存憑證
-  storeCredential: async (
-    platform: 'line' | 'facebook',
-    type: string,
-    value: string
-  ): Promise<ApiResponse<void>> => {
-    return callApiContract(credentialContracts.store, {}, { platform, type, value })
-  },
-
-  // 獲取單個憑證狀態（不含明文）
-  getCredential: async (
-    platform: 'line' | 'facebook',
-    type: string
-  ): Promise<ApiResponse<MaskedCredential>> => {
-    return callApiContract(credentialContracts.get, { platform, type })
-  },
-
-  // 獲取所有憑證狀態（configured / last4，不含明文）
-  getAllCredentials: async (): Promise<ApiResponse<CredentialsStatus>> => {
-    return callApiContract(credentialContracts.all, {}) as Promise<ApiResponse<CredentialsStatus>>
-  },
-
-  // 清除平台憑證
-  clearPlatformCredentials: async (
-    platform: 'line' | 'facebook'
-  ): Promise<ApiResponse<void>> => {
-    return callApiContract(credentialContracts.clearPlatform, { platform })
-  },
-
 }
 
 // 客户满意度反馈 API

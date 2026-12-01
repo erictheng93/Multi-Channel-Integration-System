@@ -31,7 +31,6 @@ import QuickAssignActions from '@/components/conversation/QuickAssignActions.vue
 import ConversationFilters from '@/components/conversation-list/ConversationFilters.vue'
 import TeamCard from '@/components/team/TeamCard.vue'
 import TeamMemberCard from '@/components/team/TeamMemberCard.vue'
-import PlatformStatus from '@/components/platform/PlatformStatus.vue'
 import { UserPlusIcon } from '@/components/icons'
 
 // --- harness-only fixtures --------------------------------------------------
@@ -47,13 +46,10 @@ import {
   MOCK_MEMBER_ADMIN,
   MOCK_MEMBER_INACTIVE,
   MOCK_MEMBER_WITH_AVATAR,
-  MOCK_PLATFORM_METRICS,
   MOCK_TAGS,
   MOCK_TEAM_ACTIVE,
   MOCK_TEAM_INACTIVE,
   MOCK_TEAMS,
-  MOCK_WEBHOOK_FAILING,
-  MOCK_WEBHOOK_OK,
 } from './mocks/data'
 
 export interface VrtStateRender {
@@ -400,48 +396,5 @@ export const VRT_RENDERERS: Record<VrtStateId, VrtStateRender> = {
       isSelected: true,
     },
     width: 940,
-  },
-
-  // ----------------------------------------------------------------- platform
-  // `showHistory: false` matters: `true` starts a 30s `setInterval` that calls
-  // `refreshStatus()`, which is both a timer and (indirectly) a fetch path.
-  'platform-status-line-connected': {
-    component: PlatformStatus,
-    props: {
-      platform: 'line',
-      status: 'connected',
-      showMetrics: true,
-      showHistory: false,
-      showSettings: true,
-      metrics: MOCK_PLATFORM_METRICS,
-      webhookStatus: MOCK_WEBHOOK_OK,
-    },
-    width: 760,
-  },
-  'platform-status-facebook-error': {
-    component: PlatformStatus,
-    props: {
-      platform: 'facebook',
-      status: 'error',
-      showMetrics: true,
-      showHistory: false,
-      showSettings: true,
-      metrics: { ...MOCK_PLATFORM_METRICS, successRate: 0.412 },
-      webhookStatus: MOCK_WEBHOOK_FAILING,
-    },
-    width: 760,
-  },
-  'platform-status-line-connecting': {
-    component: PlatformStatus,
-    props: {
-      platform: 'line',
-      status: 'connecting',
-      showMetrics: false,
-      showHistory: false,
-      showSettings: false,
-      metrics: MOCK_PLATFORM_METRICS,
-      webhookStatus: MOCK_WEBHOOK_OK,
-    },
-    width: 760,
   },
 }

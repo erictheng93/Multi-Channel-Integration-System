@@ -8,7 +8,6 @@ import {
   getSystemInfo,
   getSettings,
   updateSettings,
-  testIntegration,
   getRuntimeIntegrationStatus,
   getMetrics,
   healthCheck,
@@ -21,7 +20,6 @@ const router = new Hono<{ Bindings: Bindings }>();
 router.get('/info', jwtAuth, getSystemInfo);
 router.get('/settings', jwtAuth, getSettings);
 router.put('/settings', jwtAuth, requireAdmin(), updateSettings);
-router.post('/integrations/:platform/test', jwtAuth, requireAdmin(), testIntegration);
 router.get('/integrations/runtime-status', jwtAuth, requireAdmin(), getRuntimeIntegrationStatus);
 router.get('/metrics', jwtAuth, getMetrics);
 

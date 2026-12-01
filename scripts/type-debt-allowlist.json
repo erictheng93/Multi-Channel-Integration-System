@@ -29,12 +29,6 @@
     "eslintDisable": 6,
     "tsExpectError": 0
   },
-  "frontend/src/components/platform/PlatformStatus.vue": {
-    "any": 0,
-    "asAny": 0,
-    "eslintDisable": 1,
-    "tsExpectError": 0
-  },
   "frontend/src/components/reports/templates/templateHelpers.ts": {
     "any": 0,
     "asAny": 0,

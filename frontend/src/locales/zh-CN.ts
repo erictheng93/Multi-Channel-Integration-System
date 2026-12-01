@@ -91,7 +91,6 @@ export default {
     // 导航标签
     tabs: {
       general: '常规设置',
-      integrations: '平台集成',
       advanced: '高级设置',
       system: '系统管理'
     },
@@ -105,40 +104,6 @@ export default {
       language: '语言',
       systemNamePlaceholder: 'Multi-Channel Support',
       contactEmailPlaceholder: "admin{'@'}example.com"
-    },
-
-    // 平台集成
-    integrations: {
-      title: '平台集成',
-      line: {
-        title: 'LINE Official Account',
-        description: '设置 LINE 官方帐号的 Messaging API 凭证，用于接收和回复客户消息',
-        channelId: 'Channel ID',
-        channelSecret: 'Channel Secret',
-        accessToken: 'Access Token',
-        channelIdPlaceholder: '输入 LINE Channel ID',
-        channelSecretPlaceholder: '输入 LINE Channel Secret',
-        accessTokenPlaceholder: '输入 LINE Access Token'
-      },
-      facebook: {
-        title: 'Facebook Messenger',
-        description: '设置 Facebook Messenger 平台凭证，用于接收和回复客户消息',
-        appId: 'App ID',
-        appSecret: 'App Secret',
-        pageId: 'Page ID',
-        pageToken: 'Page Token',
-        appIdPlaceholder: '输入 Facebook App ID',
-        appSecretPlaceholder: '输入 Facebook App Secret',
-        pageIdPlaceholder: '输入 Facebook Page ID',
-        pageTokenPlaceholder: '输入 Facebook Page Token'
-      },
-      status: {
-        connected: '已连接',
-        disconnected: '未连接',
-        error: '错误'
-      },
-      testConnection: '测试连接',
-      testing: '测试中...'
     },
 
     // 高级设置

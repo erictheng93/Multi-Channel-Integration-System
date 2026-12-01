@@ -91,7 +91,6 @@ export default {
     // 導航標籤
     tabs: {
       general: '一般設定',
-      integrations: '平台整合',
       advanced: '進階設定',
       system: '系統管理'
     },
@@ -105,40 +104,6 @@ export default {
       language: '語言',
       systemNamePlaceholder: '例如：多渠道客服整合',
       contactEmailPlaceholder: "admin{'@'}example.com"
-    },
-
-    // 平台整合
-    integrations: {
-      title: '平台整合',
-      line: {
-        title: 'LINE Official Account',
-        description: '設定 LINE 官方帳號的 Messaging API 憑證，用於接收和回覆客戶訊息',
-        channelId: 'Channel ID',
-        channelSecret: 'Channel Secret',
-        accessToken: 'Access Token',
-        channelIdPlaceholder: '輸入 LINE Channel ID',
-        channelSecretPlaceholder: '輸入 LINE Channel Secret',
-        accessTokenPlaceholder: '輸入 LINE Access Token'
-      },
-      facebook: {
-        title: 'Facebook Messenger',
-        description: '設定 Facebook Messenger 平台憑證，用於接收和回覆客戶訊息',
-        appId: 'App ID',
-        appSecret: 'App Secret',
-        pageId: 'Page ID',
-        pageToken: 'Page Token',
-        appIdPlaceholder: '輸入 Facebook App ID',
-        appSecretPlaceholder: '輸入 Facebook App Secret',
-        pageIdPlaceholder: '輸入 Facebook Page ID',
-        pageTokenPlaceholder: '輸入 Facebook Page Token'
-      },
-      status: {
-        connected: '已連線',
-        disconnected: '未連線',
-        error: '錯誤'
-      },
-      testConnection: '測試連線',
-      testing: '測試中...'
     },
 
     // 進階設定

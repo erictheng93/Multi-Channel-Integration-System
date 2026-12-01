@@ -9,7 +9,7 @@ vi.mock('./base', () => ({
   }
 }))
 
-import { credentialsApi, feedbackApi, systemApi } from './system'
+import { feedbackApi, systemApi } from './system'
 import { apiClient } from './base'
 
 describe('system API clients', () => {
@@ -27,16 +27,6 @@ describe('system API clients', () => {
     })
   })
 
-  it('tests platform integrations', async () => {
-    vi.mocked(apiClient.post).mockResolvedValueOnce({ success: true, data: { status: 'ok' } })
-
-    await systemApi.testIntegration('line', { channelId: 'channel-1' })
-
-    expect(apiClient.post).toHaveBeenCalledWith('/system/integrations/line/test', {
-      channelId: 'channel-1'
-    })
-  })
-
   it('builds system logs query string', async () => {
     vi.mocked(apiClient.get).mockResolvedValueOnce({ success: true, data: { logs: [], total: 0 } })
 
@@ -45,18 +35,6 @@ describe('system API clients', () => {
     expect(apiClient.get).toHaveBeenCalledWith(
       '/system/logs?level=error&startDate=2026-01-01&limit=50'
     )
-  })
-
-  it('stores credentials', async () => {
-    vi.mocked(apiClient.post).mockResolvedValueOnce({ success: true })
-
-    await credentialsApi.storeCredential('facebook', 'pageToken', 'secret')
-
-    expect(apiClient.post).toHaveBeenCalledWith('/credentials', {
-      platform: 'facebook',
-      type: 'pageToken',
-      value: 'secret'
-    })
   })
 
   it('builds feedback list pagination query', async () => {

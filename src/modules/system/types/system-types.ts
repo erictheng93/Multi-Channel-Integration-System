@@ -148,15 +148,6 @@ export interface RecallStats {
   failedRecalls: number;
 }
 
-// 平台整合測試結果
-export interface IntegrationTestResult {
-  platform: 'line' | 'facebook';
-  status: 'success' | 'error';
-  message: string;
-  timestamp: string;
-  details?: unknown;
-}
-
 // 系統指標
 export interface SystemMetrics {
   cpu?: number;
@@ -184,35 +175,6 @@ export interface BackupInfo {
   status: 'completed' | 'in_progress' | 'failed';
 }
 
-// 系統服務介面
-export interface SystemServiceInterface {
-  // 健康檢查
-  checkHealth(): Promise<HealthCheckResponse>;
-  getSystemStatus(): Promise<SystemStatus>;
-
-  // 系統信息
-  getSystemInfo(): Promise<SystemInfo>;
-  getApiInfo(): Promise<ApiInfo>;
-
-  // 統計數據
-  getStats(): Promise<SystemStats>;
-  getRecallStats(): Promise<RecallStats>;
-
-  // 設置管理
-  getSettings(): Promise<SystemSettingsResponse>;
-  updateSettings(settings: SystemSettingsUpdate): Promise<SystemSettingsResponse>;
-
-  // 平台整合測試
-  testIntegration(platform: 'line' | 'facebook'): Promise<IntegrationTestResult>;
-
-  // 系統管理
-  getMetrics(): Promise<SystemMetrics>;
-  createBackup(): Promise<BackupInfo>;
-  getBackups(): Promise<BackupInfo[]>;
-  restoreBackup(backupId: string): Promise<boolean>;
-  clearCache(): Promise<boolean>;
-  restartSystem(): Promise<boolean>;
-}
 
 // API 響應類型
 export interface SystemApiResponse<T = unknown> {

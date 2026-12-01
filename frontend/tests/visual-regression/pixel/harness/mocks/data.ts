@@ -161,25 +161,3 @@ export const MOCK_TAGS = [
   { id: 5, name: 'VIP', color: '#007AFF' },
   { id: 8, name: '待回覆', color: '#34C759' },
 ]
-
-/** Fully specified PlatformStatus metrics — no defaults, no clock reads. */
-export const MOCK_PLATFORM_METRICS = {
-  messagesCount: 18432,
-  activeConversations: 27,
-  averageResponseTime: 1450,
-  successRate: 0.987,
-}
-
-/** Webhook block with an explicit fixed `lastVerified`. */
-export const MOCK_WEBHOOK_OK = {
-  endpoint: 'https://example.test/api/webhook',
-  isActive: true,
-  lastVerified: new Date(FROZEN_NOW_MS),
-}
-
-export const MOCK_WEBHOOK_FAILING = {
-  endpoint: 'https://example.test/api/webhook',
-  isActive: false,
-  lastVerified: new Date(FROZEN_NOW_MS),
-  lastError: 'HTTP 502 from upstream after 3 retries',
-}
