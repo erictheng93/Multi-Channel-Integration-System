@@ -5,6 +5,7 @@
   >
     <template #actions>
       <button
+        v-if="!readOnly"
         class="btn btn-primary"
         @click="$emit('create-tag')"
       >
@@ -21,6 +22,7 @@ import { computed } from 'vue'
 import { PlusIcon } from '@/components/icons'
 
 const props = defineProps<{
+  readOnly?: boolean
   totalTags?: number
   totalConversations?: number
   unusedTagNames?: string[]

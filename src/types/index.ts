@@ -310,6 +310,7 @@ export interface FacebookMessageAttachment {
 }
 
 export interface FacebookMessage {
+  is_echo?: boolean;
   mid?: string;
   text?: string;
   attachments?: FacebookMessageAttachment[];

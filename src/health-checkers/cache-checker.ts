@@ -26,6 +26,7 @@ export class CacheHealthChecker implements HealthChecker {
 
   // In-memory cache to avoid repeated KV checks
   private static healthCache: CachedHealthResult | null = null;
+  private static latestProbe: string | null = null
   private static readonly CACHE_TTL_MS = 60 * 1000; // 1 minute memory cache
 
   constructor(private kv: CacheKvBinding) {}
@@ -51,9 +52,16 @@ export class CacheHealthChecker implements HealthChecker {
       }
     }
 
-    // Perform actual KV health check
-    const startTime = nowMs();
-    const testKey = `health_check_${now}`;
+    const testKey = `health_check_${crypto.randomUUID()}`
+    CacheHealthChecker.latestProbe = testKey
+    const result = await this.probe(testKey, now)
+    if (CacheHealthChecker.latestProbe === testKey) {
+      CacheHealthChecker.healthCache = { result, timestamp: now }
+    }
+    return result
+  }
+
+  private async probe(testKey: string, startTime: number): Promise<HealthCheckResult> {
     const testValue = 'health_check_value';
 
     try {
@@ -69,7 +77,7 @@ export class CacheHealthChecker implements HealthChecker {
       const responseTime = Date.now() - startTime;
 
       if (retrievedValue !== testValue) {
-        const result: HealthCheckResult = {
+        return {
           status: 'critical',
           message: 'Cache read/write test failed',
           timestamp: nowISO(),
@@ -80,14 +88,11 @@ export class CacheHealthChecker implements HealthChecker {
             fromCache: false
           }
         };
-        // Cache the result
-        CacheHealthChecker.healthCache = { result, timestamp: now };
-        return result;
       }
 
       // 檢查響應時間
       if (responseTime > 500) {
-        const result: HealthCheckResult = {
+        return {
           status: 'warning',
           message: `Cache response time is slow: ${responseTime}ms`,
           timestamp: nowISO(),
@@ -98,12 +103,9 @@ export class CacheHealthChecker implements HealthChecker {
             fromCache: false
           }
         };
-        // Cache the result
-        CacheHealthChecker.healthCache = { result, timestamp: now };
-        return result;
       }
 
-      const result: HealthCheckResult = {
+      return {
         status: 'healthy',
         message: 'Cache is accessible and responsive',
         timestamp: nowISO(),
@@ -114,12 +116,9 @@ export class CacheHealthChecker implements HealthChecker {
           fromCache: false
         }
       };
-      // Cache the successful result
-      CacheHealthChecker.healthCache = { result, timestamp: now };
-      return result;
 
     } catch (error) {
-      const result: HealthCheckResult = {
+      return {
         status: 'critical',
         message: `Cache operation failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
         timestamp: nowISO(),
@@ -130,9 +129,6 @@ export class CacheHealthChecker implements HealthChecker {
           fromCache: false
         }
       };
-      // Cache even failed results to prevent retry storms
-      CacheHealthChecker.healthCache = { result, timestamp: now };
-      return result;
     }
   }
 
@@ -156,6 +152,7 @@ export class CacheHealthChecker implements HealthChecker {
    * Clear the in-memory cache (useful for testing or forced refresh)
    */
   static clearCache(): void {
+    CacheHealthChecker.latestProbe = null
     CacheHealthChecker.healthCache = null;
   }
 

@@ -14,14 +14,15 @@ export class HealthCheckService {
   private lastRunAt = 0;
   private intervals: Map<string, ReturnType<typeof setInterval>> = new Map();
 
-  constructor() {
-    this.initializeStandardCheckers();
-  }
+  private latestChecks = new Map<string, symbol>()
 
   /**
    * 註冊健康檢查器
    */
   registerChecker(checker: HealthChecker): void {
+    this.stopPeriodicCheck(checker.name)
+    this.latestChecks.delete(checker.name)
+    this.results.delete(checker.name)
     this.checkers.set(checker.name, checker);
     this.startPeriodicCheck(checker);
   }
@@ -35,43 +36,40 @@ export class HealthCheckService {
       throw new Error(`Health checker '${checkerName}' not found`);
     }
 
-    const startTime = nowMs();
+    const check = Symbol()
+    this.latestChecks.set(checkerName, check)
+    const startTime = nowMs()
+    let result: HealthCheckResult
     try {
-      const result = await this.executeWithTimeout(
+      result = await this.executeWithTimeout(
         checker.check(),
         checker.getConfig().timeout
       );
 
       result.responseTime = Date.now() - startTime;
       result.timestamp = nowISO();
-
-      this.results.set(checkerName, result);
-      return result;
     } catch (error) {
-      const errorResult: HealthCheckResult = {
+      result = {
         status: 'critical',
         message: `Health check failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
         timestamp: nowISO(),
         responseTime: Date.now() - startTime
       };
-
-      this.results.set(checkerName, errorResult);
-      return errorResult;
     }
+    if (this.latestChecks.get(checkerName) === check) this.results.set(checkerName, result)
+    return result
   }
 
   /**
    * 執行所有檢查
    */
   async runAllChecks(): Promise<SystemHealth> {
-    this.lastRunAt = nowMs();
-    const checkPromises = Array.from(this.checkers.keys()).map(name =>
-      this.runCheck(name)
-    );
-
-    const results = await Promise.allSettled(checkPromises);
-
-    return this.buildSystemHealth(results);
+    const startedAt = nowMs()
+    const results = await Promise.all(Array.from(this.checkers.keys(), async name =>
+      [name, await this.runCheck(name)] as const
+    ))
+    this.lastRunAt = Math.max(this.lastRunAt, startedAt)
+    return this.buildSystemHealth(new Map(results))
   }
 
   /**
@@ -80,9 +78,8 @@ export class HealthCheckService {
   async getSystemHealth(): Promise<SystemHealth> {
     // Serve cached results only while fresh; otherwise measure again (no timers run in a Worker
     // between requests, so stale results would never refresh on their own).
-    const cachedResults = this.getCachedResults();
-    if (cachedResults.length > 0 && nowMs() - this.lastRunAt < HealthCheckService.FRESH_MS) {
-      return this.buildSystemHealthFromCache();
+    if (this.results.size > 0 && this.results.size === this.checkers.size && nowMs() - this.lastRunAt < HealthCheckService.FRESH_MS) {
+      return this.buildSystemHealth(this.results)
     }
 
     // 否則執行所有檢查
@@ -123,68 +120,33 @@ export class HealthCheckService {
     promise: Promise<T>,
     timeoutMs: number
   ): Promise<T> {
+    let timer!: ReturnType<typeof setTimeout>
     const timeoutPromise = new Promise<never>((_, reject) => {
-      setTimeout(() => reject(new Error(`Timeout after ${timeoutMs}ms`)), timeoutMs);
+      timer = setTimeout(() => reject(new Error(`Timeout after ${timeoutMs}ms`)), timeoutMs)
     });
 
-    return Promise.race([promise, timeoutPromise]);
+    try {
+      return await Promise.race([promise, timeoutPromise])
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   /**
    * 建構系統健康狀態
    */
-  private buildSystemHealth(results: PromiseSettledResult<HealthCheckResult>[]): SystemHealth {
-    // 計算整體狀態
-    const overallStatus = this.calculateOverallStatus(results);
-
-    // 建構組件健康狀態
-    const components = this.buildComponentsHealth();
-
+  private buildSystemHealth(results: Map<string, HealthCheckResult>): SystemHealth {
+    const overallStatus = this.calculateOverallStatusFromResults(Array.from(results.values()))
     return {
       overall: {
         status: overallStatus,
         message: this.getOverallMessage(overallStatus),
         timestamp: nowISO()
       },
-      components,
-      infrastructure: this.buildInfrastructureHealth(),
-      performance: this.buildPerformanceMetrics()
-    };
-  }
-
-  /**
-   * 從快取建構系統健康狀態
-   */
-  private buildSystemHealthFromCache(): SystemHealth {
-    const cachedResults = Array.from(this.results.values());
-    const overallStatus = this.calculateOverallStatusFromResults(cachedResults);
-
-    return {
-      overall: {
-        status: overallStatus,
-        message: this.getOverallMessage(overallStatus),
-        timestamp: nowISO()
-      },
-      components: this.buildComponentsHealth(),
-      infrastructure: this.buildInfrastructureHealth(),
-      performance: this.buildPerformanceMetrics()
-    };
-  }
-
-  /**
-   * 計算整體狀態
-   */
-  private calculateOverallStatus(
-    results: PromiseSettledResult<HealthCheckResult>[]
-  ): 'healthy' | 'warning' | 'critical' | 'unknown' {
-    const statuses = results
-      .filter(r => r.status === 'fulfilled')
-      .map(r => (r as PromiseFulfilledResult<HealthCheckResult>).value.status);
-
-    if (statuses.includes('critical')) return 'critical';
-    if (statuses.includes('warning')) return 'warning';
-    if (statuses.includes('unknown')) return 'unknown';
-    return 'healthy';
+      components: this.buildComponentsHealth(results),
+      infrastructure: this.buildInfrastructureHealth(results),
+      performance: this.buildPerformanceMetrics(results)
+    }
   }
 
   /**
@@ -202,18 +164,11 @@ export class HealthCheckService {
   }
 
   /**
-   * 獲取快取結果
-   */
-  private getCachedResults(): HealthCheckResult[] {
-    return Array.from(this.results.values());
-  }
-
-  /**
    * 建構組件健康狀態
    */
-  private buildComponentsHealth(): ComponentHealth[] {
+  private buildComponentsHealth(results: Map<string, HealthCheckResult>): ComponentHealth[] {
     return Array.from(this.checkers.entries()).map(([name, checker]) => {
-      const result = this.results.get(name) || {
+      const result = results.get(name) || {
         status: 'unknown' as const,
         message: 'Not checked yet',
         timestamp: nowISO()
@@ -232,23 +187,23 @@ export class HealthCheckService {
   /**
    * 建構基礎設施健康狀態
    */
-  private buildInfrastructureHealth() {
+  private buildInfrastructureHealth(results: Map<string, HealthCheckResult>) {
     return {
-      database: this.getResultByChecker('database') || this.getUnknownResult('Database not checked'),
-      cache: this.getResultByChecker('cache') || this.getUnknownResult('Cache not checked'),
-      ...(this.checkers.has('r2') ? { r2: this.getResultByChecker('r2') || this.getUnknownResult('R2 not checked') } : {}),
+      database: results.get('database') || this.getUnknownResult('Database not checked'),
+      cache: results.get('cache') || this.getUnknownResult('Cache not checked'),
+      ...(this.checkers.has('r2') ? { r2: results.get('r2') || this.getUnknownResult('R2 not checked') } : {}),
       ...(this.checkers.has('durable_object')
-        ? { durableObject: this.getResultByChecker('durable_object') || this.getUnknownResult('Durable Object not checked') }
+        ? { durableObject: results.get('durable_object') || this.getUnknownResult('Durable Object not checked') }
         : {}),
-      ...(this.checkers.has('queue') ? { queue: this.getResultByChecker('queue') || this.getUnknownResult('Queue not checked') } : {})
+      ...(this.checkers.has('queue') ? { queue: results.get('queue') || this.getUnknownResult('Queue not checked') } : {})
     };
   }
 
   /**
    * 建構效能指標
    */
-  private buildPerformanceMetrics(): SystemHealth['performance'] {
-    const results = Array.from(this.results.values());
+  private buildPerformanceMetrics(measurements: Map<string, HealthCheckResult>): SystemHealth['performance'] {
+    const results = Array.from(measurements.values());
     const responseTimes = results
       .filter(r => r.responseTime !== undefined)
       .map(r => r.responseTime!);
@@ -258,16 +213,9 @@ export class HealthCheckService {
     if (responseTimes.length > 0) {
       performance.apiResponseTime = Math.round(responseTimes.reduce((a, b) => a + b, 0) / responseTimes.length);
     }
-    const dbTime = this.results.get('database')?.responseTime;
+    const dbTime = measurements.get('database')?.responseTime;
     if (dbTime !== undefined) performance.databaseQueryTime = dbTime;
     return performance;
-  }
-
-  /**
-   * 根據檢查器名稱獲取結果
-   */
-  private getResultByChecker(checkerName: string): HealthCheckResult | undefined {
-    return this.results.get(checkerName);
   }
 
   /**
@@ -294,14 +242,6 @@ export class HealthCheckService {
   }
 
   /**
-   * 初始化標準檢查器
-   */
-  private initializeStandardCheckers(): void {
-    // 這裡會註冊標準的檢查器
-    // 實際的檢查器會在後續建立
-  }
-
-  /**
    * 清理資源
    */
   destroy(): void {
@@ -311,6 +251,7 @@ export class HealthCheckService {
     });
 
     // 清理資料
+    this.latestChecks.clear()
     this.checkers.clear();
     this.results.clear();
     this.intervals.clear();

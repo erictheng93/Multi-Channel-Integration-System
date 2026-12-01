@@ -100,17 +100,7 @@
           :class="[pin.tone, { future: pin.future }]"
           :style="{ left: pct(pin.frac) }"
         >
-          <!-- eslint-disable vue/no-v-html -->
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            v-html="pin.icon"
-          />
-          <!-- eslint-enable vue/no-v-html -->
+          <RibbonIcon :icon="pin.icon" />
         </span>
       </div>
       <ol
@@ -142,17 +132,7 @@
           class="rb-chip"
           aria-hidden="true"
         >
-          <!-- eslint-disable vue/no-v-html -->
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            v-html="item.icon"
-          />
-          <!-- eslint-enable vue/no-v-html -->
+          <RibbonIcon :icon="item.icon" />
         </span>
         <span class="rb-leg-t">
           <span class="rb-leg-when">{{ item.when }}</span>
@@ -164,14 +144,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, h as render, onMounted, onUnmounted, ref } from 'vue'
+import DOMPurify from 'dompurify'
+import BackupIcon from '@/components/icons/BackupIcon.vue'
 
 export interface RibbonEvent {
   key: string
   /** The instant, as epoch ms */
   at: number
   what: string
-  icon: string
+  icon?: string
   tone: 'green' | 'red' | 'accent'
   /** Scheduled, not happened yet: drawn hollow */
   future?: boolean
@@ -191,6 +173,17 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
+
+function RibbonIcon({ icon }: { icon?: string }) {
+  if (icon === undefined) { return render(BackupIcon, { 'stroke-width': '2.2' }) }
+  return render('svg', {
+    viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+    'stroke-width': '2.2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+    innerHTML: DOMPurify.sanitize(icon, {
+      NAMESPACE: 'http://www.w3.org/2000/svg', USE_PROFILES: { svg: true },
+    }),
+  })
+}
 
 const ZONES = [
   { value: 'Asia/Taipei', label: 'Asia/Taipei (UTC+8)', name: '台北' },

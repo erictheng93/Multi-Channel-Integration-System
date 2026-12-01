@@ -13,7 +13,6 @@
         class="tile-ico"
         aria-hidden="true"
       >
-        <!-- eslint-disable vue/no-v-html -->
         <svg
           viewBox="0 0 24 24"
           fill="none"
@@ -21,9 +20,15 @@
           stroke-width="2"
           stroke-linecap="round"
           stroke-linejoin="round"
-          v-html="tile.icon"
-        />
-        <!-- eslint-enable vue/no-v-html -->
+        >
+          <circle
+            v-if="tile.key !== 'warning'"
+            cx="12"
+            cy="12"
+            r="9"
+          />
+          <path :d="tile.path" />
+        </svg>
       </span>
       <span class="tile-label">{{ tile.label }}</span>
       <span class="tile-value">{{ tile.value }}<small>{{ tile.unit }}</small></span>
@@ -43,7 +48,6 @@ defineEmits<{
   (_e: 'stat-click', _type: string): void
 }>()
 
-// Inner SVG markup below is static, never user input
 const tiles = computed(() => [
   {
     key: 'healthy',
@@ -52,7 +56,7 @@ const tiles = computed(() => [
     value: props.stats.healthyCount,
     unit: ` / ${props.stats.totalEndpoints}`,
     clickable: true,
-    icon: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+    path: 'm8 12 3 3 5-6',
   },
   {
     key: 'warning',
@@ -61,7 +65,7 @@ const tiles = computed(() => [
     value: props.stats.warningCount,
     unit: ` / ${props.stats.totalEndpoints}`,
     clickable: true,
-    icon: '<path d="M12 3 2 20h20Z"/><path d="M12 10v4M12 17h.01"/>',
+    path: 'M12 3 2 20h20Z M12 10v4M12 17h.01',
   },
   {
     key: 'error',
@@ -70,7 +74,7 @@ const tiles = computed(() => [
     value: props.stats.errorCount,
     unit: ` / ${props.stats.totalEndpoints}`,
     clickable: true,
-    icon: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
+    path: 'm9 9 6 6M15 9l-6 6',
   },
   {
     key: 'all',
@@ -79,7 +83,7 @@ const tiles = computed(() => [
     value: props.stats.avgResponseTime,
     unit: ' ms',
     clickable: false,
-    icon: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    path: 'M12 7v5l3 2',
   },
 ])
 </script>

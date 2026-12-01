@@ -1,9 +1,13 @@
 {
   "description": "Authoritative list of /api registrations that must run before RouteRegistry in src/index.ts. Keep this in source order.",
   "preRegistry": [
-    { "method": "USE", "route": "/api/websocket/metrics", "category": "auth", "access": "auth", "reason": "Protect sensitive WebSocket metrics while leaving health endpoints public." },
-    { "method": "USE", "route": "/api/websocket/health-detail", "category": "auth", "access": "auth", "reason": "Protect detailed WebSocket diagnostics." },
+    { "method": "ROUTE", "route": "/api/integrations/shopee", "category": "auth", "access": "mixed", "reason": "Mount the OAuth callback and admin authorization flow before the integration router." },
+    { "method": "USE", "route": "/api/websocket/metrics", "category": "admin", "access": "admin", "reason": "Protect sensitive WebSocket metrics while leaving health endpoints public." },
+    { "method": "USE", "route": "/api/websocket/metrics/history", "category": "admin", "access": "admin", "reason": "Protect historical WebSocket metrics before the health router." },
+    { "method": "USE", "route": "/api/websocket/health-detail", "category": "admin", "access": "admin", "reason": "Protect detailed WebSocket diagnostics." },
+    { "method": "USE", "route": "/api/websocket/migration-status", "category": "auth", "access": "auth", "reason": "Authenticate requests before serving migration status." },
     { "method": "ROUTE", "route": "/api/websocket", "category": "public", "access": "public", "reason": "WebSocket health/readiness/liveness must be reachable before catch-all handlers." },
+    { "method": "ROUTE", "route": "/api/team", "category": "auth", "access": "auth", "reason": "Register authenticated team presence before the unified router." },
     { "method": "ROUTE", "route": "/api/websocket", "category": "auth", "access": "mixed", "reason": "WebSocket connect/disconnect must mount after health and before unified routes." },
     { "method": "GET", "route": "/api/system/config-check", "category": "admin", "access": "admin", "reason": "Config check is admin-only and must not be shadowed." },
     { "method": "ROUTE", "route": "/api/monitoring", "category": "monitoring", "access": "mixed", "reason": "Monitoring health and admin endpoints must keep existing priority." },

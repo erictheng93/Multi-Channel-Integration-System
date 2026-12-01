@@ -245,6 +245,15 @@ describe('webhook handlers — dedupe runs BEFORE conversation timestamp update'
   });
 
   describe('Facebook processFacebookMessage', () => {
+    it('ignores an outbound echo before looking up the sender or platform message', async () => {
+      await processFacebookMessage(createEnv(), {
+        sender: { id: 'page-1' }, recipient: { id: 'psid-1' }, timestamp: 1,
+        message: { mid: 'mid-outbound', text: 'our reply', is_echo: true },
+      })
+      expect(mockIsDuplicateMessage).not.toHaveBeenCalled()
+      expect(mockFindOrCreateConversation).not.toHaveBeenCalled()
+      expect(mockSaveMessage).not.toHaveBeenCalled()
+    })
     it('duplicate message: skips findOrCreateConversation AND saveMessage', async () => {
       mockIsDuplicateMessage.mockResolvedValue(true);
 

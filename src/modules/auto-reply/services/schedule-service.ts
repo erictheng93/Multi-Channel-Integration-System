@@ -5,7 +5,7 @@ import type { Bindings } from '@/types';
 import type { ScheduleData } from '../types';
 import { createDbClient } from '@/db/drizzle-factory';
 import { autoReplySchedules } from '@/db/schema';
-import { eq, and } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { createContextLogger } from '@/utils/logger';
 
 const log = createContextLogger('ScheduleService');
@@ -23,57 +23,7 @@ export async function isWithinBusinessHours(
   env: Bindings
 ): Promise<boolean> {
   try {
-    // For global rules (no team), load any available schedule
-    const schedules = teamId !== null
-      ? await getTeamSchedules(teamId, env)
-      : await getAnySchedules(env);
-
-    // No schedules defined → treat as "always business hours"
-    if (schedules.length === 0) {
-      return true;
-    }
-
-    // Determine timezone from schedule (all entries share the same timezone)
-    const timezone = schedules[0].timezone || 'Asia/Taipei';
-
-    // Get current time in the team's timezone
-    const now = new Date();
-    const formatter = new Intl.DateTimeFormat('en-US', {
-      timeZone: timezone,
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-      weekday: 'short',
-    });
-
-    const parts = formatter.formatToParts(now);
-    const hourStr = parts.find((p) => p.type === 'hour')?.value || '0';
-    const minuteStr = parts.find((p) => p.type === 'minute')?.value || '0';
-    const weekdayStr = parts.find((p) => p.type === 'weekday')?.value || 'Sun';
-
-    const currentTimeMinutes = parseInt(hourStr) * 60 + parseInt(minuteStr);
-    const currentDayOfWeek = weekdayToNumber(weekdayStr);
-
-    // Find schedule for current day
-    const todaySchedule = schedules.find(
-      (s) => s.dayOfWeek === currentDayOfWeek && s.isActive
-    );
-
-    if (!todaySchedule) {
-      // No schedule for today → outside business hours
-      return false;
-    }
-
-    // Parse start/end times
-    const startMinutes = parseTimeToMinutes(todaySchedule.startTime);
-    const endMinutes = parseTimeToMinutes(todaySchedule.endTime);
-
-    // Handle midnight crossing (e.g., 22:00 - 06:00)
-    if (endMinutes <= startMinutes) {
-      return currentTimeMinutes >= startMinutes || currentTimeMinutes <= endMinutes;
-    }
-
-    return currentTimeMinutes >= startMinutes && currentTimeMinutes <= endMinutes;
+    return evaluateBusinessHours(await getSchedules(teamId, env)).isOpen
   } catch (error) {
     log.error('Error checking business hours', {
       teamId,
@@ -149,62 +99,12 @@ export function evaluateBusinessHours(schedules: ScheduleData[], now: Date = new
 
 /** Load the team's schedules (KV cached) and evaluate them now. */
 export async function getBusinessHoursStatus(teamId: number, env: Bindings): Promise<BusinessHoursStatus> {
-  return evaluateBusinessHours(await getTeamSchedules(teamId, env));
+  return evaluateBusinessHours(await getSchedules(teamId, env));
 }
 
-/**
- * Load any available schedule (for global off_hours rules without team context).
- * Picks the first team's schedules found in D1.
- */
-async function getAnySchedules(
-  env: Bindings
-): Promise<ScheduleData[]> {
-  const kvKey = `${KV_SCHEDULE_PREFIX}global`;
-
-  try {
-    const cached = await env.CACHE.get(kvKey, 'json');
-    if (cached) {
-      return cached as ScheduleData[];
-    }
-  } catch {
-    // KV miss
-  }
-
-  const drizzleDb = createDbClient(env.DB);
-  const rows = await drizzleDb
-    .select()
-    .from(autoReplySchedules)
-    .where(eq(autoReplySchedules.isActive, true));
-
-  const schedules: ScheduleData[] = rows.map((row) => ({
-    id: row.id,
-    teamId: row.teamId,
-    dayOfWeek: row.dayOfWeek,
-    startTime: row.startTime,
-    endTime: row.endTime,
-    timezone: row.timezone || 'Asia/Taipei',
-    isActive: row.isActive ?? true,
-  }));
-
-  try {
-    await env.CACHE.put(kvKey, JSON.stringify(schedules), {
-      expirationTtl: KV_SCHEDULE_TTL,
-    });
-  } catch {
-    // Non-fatal
-  }
-
-  return schedules;
-}
-
-/**
- * Load team schedules from KV cache or D1.
- */
-async function getTeamSchedules(
-  teamId: number,
-  env: Bindings
-): Promise<ScheduleData[]> {
-  const kvKey = `${KV_SCHEDULE_PREFIX}${teamId}`;
+/** A null team ID loads active schedules for global off-hours rules. */
+async function getSchedules(teamId: number | null, env: Bindings): Promise<ScheduleData[]> {
+  const kvKey = `${KV_SCHEDULE_PREFIX}${teamId ?? 'global'}`
 
   // Try KV cache first
   try {
@@ -222,10 +122,9 @@ async function getTeamSchedules(
     .select()
     .from(autoReplySchedules)
     .where(
-      and(
-        eq(autoReplySchedules.teamId, teamId),
-        eq(autoReplySchedules.isActive, true)
-      )
+      teamId === null
+        ? eq(autoReplySchedules.isActive, true)
+        : eq(autoReplySchedules.teamId, teamId)
     );
 
   const schedules: ScheduleData[] = rows.map((row) => ({
@@ -258,7 +157,10 @@ export async function invalidateScheduleCache(
   env: Bindings
 ): Promise<void> {
   try {
-    await env.CACHE.delete(`${KV_SCHEDULE_PREFIX}${teamId}`);
+    await Promise.all([
+      env.CACHE.delete(`${KV_SCHEDULE_PREFIX}${teamId}`),
+      env.CACHE.delete(`${KV_SCHEDULE_PREFIX}global`),
+    ])
   } catch {
     // Non-fatal
   }

@@ -29,7 +29,8 @@ let currentPayload = {
   teamId: 1,
 };
 
-vi.mock('@/middleware/auth', () => ({
+vi.mock('@/middleware/auth', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/middleware/auth')>(),
   jwtAuth: vi.fn((_c: any, next: any) => {
     _c.set('jwtPayload', { ...currentPayload });
     _c.set('user', { id: currentPayload.userId, role: currentPayload.role, allowedTeamIds: [currentPayload.teamId] });

@@ -40,6 +40,24 @@ import { shopeeOAuthRouter } from '@modules/integrations/handlers/shopee-oauth';
 
 const app = new Hono<{ Bindings: Bindings }>();
 
+// 獲取安全配置
+// Note: In Cloudflare Workers, env is passed to handler, not available globally
+// Default to 'production' for security; actual env is accessed in handlers
+const environment = (typeof globalThis !== 'undefined' && (globalThis as { process?: { env?: { NODE_ENV?: string } } }).process?.env?.NODE_ENV) || 'production';
+const securityConfig = getSecurityConfig(environment);
+
+// Register before CORS and routes so early responses also get the defaults.
+app.use('*', async (c, next) => {
+  await next()
+  if (c.res.status === 101) return // Preserve the upgraded WebSocket.
+  const response = new Response(c.res.body, c.res)
+  for (const [name, value] of Object.entries(getSecurityHeaders(securityConfig, c.req.url.startsWith('https://')))) {
+    // File responses already set a stricter sandbox CSP.
+    if (!response.headers.has(name)) response.headers.set(name, value)
+  }
+  c.res = response
+})
+
 // ==================== CORS 中間件 - 必須在所有路由之前註冊 ====================
 // 統一的 CORS 配置，使用 @/config/cors.ts 中的配置
 log.info('Registering global CORS middleware');
@@ -121,30 +139,11 @@ import { errorHandlingMiddleware } from './core/error-handler';
 
 // ==================== Middleware + Config ====================
 
-// 獲取安全配置
-// Note: In Cloudflare Workers, env is passed to handler, not available globally
-// Default to 'production' for security; actual env is accessed in handlers
-const environment = (typeof globalThis !== 'undefined' && (globalThis as { process?: { env?: { NODE_ENV?: string } } }).process?.env?.NODE_ENV) || 'production';
-const securityConfig = getSecurityConfig(environment);
-
 // 添加中間件
 app.use('*', honoLogger());
 
 // 全域錯誤處理中間件 (在其他 middleware 之後)
 app.use('*', errorHandlingMiddleware());
-
-// 安全標頭中間件
-app.use('*', async (c, next) => {
-  await next();
-
-  // 設置安全標頭
-  const isHttps = c.req.url.startsWith('https://');
-  const headers = getSecurityHeaders(securityConfig, isHttps);
-
-  Object.entries(headers).forEach(([key, value]) => {
-    c.header(key, value);
-  });
-});
 
 // ==================== 基礎路由 ====================
 

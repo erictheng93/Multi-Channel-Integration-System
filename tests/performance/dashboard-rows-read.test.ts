@@ -29,7 +29,7 @@ import { autoCloseIdleConversations } from '@/modules/conversations/services/aut
 import { healAwaitingSince } from '@/modules/dashboard/services/awaiting-service';
 import { getStaleWaitingSummary, getNeverRepliedIds } from '@/modules/dashboard/services/stale-waiting-service';
 import { waitingWindowStartIso } from '@/modules/dashboard/services/waiting-service';
-import { neverRepliedSql } from '@/modules/dashboard/services/awaiting-rules';
+import { neverRepliedForC } from '@/modules/dashboard/services/awaiting-rules';
 
 const enabled = process.env.MEASURE_ROWS_READ === '1';
 const DAY = 24 * 3600_000;
@@ -363,7 +363,7 @@ describe.skipIf(!enabled)('dashboard rows_read, before vs after (local D1 engine
     const page = await meter.d1.prepare(`
       SELECT c.id FROM conversations c
       WHERE c.awaiting_since IS NOT NULL AND c.awaiting_since < ? AND c.status <> 'closed' AND c.deleted_at IS NULL
-      ORDER BY CASE WHEN ${neverRepliedSql('c.id')} THEN 0 ELSE 1 END, c.awaiting_since ASC, c.id ASC LIMIT 20
+      ORDER BY CASE WHEN ${neverRepliedForC} THEN 0 ELSE 1 END, c.awaiting_since ASC, c.id ASC LIMIT 20
     `).bind(waitingWindowStartIso(NOW)).all<{ id: string }>();
     await getNeverRepliedIds(meter.d1, (page.results ?? []).map(r => r.id));
     results.push({ endpoint: 'GET /conversations?awaiting=stale (page 20)', before: 0, after: meter.get() });

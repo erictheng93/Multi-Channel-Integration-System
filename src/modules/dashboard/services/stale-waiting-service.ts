@@ -9,7 +9,7 @@
 
 import { getConversationVisibilitySql, type ConversationVisibilityUser } from '@/services/conversation-visibility';
 import type { RowsReadMeter } from '@/utils/d1-rows-read';
-import { neverRepliedSql } from './awaiting-rules';
+import { neverRepliedForC } from './awaiting-rules';
 import { waitingWindowStartIso } from './waiting-service';
 
 export interface StaleWaitingSummary {
@@ -32,7 +32,7 @@ export async function getStaleWaitingSummary(
   const visibility = getConversationVisibilitySql(user, 'c.assigned_team_id');
   const result = await db.prepare(`
     SELECT COUNT(*) AS n,
-           COALESCE(SUM(CASE WHEN ${neverRepliedSql('c.id')} THEN 1 ELSE 0 END), 0) AS neverReplied
+           COALESCE(SUM(CASE WHEN ${neverRepliedForC} THEN 1 ELSE 0 END), 0) AS neverReplied
     FROM conversations c
     WHERE c.awaiting_since IS NOT NULL
       AND c.awaiting_since < ?
@@ -54,7 +54,7 @@ export async function getNeverRepliedIds(db: D1Database, conversationIds: string
     const placeholders = chunk.map(() => '?').join(',');
     const result = await db.prepare(`
       SELECT c.id AS id FROM conversations c
-      WHERE c.id IN (${placeholders}) AND ${neverRepliedSql('c.id')}
+      WHERE c.id IN (${placeholders}) AND ${neverRepliedForC}
     `).bind(...chunk).all<{ id: string }>();
     for (const row of result.results ?? []) { out.add(row.id); }
   }

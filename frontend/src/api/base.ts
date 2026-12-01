@@ -10,11 +10,10 @@ import { clearAuthStorageItems, removeStoredAuthItem } from '@/utils/authStorage
 const CSRF_COOKIE_NAME = 'mcis_csrf'
 const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
-interface RetryConfig {
-  maxRetries: number;
-  retryDelay: number;
-  retryCondition?: (_error: unknown) => boolean;
-}
+const MAX_READ_RETRIES = 3
+const RETRY_DELAY_MS = 1000
+
+type RefreshOutcome = 'cookie-refreshed' | 'unauthorized' | null
 
 export interface RequestOptions {
   retries?: number;
@@ -32,22 +31,8 @@ export interface FileDownloadResponse {
 class ApiClient {
   private baseURL: string;
   private contextTeamId: number | null = null;  //  Phase 1: Multi-team context
-  private isRefreshing = false;
+  private refreshInFlight: Promise<RefreshOutcome> | null = null
   private isRedirecting = false;
-  private failedQueue: Array<{ resolve: (_token: string | null) => void; reject: (_error?: unknown) => void }> = [];
-  private defaultRetryConfig: RetryConfig = {
-    maxRetries: 3,
-    retryDelay: 1000,
-    retryCondition: (error) => {
-      // Retry on network errors or 5xx server errors, but not on 4xx client errors
-      if (!error || typeof error !== 'object') {
-        return true;
-      }
-      const errorObj = error as { response?: { status?: number } };
-      return !errorObj.response || (errorObj.response.status ? errorObj.response.status >= 500 && errorObj.response.status < 600 : true);
-    }
-  };
-
   constructor(baseURL: string) {
     this.baseURL = baseURL;
 
@@ -116,81 +101,42 @@ class ApiClient {
     return this.contextTeamId;
   }
 
-  private processQueue(error: Error | null, token: string | null = null) {
-    this.failedQueue.forEach(({ resolve, reject }) => {
-      if (error) {
-        reject(error);
-      } else {
-        resolve(token);
-      }
-    });
-    
-    this.failedQueue = [];
-  }
-
   /**
    * @param redirectOnFailure false when the caller is only probing whether a cookie session exists
    *   (restoring it in a new tab): a rejected refresh then returns null instead of reloading /login,
    *   which on /login itself would loop.
    */
   async refreshAuthToken({ redirectOnFailure = true }: { redirectOnFailure?: boolean } = {}): Promise<string | null> {
-    if (this.isRefreshing) {
-      return new Promise((resolve, reject) => {
-        this.failedQueue.push({ resolve, reject });
-      });
+    this.refreshInFlight ??= this.requestRefresh().finally(() => { this.refreshInFlight = null })
+    const outcome = await this.refreshInFlight
+    if (outcome === 'unauthorized') {
+      if (redirectOnFailure) { this.redirectToLogin() }
+      return null
     }
+    return outcome
+  }
 
-    this.isRefreshing = true;
-
+  private async requestRefresh(): Promise<RefreshOutcome> {
     try {
-      let response: globalThis.Response;
-      try {
-        response = await fetch(`${this.baseURL}/auth/refresh`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: this.getHeaders('POST'),
-          body: JSON.stringify({})
-        });
-      } catch (error) {
-        // Network error reaching the refresh endpoint is TRANSIENT. Do NOT
-        // destroy the session — keep the user where they are; the next
-        // request/activity will retry the refresh.
-        this.processQueue(error as Error, null);
-        return null;
+      const response = await fetch(`${this.baseURL}/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: this.getHeaders('POST'),
+        body: JSON.stringify({})
+      })
+      if (!response.ok) {
+        return response.status === 401 || response.status === 403 ? 'unauthorized' : null
       }
 
-      if (response.ok) {
-        const result = await response.json();
-        if (result.success && result.data) {
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('auth:token-refreshed'));
-          }
-
-          this.processQueue(null, 'cookie-refreshed');
-          return 'cookie-refreshed';
-        }
-
-        // 2xx but unsuccessful payload — treat as a genuine auth failure.
-        this.processQueue(new Error('Refresh response unsuccessful'), null);
-        if (redirectOnFailure) { this.redirectToLogin(); }
-        return null;
+      const result = await response.json()
+      if (!result.success || !result.data) { return 'unauthorized' }
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('auth:token-refreshed'))
       }
-
-      // Only a genuine auth rejection should log the user out. Anything else
-      // (5xx, 429, etc.) is transient — verified in prod, /auth/refresh
-      // intermittently 500s on a flaky D1 read. Logging the user out on those
-      // is the bug; preserve the session instead.
-      if (response.status === 401 || response.status === 403) {
-        this.processQueue(new Error('Unauthorized'), null);
-        if (redirectOnFailure) { this.redirectToLogin(); }
-        return null;
-      }
-
-      // Transient server error — keep the session, surface failure to caller.
-      this.processQueue(new Error(`Refresh failed transiently (${response.status})`), null);
-      return null;
-    } finally {
-      this.isRefreshing = false;
+      return 'cookie-refreshed'
+    } catch {
+      // Transport failures and unreadable responses do not invalidate the session.
+      return null
     }
   }
 
@@ -242,7 +188,7 @@ class ApiClient {
     // Only reads are resent automatically. A write that hit a 5xx or a dropped connection may
     // already have been applied, so resending it could do it twice; its caller reports the failure.
     const canRetry = (method.toUpperCase() === 'GET' || method.toUpperCase() === 'HEAD')
-      && retries < this.defaultRetryConfig.maxRetries;
+      && retries < MAX_READ_RETRIES;
 
     if (import.meta.env.DEV) {
       frontendLogger.debug(`API Request: ${method} ${this.baseURL}${endpoint}`);
@@ -298,7 +244,7 @@ class ApiClient {
         const shouldRetry = canRetry && response.status >= 500 && response.status < 600;
 
         if (shouldRetry) {
-          await this.delay(this.defaultRetryConfig.retryDelay * Math.pow(2, retries)); // Exponential backoff
+          await this.delay(RETRY_DELAY_MS * Math.pow(2, retries)); // Exponential backoff
           return this.request<T>(method, endpoint, data, { ...options, retries: retries + 1 });
         }
 
@@ -320,7 +266,7 @@ class ApiClient {
       const shouldRetry = canRetry;
 
       if (shouldRetry) {
-        await this.delay(this.defaultRetryConfig.retryDelay * Math.pow(2, retries));
+        await this.delay(RETRY_DELAY_MS * Math.pow(2, retries));
         return this.request<T>(method, endpoint, data, { ...options, retries: retries + 1 });
       }
 

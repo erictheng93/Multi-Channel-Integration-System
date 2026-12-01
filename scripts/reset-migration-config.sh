@@ -1,145 +1,65 @@
-#!/bin/bash
-# Reset WebSocket Migration Configuration to 0%
-# Phase 2.1 - Safe Starting Point for Full Migration
-# Project: Multi-Channel Support MVP
+#!/usr/bin/env bash
+# Preserve the current WebSocket connection switch, disable the five
+# migration feature flags and record 0% rollout. The percentage does not route traffic.
+set -euo pipefail
 
-set -e
-
-# Colors
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
-NC='\033[0m'
-
-# Configuration
-API_BASE="${API_BASE:-https://your-api-domain.example.com}"
-TOKEN="${ADMIN_TOKEN:-}"
-
-echo ""
-echo "?î‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚???
-echo "??                                                      ??
-echo "??  Reset Migration Configuration to 0%                ??
-echo "??  Phase 2.1 - Option B (Full Execution)              ??
-echo "??                                                      ??
-echo "?ö‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚???
-echo ""
-
-# Check if token is provided
-if [ -z "$TOKEN" ]; then
-  echo -e "${RED}??Error: ADMIN_TOKEN environment variable is not set${NC}"
-  echo ""
-  echo "Please provide admin token:"
-  echo "  export ADMIN_TOKEN=\"your-jwt-token-here\""
-  echo ""
-  echo "To get token:"
-  echo "  1. Login to https://your-api-domain.example.com"
-  echo "  2. Open DevTools ??Application ??Local Storage"
-  echo "  3. Copy 'auth_token' value"
+: "${API_BASE:?Set API_BASE to the API origin}"
+: "${ADMIN_EMAIL:?Set ADMIN_EMAIL to the administrator email}"
+# Explicit test, not ${VAR:?hint}: secret scanners read the hint text as a hardcoded value.
+if [[ -z "${ADMIN_PASSWORD:-}" ]]; then
+  echo 'ADMIN_PASSWORD is required' >&2
+  exit 1
+fi
+api=${API_BASE%/}
+if ! [[ "$api" =~ ^https://[^/@?#]+$ || "$api" =~ ^http://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?$ ]]; then
+  echo 'Use an HTTPS API origin (HTTP is allowed on loopback).' >&2
   exit 1
 fi
 
-echo -e "${BLUE}[Step 1/4]${NC} Checking current migration status..."
-CURRENT_STATUS=$(curl -s "$API_BASE/api/websocket/migration-status")
-CURRENT_ROLLOUT=$(echo "$CURRENT_STATUS" | python -c "import sys, json; print(json.load(sys.stdin).get('rolloutPercentage', 'unknown'))" 2>/dev/null || echo "unknown")
+jar=$(mktemp)
+trap 'rm -f "$jar"' EXIT
+curl_args=(--fail --silent --show-error --max-time 30)
+bun -e 'process.stdout.write(JSON.stringify({email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD}))' |
+  curl "${curl_args[@]}" --cookie-jar "$jar" -H 'Content-Type: application/json' \
+    --data-binary @- "$api/api/auth/login" >/dev/null
 
-echo "Current rollout: $CURRENT_ROLLOUT%"
-echo ""
-
-if [ "$CURRENT_ROLLOUT" = "0" ]; then
-  echo -e "${GREEN}??Migration config is already at 0% rollout${NC}"
-  echo "No changes needed."
+read_status() {
+  curl "${curl_args[@]}" --cookie "$jar" "$api/api/websocket/migration-status"
+}
+status=$(read_status)
+is_reset() {
+  bun -e '
+    const s = await Bun.stdin.json()
+    if (s.status !== "ok" || typeof s.websocketEnabled !== "boolean" || !s.featureFlags) {
+      throw new Error("Invalid migration status")
+    }
+    const flags = ["websocketConnections", "durableObjectMessaging", "distributedLocking", "batchMessageProcessing", "realTimeTypingIndicators"]
+    if (process.argv[1] && s.websocketEnabled !== (process.argv[1] === "true")) {
+      throw new Error("WebSocket connection switch changed during reset")
+    }
+    process.exit(s.rolloutPercentage === 0 && flags.every(key => s.featureFlags[key] === false) ? 0 : 2)
+  ' "${1:-}"
+}
+if is_reset <<< "$status"; then
+  echo 'WebSocket migration flags and rollout are already reset.'
+  exit 0
+elif [[ $? != 2 ]]; then
+  exit 1
+fi
+read -r -p "Keep the connection switch as-is, disable migration features and record 0% rollout on $api? Type yes: " confirm
+if [[ "$confirm" != yes ]]; then
+  echo 'Cancelled.'
   exit 0
 fi
 
-echo -e "${YELLOW}?†Ô?  Current rollout is $CURRENT_ROLLOUT%, will reset to 0%${NC}"
-echo ""
-
-# Confirmation prompt
-read -p "Are you sure you want to reset to 0%? (yes/no): " CONFIRM
-if [ "$CONFIRM" != "yes" ]; then
-  echo "Reset cancelled."
-  exit 0
-fi
-
-echo ""
-echo -e "${BLUE}[Step 2/4]${NC} Resetting migration configuration to 0%..."
-
-RESET_CONFIG='{
-  "enableWebSocket": true,
-  "enableSSE": true,
-  "migrationStrategy": "gradual",
-  "rolloutPercentage": 0,
-  "featureFlags": {
-    "websocketConnections": false,
-    "durableObjectMessaging": false,
-    "distributedLocking": false,
-    "batchMessageProcessing": false,
-    "realTimeTypingIndicators": false
-  }
-}'
-
-RESPONSE=$(curl -s -w "\nHTTP_STATUS:%{http_code}" \
-  -X POST "$API_BASE/api/websocket/migration-config" \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d "$RESET_CONFIG")
-
-HTTP_STATUS=$(echo "$RESPONSE" | grep "HTTP_STATUS" | cut -d':' -f2)
-BODY=$(echo "$RESPONSE" | sed '/HTTP_STATUS/d')
-
-if [ "$HTTP_STATUS" -eq 200 ]; then
-  echo -e "${GREEN}??Migration config reset successfully${NC}"
-  echo ""
-else
-  echo -e "${RED}??Failed to reset migration config (HTTP $HTTP_STATUS)${NC}"
-  echo "Response: $BODY"
+csrf=$(awk '$6 == "mcis_csrf" && $7 != "" { print $7; exit }' "$jar")
+: "${csrf:?Login did not issue a CSRF cookie}"
+curl "${curl_args[@]}" --cookie "$jar" -H "X-CSRF-Token: $csrf" -H 'Content-Type: application/json' \
+  --data '{"rolloutPercentage":0,"migrationStrategy":"gradual","featureFlags":{"websocketConnections":false,"durableObjectMessaging":false,"distributedLocking":false,"batchMessageProcessing":false,"realTimeTypingIndicators":false}}' \
+  "$api/api/websocket/migration-config" >/dev/null
+original_switch=$(bun -e 'console.log((await Bun.stdin.json()).websocketEnabled)' <<< "$status")
+if ! read_status | is_reset "$original_switch"; then
+  echo 'Update was submitted but the status endpoint has not confirmed the requested configuration.' >&2
   exit 1
 fi
-
-echo -e "${BLUE}[Step 3/4]${NC} Verifying new configuration..."
-sleep 2
-
-NEW_STATUS=$(curl -s "$API_BASE/api/websocket/migration-status")
-NEW_ROLLOUT=$(echo "$NEW_STATUS" | python -c "import sys, json; print(json.load(sys.stdin).get('rolloutPercentage', 'unknown'))" 2>/dev/null || echo "unknown")
-WS_ENABLED=$(echo "$NEW_STATUS" | python -c "import sys, json; print(json.load(sys.stdin).get('websocketEnabled', False))" 2>/dev/null || echo "false")
-SSE_ENABLED=$(echo "$NEW_STATUS" | python -c "import sys, json; print(json.load(sys.stdin).get('sseEnabled', False))" 2>/dev/null || echo "false")
-
-echo "New configuration:"
-echo "  ??Rollout Percentage: $NEW_ROLLOUT%"
-echo "  ??WebSocket Enabled: $WS_ENABLED"
-echo "  ??SSE Enabled: $SSE_ENABLED"
-echo ""
-
-if [ "$NEW_ROLLOUT" != "0" ]; then
-  echo -e "${RED}??Verification failed: Rollout is still $NEW_ROLLOUT%${NC}"
-  exit 1
-fi
-
-echo -e "${BLUE}[Step 4/4]${NC} Testing system health..."
-HEALTH_RESPONSE=$(curl -s "$API_BASE/api/websocket/health")
-HEALTH_STATUS=$(echo "$HEALTH_RESPONSE" | python -c "import sys, json; print(json.load(sys.stdin).get('status', 'unknown'))" 2>/dev/null || echo "unknown")
-
-echo "System health: $HEALTH_STATUS"
-echo ""
-
-echo "?ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚?"
-echo -e "${GREEN}??Migration Configuration Reset Complete${NC}"
-echo "?ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚??ê‚?"
-echo ""
-echo "Summary:"
-echo "  ??Previous rollout: $CURRENT_ROLLOUT%"
-echo "  ??New rollout: 0%"
-echo "  ??All users now using SSE (fallback mode)"
-echo "  ??WebSocket infrastructure ready for gradual rollout"
-echo ""
-echo "Next Steps:"
-echo "  1. Run validation tests: TEST_TOKEN=\$ADMIN_TOKEN bash scripts/test-websocket-do.sh"
-echo "  2. Implement frontend unified connection manager"
-echo "  3. Configure monitoring dashboard"
-echo "  4. Start Week 3 with 5% canary deployment"
-echo ""
-echo "Documentation:"
-echo "  ??Full Plan: PHASE2_MIGRATION_PLAN.md"
-echo "  ??Quick Start: WEBSOCKET_MIGRATION_QUICK_START.md"
-echo ""
+echo 'Verified migration flags and rollout. This reset does not switch traffic to SSE.'

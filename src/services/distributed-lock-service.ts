@@ -376,24 +376,16 @@ export class DistributedLockService {
   ): Promise<T> {
     const lockId = await this.acquireLock(resource, options);
 
-    try {
-      console.log(`[DistributedLockService] Executing function with lock and timeout: ${lockId}`);
-
-      // Create a timeout promise
-      const timeoutPromise = new Promise<never>((_, reject) => {
-        setTimeout(() => {
-          reject(new Error(`Function execution timeout (${executionTimeout}ms) exceeded`));
-        }, executionTimeout);
-      });
-
-      // Race between function execution and timeout
-      const result = await Promise.race([fn(), timeoutPromise]);
-
-      console.log(`[DistributedLockService] Function completed with lock: ${lockId}`);
-      return result;
-    } finally {
-      await this.releaseLock(lockId);
-    }
+    let timer: ReturnType<typeof setTimeout>
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`Function execution timeout (${executionTimeout}ms) exceeded`)), executionTimeout)
+    })
+    // Timing out the caller cannot cancel fn. Keep its lease until fn settles or the TTL expires.
+    const work = Promise.resolve().then(fn).finally(() => {
+      clearTimeout(timer)
+      return this.releaseLock(lockId)
+    })
+    return Promise.race([work, timeout])
   }
 
   // =================== Lock Management ===================
@@ -667,38 +659,11 @@ export class LockCoordinator implements DurableObject {
     const startTime = nowMs();
 
     for (let attempt = 0; attempt < maxRetries; attempt++) {
-      // Check if we can acquire the lock
-      const existingLockId = this.resourceLocks.get(resource);
-      const existingLock = existingLockId ? this.activeLocks.get(existingLockId) : null;
-
-      if (!existingLock || isLockExpired(existingLock)) {
-        // Lock is available or expired
-        if (existingLock) {
-          await this.releaseLockInternal(existingLock.lockId, existingLock.ownerId);
-        }
-
-        const lock: DistributedLock = {
-          lockId,
-          resource,
-          ownerId: requesterId,
-          acquiredAt: nowMs(),
-          expiresAt: Date.now() + ttl,
-          isActive: true,
-          metadata: { attempts: attempt + 1, acquisitionTime: Date.now() - startTime }
-        };
-
-        this.activeLocks.set(lockId, lock);
-        this.resourceLocks.set(resource, lockId);
-
-        // Update metrics
-        this.metrics.totalLocks++;
-        this.metrics.totalAcquisitions++;
-
-        // Persist state
-        await this.persistLockState();
-
-        return lock;
-      }
+      const lock = await this.tryAcquireLockInternal(lockId, resource, ttl, requesterId, {
+        attempts: attempt + 1,
+        acquisitionTime: nowMs() - startTime
+      })
+      if (lock) return lock
 
       // Lock is held, check timeout
       if (Date.now() - startTime > timeout) {
@@ -718,7 +683,8 @@ export class LockCoordinator implements DurableObject {
     lockId: string,
     resource: string,
     ttl: number,
-    requesterId: string
+    requesterId: string,
+    metadata?: DistributedLock['metadata']
   ): Promise<DistributedLock | null> {
     const existingLockId = this.resourceLocks.get(resource);
     const existingLock = existingLockId ? this.activeLocks.get(existingLockId) : null;
@@ -729,7 +695,7 @@ export class LockCoordinator implements DurableObject {
 
     // Clean up expired lock if any
     if (existingLock) {
-      await this.releaseLockInternal(existingLock.lockId, existingLock.ownerId);
+      this.removeReleasedLock(existingLock)
     }
 
     const lock: DistributedLock = {
@@ -738,7 +704,8 @@ export class LockCoordinator implements DurableObject {
       ownerId: requesterId,
       acquiredAt: nowMs(),
       expiresAt: Date.now() + ttl,
-      isActive: true
+      isActive: true,
+      ...(metadata && { metadata })
     };
 
     this.activeLocks.set(lockId, lock);
@@ -766,19 +733,21 @@ export class LockCoordinator implements DurableObject {
       return false;
     }
 
+    this.removeReleasedLock(lock)
+    await this.persistLockState()
+    return true
+  }
+
+  // Replace an expired lease in memory before yielding to another contender.
+  private removeReleasedLock(lock: DistributedLock): void {
     // Remove lock
-    this.activeLocks.delete(lockId);
+    this.activeLocks.delete(lock.lockId);
     this.resourceLocks.delete(lock.resource);
 
     // Update metrics
     this.metrics.totalReleases++;
     const lockDuration = Date.now() - lock.acquiredAt;
     this.metrics.averageLockDuration = (this.metrics.averageLockDuration + lockDuration) / 2;
-
-    // Persist state
-    await this.persistLockState();
-
-    return true;
   }
 
   private async handleExtendLock(request: Request): Promise<Response> {
@@ -885,38 +854,21 @@ export class LockCoordinator implements DurableObject {
   }
 
   private async persistLockState(): Promise<void> {
-    try {
-      await Promise.all([
-        this.state.storage.put('activeLocks', Array.from(this.activeLocks.entries())),
-        this.state.storage.put('resourceLocks', Array.from(this.resourceLocks.entries())),
-        this.state.storage.put('metrics', this.metrics)
-      ]);
-    } catch (error) {
-      console.error('[LockCoordinator] Error persisting lock state:', error);
-    }
+    // A failed write must reset the coordinator before it can serve its unpersisted state.
+    await this.state.blockConcurrencyWhile(() => this.state.storage.put({
+      activeLocks: Array.from(this.activeLocks.entries()),
+      resourceLocks: Array.from(this.resourceLocks.entries()),
+      metrics: this.metrics
+    }))
   }
 
   private async initializeFromStorage(): Promise<void> {
-    try {
-      const activeLocks = await this.state.storage.get('activeLocks') as [string, DistributedLock][];
-      if (activeLocks) {
-        this.activeLocks = new Map(activeLocks);
-      }
-
-      const resourceLocks = await this.state.storage.get('resourceLocks') as [string, string][];
-      if (resourceLocks) {
-        this.resourceLocks = new Map(resourceLocks);
-      }
-
-      const metrics = await this.state.storage.get('metrics') as unknown;
-      if (metrics) {
-        this.metrics = { ...this.metrics, ...metrics };
-      }
-
-      console.log(`[LockCoordinator] State restored: ${this.activeLocks.size} active locks`);
-    } catch (error) {
-      console.error('[LockCoordinator] State restoration error:', error);
-    }
+    const snapshot = await this.state.storage.get(['activeLocks', 'resourceLocks', 'metrics'])
+    this.resourceLocks = new Map(snapshot.get('resourceLocks') as [string, string][] | undefined)
+    const locks = snapshot.get('activeLocks') as [string, DistributedLock][] | undefined
+    // Older snapshots may include two grants for a resource. Only its indexed owner can release it.
+    this.activeLocks = new Map(locks?.filter(([id, lock]) => this.resourceLocks.get(lock.resource) === id))
+    Object.assign(this.metrics, snapshot.get('metrics'))
   }
 
   private sleep(ms: number): Promise<void> {

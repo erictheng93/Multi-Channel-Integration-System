@@ -40,7 +40,7 @@
 
 ## 5. 主要 API 端點
 
-全部需 JWT。標籤列表由 customer 模組的 `GET /api/customers/tags/available` 提供。
+全部需 JWT。建立、更新及刪除標籤定義僅限管理員。標籤列表由 customer 模組的 `GET /api/customers/tags/available` 提供。
 
 | 方法 | 路徑 | 用途 |
 |---|---|---|

@@ -35,8 +35,7 @@ vi.mock('@/utils/logger', () => ({
 const mockSelectResult: any[] = [];
 const mockSelectChain = {
   from: vi.fn().mockReturnThis(),
-  where: vi.fn().mockReturnThis(),
-  orderBy: vi.fn().mockImplementation(() => Promise.resolve(mockSelectResult)),
+  where: vi.fn(async () => mockSelectResult),
 };
 
 vi.mock('@/db/drizzle-factory', () => ({
@@ -228,9 +227,8 @@ describe('schedule-service', () => {
   // ───────────── Null TeamId (Global Schedules) ─────────────
 
   describe('null teamId (global schedules)', () => {
-    it('should load any available schedules for null teamId via getAnySchedules', async () => {
+    it('should load cached global schedules for null teamId', async () => {
       const env = createMockEnv();
-      // getAnySchedules uses 'auto-reply:schedule:global' KV key
       const schedules = Array.from({ length: 7 }, (_, i) => ({
         id: i + 1, teamId: 1, dayOfWeek: i,
         startTime: '00:00', endTime: '23:59',

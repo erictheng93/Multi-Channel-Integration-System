@@ -1,5 +1,5 @@
 import { and, eq, sql } from 'drizzle-orm';
-import type { DrizzleD1Database } from 'drizzle-orm/d1';
+import type { Database } from '@/db/drizzle-factory'
 import { channelIntegrations } from '@/db/schema';
 import { nowISO } from '@/utils/timestamp';
 import { SHOPEE_PLATFORM, type ShopeeChannelConfig } from './shopee-types';
@@ -13,11 +13,8 @@ export interface ShopeeChannelRow {
   credentials: string | null;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- callers pass the project's schema-typed client
-type Db = DrizzleD1Database<any>;
-
 /** The shop's channel row, active or not; null when the shop never authorized MCIS. */
-export async function findShopeeChannelByShopId(db: Db, shopId: number): Promise<ShopeeChannelRow | null> {
+export async function findShopeeChannelByShopId(db: Database, shopId: number): Promise<ShopeeChannelRow | null> {
   const rows = await db
     .select({
       id: channelIntegrations.id,
@@ -46,7 +43,7 @@ export async function findShopeeChannelByShopId(db: Db, shopId: number): Promise
 }
 
 /** Shop ids of active Shopee channels whose authorization is still usable (not revoked / reauth_required). */
-export async function listRefreshableShopeeShopIds(db: Db): Promise<number[]> {
+export async function listRefreshableShopeeShopIds(db: Database): Promise<number[]> {
   const rows = await db
     .select({ config: channelIntegrations.config })
     .from(channelIntegrations)
@@ -60,7 +57,7 @@ export async function listRefreshableShopeeShopIds(db: Db): Promise<number[]> {
 
 /** Shallow-merges `patch` into the stored config (read-modify-write; callers own concurrency). */
 export async function updateShopeeChannelConfig(
-  db: Db,
+  db: Database,
   channel: ShopeeChannelRow,
   patch: Partial<ShopeeChannelConfig>,
 ): Promise<ShopeeChannelConfig> {
@@ -73,7 +70,7 @@ export async function updateShopeeChannelConfig(
 }
 
 /** Replaces the stored (already encrypted) credentials in one write. */
-export async function saveShopeeCredentials(db: Db, channelId: number, encryptedCredentials: string): Promise<void> {
+export async function saveShopeeCredentials(db: Database, channelId: number, encryptedCredentials: string): Promise<void> {
   await db
     .update(channelIntegrations)
     .set({ credentials: encryptedCredentials, updatedAt: nowISO() })
@@ -85,7 +82,7 @@ export async function saveShopeeCredentials(db: Db, channelId: number, encrypted
  * (re-authorization keeps the same row id). Returns the row id.
  */
 export async function upsertShopeeChannel(
-  db: Db,
+  db: Database,
   input: { teamId: number; config: ShopeeChannelConfig; encryptedCredentials: string; configuredBy: string },
 ): Promise<number> {
   const values = {

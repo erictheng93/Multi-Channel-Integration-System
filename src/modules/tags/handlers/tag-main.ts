@@ -4,7 +4,7 @@
 import { Hono } from 'hono';
 import type { Bindings } from '@/types';
 import { tagHandler } from '../services/tag-service';
-import { jwtAuth } from '@/middleware/auth';
+import { jwtAuth, requireAdmin } from '@/middleware/auth';
 
 const tagMainHandler = new Hono<{ Bindings: Bindings }>();
 
@@ -13,6 +13,7 @@ const tagMainHandler = new Hono<{ Bindings: Bindings }>();
 
 // Apply JWT auth middleware to all endpoints
 tagMainHandler.use('/*', jwtAuth);
+tagMainHandler.on(['POST', 'PUT', 'DELETE'], '/*', requireAdmin());
 
 // ========================================
 // Tag management endpoints

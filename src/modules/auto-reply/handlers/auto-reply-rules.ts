@@ -4,9 +4,9 @@
 import { Hono } from 'hono';
 import type { Bindings } from '@/types';
 import { jwtAuth, requireAdmin } from '@/middleware/auth';
-import { createDbClient } from '@/db/drizzle-factory';
+import { createDbClient, type Database } from '@/db/drizzle-factory';
 import { autoReplyRules, autoReplyConditions, autoReplyActions } from '@/db/schema';
-import { eq, and, isNull, inArray } from 'drizzle-orm';
+import { eq, and, count, isNull, inArray, sql, type SQL } from 'drizzle-orm';
 import { invalidateRulesCache } from '../services/auto-reply-engine';
 import {
   badRequestResponse,
@@ -14,7 +14,7 @@ import {
   handleApiError,
 } from '@/utils/api-response';
 import { nowISO } from '@/utils/timestamp';
-import type { CreateRuleRequest, UpdateRuleRequest, TriggerType, ConditionType, ActionType, MatchMode } from '../types';
+import type { CreateRuleRequest, UpdateRuleRequest, TriggerType, ConditionType, ActionType } from '../types';
 import {
   autoReplyContracts,
   type ActionType as SharedActionType,
@@ -67,6 +67,22 @@ function toContractRule(
   };
 }
 
+function insertRuleRelations(db: Database, body: UpdateRuleRequest, ruleId: number | SQL, now: string) {
+  const writes = []
+  if (body.conditions?.length) {
+    writes.push(db.insert(autoReplyConditions).values(body.conditions.map(cond => ({
+      ruleId, conditionType: cond.conditionType, value: cond.value,
+      caseSensitive: cond.caseSensitive ?? false, matchMode: cond.matchMode || 'any', createdAt: now,
+    }))))
+  }
+  if (body.actions?.length) {
+    writes.push(db.insert(autoReplyActions).values(body.actions.map((act, i) => ({
+      ruleId, actionType: act.actionType, content: act.content, sortOrder: act.sortOrder ?? i, createdAt: now,
+    }))))
+  }
+  return writes
+}
+
 // Apply JWT auth to all endpoints
 autoReplyRulesHandler.use('/*', jwtAuth);
 // Writes are admin-only (global rules reply to every team; matches frontend requiresAdmin).
@@ -112,11 +128,10 @@ autoReplyRulesHandler.get('/', async (c) => {
       .offset(offset);
 
     // Get total count
-    const allRules = await drizzleDb
-      .select({ id: autoReplyRules.id })
+    const [{ total }] = await drizzleDb
+      .select({ total: count() })
       .from(autoReplyRules)
-      .where(whereCondition);
-    const total = allRules.length;
+      .where(whereCondition)
 
     // Load conditions and actions only for the current page's rules
     const ruleIds = rules.map((r) => r.id);
@@ -177,8 +192,20 @@ autoReplyRulesHandler.post('/', async (c) => {
 
     const now = nowISO();
 
-    // Insert rule
-    const [rule] = await drizzleDb
+    const validConditions: ConditionType[] = ['exact', 'contains', 'regex', 'message_type']
+    for (const cond of body.conditions ?? []) {
+      if (!validConditions.includes(cond.conditionType)) {
+        return badRequestResponse(c, `Invalid conditionType: ${cond.conditionType}`)
+      }
+    }
+    const validActions: ActionType[] = ['reply_text', 'reply_image', 'reply_flex']
+    for (const act of body.actions ?? []) {
+      if (!validActions.includes(act.actionType)) {
+        return badRequestResponse(c, `Invalid actionType: ${act.actionType}`)
+      }
+    }
+
+    const insertRule = drizzleDb
       .insert(autoReplyRules)
       .values({
         teamId: resolvedTeamId,
@@ -191,48 +218,11 @@ autoReplyRulesHandler.post('/', async (c) => {
         createdAt: now,
         updatedAt: now,
       })
-      .returning();
-
-    // Insert conditions
-    if (body.conditions && body.conditions.length > 0) {
-      const validConditionTypes: ConditionType[] = ['exact', 'contains', 'regex', 'message_type'];
-      for (const cond of body.conditions) {
-        if (!validConditionTypes.includes(cond.conditionType)) {
-          return badRequestResponse(c, `Invalid conditionType: ${cond.conditionType}`);
-        }
-      }
-
-      await drizzleDb.insert(autoReplyConditions).values(
-        body.conditions.map((cond) => ({
-          ruleId: rule.id,
-          conditionType: cond.conditionType,
-          value: cond.value,
-          caseSensitive: cond.caseSensitive ?? false,
-          matchMode: (cond.matchMode || 'any') as MatchMode,
-          createdAt: now,
-        }))
-      );
-    }
-
-    // Insert actions
-    if (body.actions && body.actions.length > 0) {
-      const validActionTypes: ActionType[] = ['reply_text', 'reply_image', 'reply_flex'];
-      for (const act of body.actions) {
-        if (!validActionTypes.includes(act.actionType)) {
-          return badRequestResponse(c, `Invalid actionType: ${act.actionType}`);
-        }
-      }
-
-      await drizzleDb.insert(autoReplyActions).values(
-        body.actions.map((act, i) => ({
-          ruleId: rule.id,
-          actionType: act.actionType,
-          content: act.content,
-          sortOrder: act.sortOrder ?? i,
-          createdAt: now,
-        }))
-      );
-    }
+      .returning()
+    // SQLite normally inserts max(id)+1. At rowid exhaustion it picks a random hole;
+    // return NULL then so the child's NOT NULL constraint rolls back the whole batch.
+    const newRuleId = sql`(select nullif(max(id), 9223372036854775807) from ${autoReplyRules})`
+    const [[rule]] = await drizzleDb.batch([insertRule, ...insertRuleRelations(drizzleDb, body, newRuleId, now)])
 
     // Invalidate KV cache
     await invalidateRulesCache(resolvedTeamId, c.env);
@@ -283,6 +273,12 @@ autoReplyRulesHandler.put('/:id', async (c) => {
     }
 
     const body = await c.req.json<UpdateRuleRequest>();
+    if (body.conditions !== undefined && !Array.isArray(body.conditions)) {
+      return badRequestResponse(c, 'conditions must be an array')
+    }
+    if (body.actions !== undefined && !Array.isArray(body.actions)) {
+      return badRequestResponse(c, 'actions must be an array')
+    }
     const now = nowISO();
 
     // Update rule fields
@@ -293,43 +289,18 @@ autoReplyRulesHandler.put('/:id', async (c) => {
     if (body.isActive !== undefined) updateFields.isActive = body.isActive;
     if (body.allowPushFallback !== undefined) updateFields.allowPushFallback = body.allowPushFallback;
 
-    await drizzleDb
-      .update(autoReplyRules)
-      .set(updateFields)
-      .where(eq(autoReplyRules.id, ruleId));
-
-    // Replace conditions if provided
+    const deletes = []
     if (body.conditions !== undefined) {
-      await drizzleDb.delete(autoReplyConditions).where(eq(autoReplyConditions.ruleId, ruleId));
-      if (body.conditions.length > 0) {
-        await drizzleDb.insert(autoReplyConditions).values(
-          body.conditions.map((cond) => ({
-            ruleId,
-            conditionType: cond.conditionType,
-            value: cond.value,
-            caseSensitive: cond.caseSensitive ?? false,
-            matchMode: (cond.matchMode || 'any') as MatchMode,
-            createdAt: now,
-          }))
-        );
-      }
+      deletes.push(drizzleDb.delete(autoReplyConditions).where(eq(autoReplyConditions.ruleId, ruleId)))
     }
-
-    // Replace actions if provided
     if (body.actions !== undefined) {
-      await drizzleDb.delete(autoReplyActions).where(eq(autoReplyActions.ruleId, ruleId));
-      if (body.actions.length > 0) {
-        await drizzleDb.insert(autoReplyActions).values(
-          body.actions.map((act, i) => ({
-            ruleId,
-            actionType: act.actionType,
-            content: act.content,
-            sortOrder: act.sortOrder ?? i,
-            createdAt: now,
-          }))
-        );
-      }
+      deletes.push(drizzleDb.delete(autoReplyActions).where(eq(autoReplyActions.ruleId, ruleId)))
     }
+    await drizzleDb.batch([
+      drizzleDb.update(autoReplyRules).set(updateFields).where(eq(autoReplyRules.id, ruleId)),
+      ...deletes,
+      ...insertRuleRelations(drizzleDb, body, ruleId, now),
+    ])
 
     // Invalidate KV cache
     await invalidateRulesCache(existing.teamId, c.env);

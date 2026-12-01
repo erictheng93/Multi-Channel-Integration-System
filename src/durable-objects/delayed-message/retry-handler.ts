@@ -7,6 +7,7 @@
  */
 
 import type { Bindings } from '../../types';
+import { postFacebookMessage } from '@/modules/integrations/services/facebook-integration-service'
 import { nowISO, nowMs } from '@/utils/timestamp';
 import { SHOPEE_SEND_NOT_ENABLED_ERROR } from '@/modules/integrations/services/shopee/shopee-types';
 import { sendShopeeReply } from '@/modules/integrations/services/shopee/shopee-chat-sender';
@@ -131,18 +132,11 @@ export async function sendFacebookMessage(
   const timeoutId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
 
   try {
-    const response = await fetch(
-      `https://graph.facebook.com/v18.0/me/messages?access_token=${env.FB_PAGE_ACCESS_TOKEN}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          recipient: { id: message.recipientPlatformId },
-          message: { text: message.content },
-        }),
-        signal: controller.signal,
-      }
-    );
+    const response = await postFacebookMessage(env.FACEBOOK_PAGE_ACCESS_TOKEN || env.FB_PAGE_ACCESS_TOKEN, {
+      messaging_type: 'RESPONSE',
+      recipient: { id: message.recipientPlatformId },
+      message: { text: message.content },
+    }, controller.signal)
 
     clearTimeout(timeoutId);
     return response.ok;

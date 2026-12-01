@@ -116,7 +116,6 @@ onMounted(async () => {
 })
 
 const HEALTH_PATH = SETTINGS_SECTIONS.find(s => s.key === 'health')?.path ?? '/settings/maintenance/health'
-const BACKUP_ICON = '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>'
 
 /** One line for "does anything need me?": the plain health verdict, with the on-demand LINE webhook called out */
 const healthStatus = computed(() => {
@@ -168,14 +167,13 @@ const ribbonEvents = computed<RibbonEvent[]>(() => {
       key: 'backup',
       at: new Date(auto.uploaded).getTime(),
       what: '自動備份完成',
-      icon: BACKUP_ICON,
       tone: 'green',
     })
   }
   if (schedule.value) {
     const next = nextScheduled(schedule.value, Date.now())
     if (next !== null) {
-      out.push({ key: 'next-backup', at: next, what: '下次自動備份', icon: BACKUP_ICON, tone: 'accent', future: true })
+      out.push({ key: 'next-backup', at: next, what: '下次自動備份', tone: 'accent', future: true })
     }
   }
   return out

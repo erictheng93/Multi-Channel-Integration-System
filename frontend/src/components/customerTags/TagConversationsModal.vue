@@ -32,6 +32,7 @@
           </div>
           <div class="head-actions">
             <button
+              v-if="!readOnly"
               type="button"
               class="head-btn"
               :aria-label="`編輯標籤 ${tag?.name ?? ''}`"
@@ -41,6 +42,7 @@
               <EditIcon />
             </button>
             <button
+              v-if="!readOnly"
               type="button"
               class="head-btn head-btn-danger"
               :aria-label="`刪除標籤 ${tag?.name ?? ''}`"
@@ -181,6 +183,7 @@ import { getConversationStatusLabel, type ConversationStatus } from '@/constants
 // ==================== Props & Emits ====================
 
 const props = defineProps<{
+  readOnly?: boolean
   visible: boolean
   tag: Tag | null
   /** Render in place as a side panel (no overlay, no scroll lock) */

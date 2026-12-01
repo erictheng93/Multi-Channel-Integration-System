@@ -476,7 +476,8 @@ describe('Customer Tags Handler — Integration Tests', () => {
   // PUT /api/customers/:customerId/tags
   // =========================================================================
   describe('PUT /api/customers/:customerId/tags', () => {
-    test('should return 200 when setting tags successfully', async () => {
+    test.each(['admin', 'agent'])('%s can assign existing tags to a customer', async (role) => {
+      currentPayload.role = role;
       resetMockState({
         customerExists: true,
         validTags: [{ id: 1 }, { id: 2 }],

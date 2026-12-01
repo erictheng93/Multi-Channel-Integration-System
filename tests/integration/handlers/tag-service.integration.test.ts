@@ -30,7 +30,8 @@ let currentPayload = {
   teamId: 1,
 };
 
-vi.mock('@/middleware/auth', () => ({
+vi.mock('@/middleware/auth', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/middleware/auth')>(),
   jwtAuth: vi.fn((_c: any, next: any) => {
     _c.set('jwtPayload', { ...currentPayload });
     _c.set('user', { id: currentPayload.userId, role: currentPayload.role, allowedTeamIds: [currentPayload.teamId] });
@@ -194,6 +195,7 @@ describe('Tag Service Handler', () => {
   let env: ReturnType<typeof createMockEnv>;
 
   beforeEach(() => {
+    currentPayload.role = 'admin';
     vi.clearAllMocks();
     env = createMockEnv();
     app = createTestApp(env);
@@ -204,6 +206,17 @@ describe('Tag Service Handler', () => {
   // =========================================================================
   // POST / — create tag
   // =========================================================================
+
+  test.each([['POST', '/api/tags'], ['PUT', '/api/tags/1'], ['DELETE', '/api/tags/1']])(
+    'restricts %s %s to admins before reading or writing tag definitions',
+    async (method, path) => {
+      currentPayload.role = 'agent';
+      const res = await app.request(path, { method });
+      expect(res.status).toBe(403);
+      expect(env.DB.prepare).not.toHaveBeenCalled();
+      expect(drizzleMock.select).not.toHaveBeenCalled();
+    }
+  );
 
   describe('POST / — create tag', () => {
     test('creates a tag successfully', async () => {

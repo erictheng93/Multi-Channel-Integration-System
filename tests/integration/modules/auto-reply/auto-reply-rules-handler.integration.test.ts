@@ -29,6 +29,8 @@ vi.mock('drizzle-orm', () => ({
   and: (...args: any[]) => ({ type: 'and', args }),
   isNull: (col: any) => ({ type: 'isNull', col }),
   inArray: (col: any, values: any[]) => ({ type: 'inArray', col, values }),
+  count: vi.fn(),
+  sql: vi.fn(),
 }));
 
 // Schema tables
@@ -105,6 +107,7 @@ function createChainedDelete() {
 }
 
 const mockDb: any = {
+  batch: (statements: PromiseLike<unknown>[]) => Promise.all(statements),
   select: vi.fn(() => createChainedSelect()),
   insert: vi.fn(() => createChainedInsert()),
   update: vi.fn(() => createChainedUpdate()),
@@ -169,7 +172,7 @@ describe('Auto-Reply Rules Handler — Integration', () => {
       // Mock: rules query returns 1 rule
       selectResults = [
         [{ id: 1, teamId: 1, name: 'Test Rule', triggerType: 'keyword', priority: 100, isActive: true, createdBy: 'admin-001', createdAt: '2026-03-13', updatedAt: '2026-03-13', deletedAt: null }],
-        [{ id: 1 }], // count query
+        [{ total: 8 }],
         [{ id: 1, ruleId: 1, conditionType: 'contains', value: 'hello', caseSensitive: false, matchMode: 'any' }], // conditions
         [{ id: 1, ruleId: 1, actionType: 'reply_text', content: '{"text":"Hi"}', sortOrder: 0 }], // actions
       ];
@@ -178,6 +181,7 @@ describe('Auto-Reply Rules Handler — Integration', () => {
       expect(res.status).toBe(200);
       const body = await res.json();
       expect(body.success).toBe(true);
+      expect(body.data.total).toBe(8);
     });
 
     it('should return 400 when teamId is missing and not in JWT', async () => {
