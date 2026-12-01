@@ -8,14 +8,9 @@ import {
   NotificationQuery,
   NotificationListResponse,
   NotificationStats,
-  NotificationType,
-  NotificationChannel
+  NotificationType
 } from '../types';
 import { NotificationRepository } from '@modules/notifications/repositories/notification-repository';
-import { createContextLogger } from '@/utils/logger'
-
-const log = createContextLogger('NotificationService')
-
 import { NotificationChannelService } from '@modules/notifications/services/notification-channel-service';
 import { NotificationValidator } from '@modules/notifications/utils/notification-validator';
 
@@ -106,10 +101,6 @@ export class NotificationService {
     return results;
   }
 
-  async getById(id: string, userId: string | number): Promise<NotificationBase | null> {
-    return this.repository.findById(id, userId);
-  }
-
   async getByQuery(query: NotificationQuery): Promise<NotificationListResponse> {
     const result = await this.repository.findByQuery(query);
 
@@ -194,14 +185,6 @@ export class NotificationService {
     return this.repository.getRecentNotifications(userId, limit);
   }
 
-  async cleanupExpired(): Promise<number> {
-    const deletedCount = await this.repository.deleteExpired();
-
-    log.info(`Cleaned up ${deletedCount} expired notifications`);
-
-    return deletedCount;
-  }
-
   // 輔助方法
   private calculatePagination(total: number, page: number, pageSize: number) {
     const totalPages = Math.ceil(total / pageSize);
@@ -219,43 +202,6 @@ export class NotificationService {
       chunks.push(array.slice(i, i + size));
     }
     return chunks;
-  }
-
-  // 便利方法：創建特定類型的通知
-  async notifyNewMessage(
-    userId: number,
-    conversationId: number,
-    senderName: string,
-    content: string,
-    channels?: NotificationChannel[]
-  ): Promise<string> {
-    return this.create({
-      userId,
-      type: 'new_message',
-      title: '新訊息',
-      content: `${senderName}: ${content.substring(0, 100)}${content.length > 100 ? '...' : ''}`,
-      data: { conversationId, senderName },
-      priority: 'normal',
-      channels,
-      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) // 24小時後過期
-    });
-  }
-
-  async notifyConversationAssigned(
-    userId: number,
-    conversationId: number,
-    customerName: string,
-    assignedBy: string
-  ): Promise<string> {
-    return this.create({
-      userId,
-      type: 'conversation_assigned',
-      title: '對話已指派',
-      content: `${assignedBy} 將與 ${customerName} 的對話指派給您`,
-      data: { conversationId, customerName, assignedBy },
-      priority: 'high',
-      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) // 7天後過期
-    });
   }
 
   async notifySystemMessage(

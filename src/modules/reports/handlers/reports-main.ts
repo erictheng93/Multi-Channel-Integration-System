@@ -10,14 +10,10 @@ import type { Bindings } from '@/types';
 import { ReportsService } from '@modules/reports/services/reports-service';
 import {
   REPORT_TYPE_CONFIG,
-  GENERATABLE_REPORT_FORMATS,
-  GENERATABLE_REPORT_TYPES,
   ReportGenerationParams,
   ReportViewer,
   BatchReportOperation,
-  ReportType,
   ReportTimeRange,
-  ScheduledReport,
   isReportTimeRange
 } from '@modules/reports/types/report-types';
 import { HTTP_STATUS } from '@/constants/http-status';
@@ -32,17 +28,13 @@ import {
   checkReportsDeletePermission,
   checkReportsStatsPermission,
   checkReportsBatchPermission,
-  checkScheduledReportsPermission,
   checkSpecialReportTypePermission,
   validateRequestSize,
   validateRateLimit,
   validateReportId,
-  validateScheduledReportId,
   validateReportGenerationParams,
   validateReportListQuery,
   validateBatchReportOperation,
-  validateScheduledReportData,
-  validateReportPreviewRequest,
   logReportsOperation
 } from '../middleware/index';
 import { nowISO } from '@/utils/timestamp'
@@ -60,72 +52,6 @@ function viewerFromPayload(payload: { userId: number | string; role: 'admin' | '
 
 // 創建報告路由實例
 const reportsHandler = new Hono<{ Bindings: Bindings }>();
-
-// ======================== 健康檢查和資訊端點 ========================
-
-/**
- * 健康檢查端點
- * GET /api/reports/health
- */
-reportsHandler.get('/health', (c) => {
-  return contractJson(c, reportContracts.health, {
-    status: 'healthy',
-    module: 'reports',
-    timestamp: nowISO(),
-    version: '1.0.0'
-  });
-});
-
-/**
- * 模組資訊端點
- * GET /api/reports/info
- */
-reportsHandler.get('/info', (c) => {
-  return contractJson(c, reportContracts.info, {
-    success: true,
-    data: {
-      module: 'reports',
-      version: '1.0.0',
-      description: 'Comprehensive reporting system with multiple report types and export formats',
-      features: [
-        `Report generation (${GENERATABLE_REPORT_TYPES.length} production-backed types: ${GENERATABLE_REPORT_TYPES.join(', ')})`,
-        `Export formats (${GENERATABLE_REPORT_FORMATS.join(', ')})`,
-        'Scheduled reports with automated delivery',
-        'Batch operations for report management',
-        'Report preview functionality',
-        'Statistical analysis and reporting',
-        'Advanced filtering and customization',
-        'Real-time report status tracking',
-        'Report templates and presets',
-        'Download history and access control'
-      ],
-      reportTypes: GENERATABLE_REPORT_TYPES.map((type) => `${type} - ${REPORT_TYPE_CONFIG[type].name}`),
-      endpoints: [
-        'GET /health - Health check',
-        'GET /info - Module information',
-        'POST / - Generate report',
-        'GET / - List reports',
-        'GET /:id - Get report details',
-        'GET /:id/download - Download report',
-        'DELETE /:id - Delete report',
-        'GET /stats - Report statistics',
-        'POST /batch - Batch operations',
-        'GET /templates/:type - Get report templates',
-        'POST /preview - Preview report',
-        'POST /scheduled - Create scheduled report',
-        'GET /scheduled - List scheduled reports',
-        'PUT /scheduled/:id - Update scheduled report',
-        'DELETE /scheduled/:id - Delete scheduled report'
-      ],
-      permissions: {
-        admin: 'Full report management access including system health and custom reports',
-        team: 'Team-scoped report generation, analytics, and scheduled reports',
-        agent: 'Basic report access for assigned conversations and personal performance'
-      }
-    },
-    timestamp: nowISO()
-  });
-});
 
 // ======================== 報告生成與管理 ========================
 
@@ -340,140 +266,6 @@ reportsHandler.post(
   }
 );
 
-// ======================== 報告模板和預覽 ========================
-
-/**
- * 獲取報告模板
- * GET /api/reports/templates/:type
- */
-reportsHandler.get(
-  '/templates/:type',
-  checkReportsAccess,
-  checkReportsViewPermission,
-  async (c) => {
-    try {
-      const reportType = c.req.param('type');
-      const reportsService = new ReportsService(c.env);
-
-      // Type-safe check for valid report type
-      const isValidReportType = reportType && (reportType in REPORT_TYPE_CONFIG);
-      if (!isValidReportType) {
-        return contractJson(c, reportContracts.templates, {
-          success: false,
-          error: 'Invalid report type',
-          timestamp: nowISO()
-        }, HTTP_STATUS.BAD_REQUEST);
-      }
-
-      const templates = await reportsService.getAvailableTemplates(reportType as ReportType);
-
-      return contractJson(c, reportContracts.templates, {
-        success: true,
-        data: templates,
-        reportType,
-        timestamp: nowISO()
-      });
-    } catch (error) {
-      return globalErrorHandler.handleError(c, error);
-    }
-  }
-);
-
-/**
- * 預覽報告
- * POST /api/reports/preview
- */
-reportsHandler.post(
-  '/preview',
-  validateRequestSize,
-  validateReportPreviewRequest,
-  checkReportsAccess,
-  checkReportsViewPermission,
-  async (c) => {
-    try {
-      const previewParams = c.get('previewParams');
-      const reportsService = new ReportsService(c.env);
-
-      const previewData = await reportsService.previewReport(previewParams as unknown as ReportGenerationParams);
-
-      return contractJson(c, reportContracts.preview, {
-        success: true,
-        data: previewData,
-        message: 'Report preview generated successfully',
-        timestamp: nowISO()
-      });
-    } catch (error) {
-      return globalErrorHandler.handleError(c, error);
-    }
-  }
-);
-
-// ======================== 排程報告管理 ========================
-
-/**
- * 創建排程報告
- * POST /api/reports/scheduled
- */
-reportsHandler.post(
-  '/scheduled',
-  validateRequestSize,
-  checkReportsAccess,
-  validateRateLimit,
-  validateScheduledReportData,
-  checkScheduledReportsPermission,
-  logReportsOperation,
-  async (c) => {
-    try {
-      const scheduledReportData = c.get('scheduledReportData');
-      const payload = c.get('jwtPayload');
-      const reportsService = new ReportsService(c.env);
-
-      const scheduledReport = await reportsService.createScheduledReport(
-        scheduledReportData as Omit<ScheduledReport, 'id' | 'createdAt' | 'nextRun'>,
-        String(String(payload.userId))
-      );
-
-      return contractJson(c, reportContracts.createScheduled, {
-        success: true,
-        data: scheduledReport,
-        message: 'Scheduled report created successfully',
-        timestamp: nowISO()
-      }, HTTP_STATUS.CREATED);
-    } catch (error) {
-      return globalErrorHandler.handleError(c, error);
-    }
-  }
-);
-
-/**
- * 獲取排程報告列表
- * GET /api/reports/scheduled
- */
-reportsHandler.get(
-  '/scheduled',
-  checkReportsAccess,
-  checkScheduledReportsPermission,
-  async (c) => {
-    try {
-      const payload = c.get('jwtPayload');
-      const reportsService = new ReportsService(c.env);
-
-      // Admin 可以查看所有，其他角色只能查看自己的
-      const userId = payload.role === 'admin' ? undefined : String(payload.userId);
-      const scheduledReports = await reportsService.listScheduledReports(userId ? String(userId) : undefined);
-
-      return contractJson(c, reportContracts.listScheduled, {
-        success: true,
-        data: scheduledReports,
-        count: scheduledReports.length,
-        timestamp: nowISO()
-      });
-    } catch (error) {
-      return globalErrorHandler.handleError(c, error);
-    }
-  }
-);
-
 /**
  * 獲取單個報告詳情
  * GET /api/reports/:id
@@ -519,82 +311,6 @@ reportsHandler.get(
   }
 );
 
-/**
- * 更新排程報告
- * PUT /api/reports/scheduled/:id
- */
-reportsHandler.put(
-  '/scheduled/:id',
-  validateRequestSize,
-  validateScheduledReportId,
-  checkReportsAccess,
-  validateRateLimit,
-  validateScheduledReportData,
-  checkScheduledReportsPermission,
-  logReportsOperation,
-  async (c) => {
-    try {
-      const scheduledReportId = c.get('scheduledReportId');
-      const scheduledReportData = c.get('scheduledReportData');
-      const payload = c.get('jwtPayload');
-      const reportsService = new ReportsService(c.env);
-
-      const updatedReport = await reportsService.updateScheduledReport(
-        String(scheduledReportId),
-        scheduledReportData as Partial<ScheduledReport>,
-        String(String(payload.userId))
-      );
-
-      return contractJson(c, reportContracts.updateScheduled, {
-        success: true,
-        data: updatedReport,
-        message: 'Scheduled report updated successfully',
-        timestamp: nowISO()
-      });
-    } catch (error) {
-      return globalErrorHandler.handleError(c, error);
-    }
-  }
-);
-
-/**
- * 刪除排程報告
- * DELETE /api/reports/scheduled/:id
- */
-reportsHandler.delete(
-  '/scheduled/:id',
-  validateScheduledReportId,
-  checkReportsAccess,
-  validateRateLimit,
-  checkScheduledReportsPermission,
-  logReportsOperation,
-  async (c) => {
-    try {
-      const scheduledReportId = c.get('scheduledReportId');
-      const payload = c.get('jwtPayload');
-      const reportsService = new ReportsService(c.env);
-
-      const success = await reportsService.deleteScheduledReport(String(scheduledReportId), String(String(payload.userId)));
-
-      if (!success) {
-        return contractJson(c, reportContracts.deleteScheduled, {
-          success: false,
-          error: 'Scheduled report not found or could not be deleted',
-          timestamp: nowISO()
-        }, HTTP_STATUS.NOT_FOUND);
-      }
-
-      return contractJson(c, reportContracts.deleteScheduled, {
-        success: true,
-        message: 'Scheduled report deleted successfully',
-        timestamp: nowISO()
-      });
-    } catch (error) {
-      return globalErrorHandler.handleError(c, error);
-    }
-  }
-);
-
 // ======================== 錯誤處理 ========================
 
 // 全域錯誤處理
@@ -613,21 +329,13 @@ reportsHandler.notFound((c) => {
     success: false,
     error: 'Reports endpoint not found',
     availableEndpoints: [
-      'GET /health',
-      'GET /info',
       'POST /',
       'GET /',
       'GET /:id',
       'GET /:id/download',
       'DELETE /:id',
       'GET /stats',
-      'POST /batch',
-      'GET /templates/:type',
-      'POST /preview',
-      'POST /scheduled',
-      'GET /scheduled',
-      'PUT /scheduled/:id',
-      'DELETE /scheduled/:id'
+      'POST /batch'
     ],
     timestamp: nowISO()
   }, HTTP_STATUS.NOT_FOUND);

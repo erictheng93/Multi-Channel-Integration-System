@@ -162,18 +162,6 @@ describe('Auto-Reply Rules Handler — Integration', () => {
     app = createTestApp();
   });
 
-  // ───────────── Health Check ─────────────
-
-  describe('GET /health', () => {
-    it('should return healthy status', async () => {
-      const res = await app.request('/api/auto-reply/rules/health');
-      expect(res.status).toBe(200);
-      const body = await res.json();
-      expect(body.success).toBe(true);
-      expect(body.data.status).toBe('healthy');
-    });
-  });
-
   // ───────────── List Rules ─────────────
 
   describe('GET / (list rules)', () => {

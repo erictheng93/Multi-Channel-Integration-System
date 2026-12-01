@@ -60,8 +60,8 @@ export function getPublicFileUrl(env: Bindings, r2Key: string): string {
 /**
  * F7: signed variant of getPublicFileUrl for callers that explicitly need
  * a Worker-proxy URL with HMAC signature attached. Use this when minting
- * download links that will hit /api/files/public/*, /api/files/download/*,
- * or /api/r2-public/* — those endpoints now reject unsigned requests.
+ * download links that will hit /api/files/public/* or /api/files/download/*
+ * — those endpoints now reject unsigned requests.
  *
  * Returns the Worker-proxy form (bypassing R2 custom domains) because
  * signature verification lives in the Worker, not in R2 directly.

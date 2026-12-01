@@ -21,13 +21,10 @@ export const SYSTEM_MODULE_INFO = {
       // 基本監控
       'GET /health', // 健康檢查
       'GET /status', // 系統狀態
-      'GET /info', // 系統資訊
       'GET /diagnostics', // 系統診斷
 
       // API 和統計
-      'GET /api', // API 資訊
       'GET /stats', // 系統統計
-      'GET /metrics', // 系統指標
       'GET /performance/report', // 效能報告
 
       // 設置管理
@@ -41,9 +38,6 @@ export const SYSTEM_MODULE_INFO = {
       // 安全性和日誌
       'GET /security/audit', // 安全稽核
       'GET /logs/system', // 系統日誌
-
-      // 進階功能
-      'GET /messages/recall-stats', // 召回統計
 
       // 模組資訊
       'GET /module-info' // 模組資訊

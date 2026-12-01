@@ -7,8 +7,6 @@
  * - POST /api/conversations/:id/assign
  * - POST /api/conversations/:id/unassign
  * - POST /api/conversations/bulk
- * - GET /api/conversations/:id/tags
- * - POST /api/conversations/:id/tags
  * - GET /api/conversations/:id/messages
  *
  * Mock strategy:
@@ -1258,131 +1256,6 @@ describe('Conversation Handlers Integration Tests', () => {
   });
 
   // =========================================================================
-  // GET /api/conversations/:id/tags
-  // =========================================================================
-
-  describe('GET /api/conversations/:id/tags', () => {
-    test('returns 200 with tag list for a conversation', async () => {
-      // First call: check conversation exists via .get()
-      drizzleMock._selectChain.get.mockResolvedValueOnce({ id: 'conv-001' });
-
-      // Second call: get tags (thenable)
-      const tagResults = [
-        {
-          tagId: 1,
-          assignedBy: 'admin-001',
-          assignedAt: '2026-01-10T00:00:00Z',
-          tagName: 'VIP',
-          tagColor: '#FF0000',
-          tagDescription: 'VIP customers',
-        },
-        {
-          tagId: 2,
-          assignedBy: 'admin-001',
-          assignedAt: '2026-01-11T00:00:00Z',
-          tagName: 'Priority',
-          tagColor: '#00FF00',
-          tagDescription: 'High priority',
-        },
-      ];
-
-      let selectCallCount = 0;
-      drizzleMock._selectChain.get.mockImplementation(() => {
-        // .get() is only used for the first call (conversation existence check)
-        return Promise.resolve({ id: 'conv-001' });
-      });
-
-      // Override then for the tag list query
-      const origThen = drizzleMock._selectChain.then;
-      drizzleMock._selectChain.then = function (resolve: any) {
-        selectCallCount++;
-        return resolve(tagResults);
-      };
-
-      const res = await makeRequest(app, '/api/conversations/conv-001/tags');
-      const body = (await res.json()) as any;
-
-      expect(res.status).toBe(200);
-      expect(body.success).toBe(true);
-      expect(body.data).toHaveLength(2);
-      expect(body.data[0].name).toBe('VIP');
-      expect(body.data[0].color).toBe('#FF0000');
-      expect(body.data[1].name).toBe('Priority');
-    });
-
-    test('returns 404 when conversation does not exist', async () => {
-      drizzleMock._selectChain.get.mockResolvedValue(null);
-
-      const res = await makeRequest(app, '/api/conversations/nonexistent/tags');
-      const body = (await res.json()) as any;
-
-      expect(res.status).toBe(404);
-      expect(body.success).toBe(false);
-      expect(body.error).toContain('not found');
-    });
-  });
-
-  // =========================================================================
-  // POST /api/conversations/:id/tags
-  // =========================================================================
-
-  describe('POST /api/conversations/:id/tags', () => {
-    test('returns 200 on successful tag addition', async () => {
-      // Conversation existence check
-      drizzleMock._selectChain.get.mockResolvedValue({ id: 'conv-001' });
-
-      const res = await makeRequest(app, '/api/conversations/conv-001/tags', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tagIds: [1, 2, 3] }),
-      });
-      const body = (await res.json()) as any;
-
-      expect(res.status).toBe(200);
-      expect(body.success).toBe(true);
-      expect(body.message).toContain('Tags added');
-    });
-
-    test('returns 404 when conversation does not exist', async () => {
-      drizzleMock._selectChain.get.mockResolvedValue(null);
-
-      const res = await makeRequest(app, '/api/conversations/nonexistent/tags', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tagIds: [1] }),
-      });
-      const body = (await res.json()) as any;
-
-      expect(res.status).toBe(404);
-      expect(body.success).toBe(false);
-    });
-
-    test('returns 422 when tagIds is empty', async () => {
-      const res = await makeRequest(app, '/api/conversations/conv-001/tags', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tagIds: [] }),
-      });
-      const body = (await res.json()) as any;
-
-      expect(res.status).toBe(422);
-      expect(body.success).toBe(false);
-    });
-
-    test('returns 422 when tagIds is missing', async () => {
-      const res = await makeRequest(app, '/api/conversations/conv-001/tags', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      });
-      const body = (await res.json()) as any;
-
-      expect(res.status).toBe(422);
-      expect(body.success).toBe(false);
-    });
-  });
-
-  // =========================================================================
   // PUT /api/conversations/:id/messages/read
   // =========================================================================
 
@@ -2085,21 +1958,6 @@ describe('Conversation Handlers Integration Tests', () => {
       for (const conv of body.data) {
         expect(conv.lastMessageContent).toBeTruthy();
       }
-    });
-  });
-
-  // =========================================================================
-  // Health check endpoint (no auth needed)
-  // =========================================================================
-
-  describe('GET /api/conversations/health', () => {
-    test('returns healthy status', async () => {
-      const res = await makeRequest(app, '/api/conversations/health');
-      const body = (await res.json()) as any;
-
-      expect(res.status).toBe(200);
-      expect(body.status).toBe('healthy');
-      expect(body.module).toBe('conversations');
     });
   });
 });

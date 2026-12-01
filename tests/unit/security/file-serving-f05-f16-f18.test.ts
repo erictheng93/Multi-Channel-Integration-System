@@ -28,23 +28,21 @@ import fileProxyHandler from '@/modules/file-management/handlers/file-proxy'
 const SECRET = 'test-secret'
 
 describe('F05 signature purpose binding', () => {
-  it('public signature does not validate on r2-public (and vice versa)', async () => {
+  it('public signature does not validate on download (and vice versa)', async () => {
     const pub = await signFileUrl('a/b.html', SECRET, 60, 'public')
     expect(await verifyFileSignature('a/b.html', pub.sig, String(pub.exp), SECRET, 'public')).toBe(true)
-    expect(await verifyFileSignature('a/b.html', pub.sig, String(pub.exp), SECRET, 'r2-public')).toBe(false)
     expect(await verifyFileSignature('a/b.html', pub.sig, String(pub.exp), SECRET, 'download')).toBe(false)
-    const r2 = await signFileUrl('a/b.html', SECRET, 60, 'r2-public')
-    expect(await verifyFileSignature('a/b.html', r2.sig, String(r2.exp), SECRET, 'public')).toBe(false)
+    const dl = await signFileUrl('a/b.html', SECRET, 60, 'download')
+    expect(await verifyFileSignature('a/b.html', dl.sig, String(dl.exp), SECRET, 'public')).toBe(false)
   })
 
-  it('legacy v1 signatures still work on public/download but never on r2-public', async () => {
+  it('legacy v1 signatures still work on public/download', async () => {
     const exp = Math.floor(Date.now() / 1000) + 60
     const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
     const raw = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`file-url-v1|k/f.png|${exp}`))
     const sig = btoa(String.fromCharCode(...new Uint8Array(raw))).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
     expect(await verifyFileSignature('k/f.png', sig, String(exp), SECRET, 'public')).toBe(true)
     expect(await verifyFileSignature('k/f.png', sig, String(exp), SECRET, 'download')).toBe(true)
-    expect(await verifyFileSignature('k/f.png', sig, String(exp), SECRET, 'r2-public')).toBe(false)
   })
 
   it('inert headers force attachment + nosniff + sandbox CSP for html/svg', () => {

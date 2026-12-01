@@ -13,49 +13,16 @@ import type {
   ReportStatistics,
   BatchReportOperation,
   BatchOperationResult,
-  ScheduledReport,
   // ScheduledReportExecution
 } from '@/types/reports';
 
-import { reportContracts, type ReportHealthResponse } from '@shared/api-contracts'
+import { reportContracts } from '@shared/api-contracts'
 import { callApiContract } from './contract-client'
 
 /**
  * 報表 API 客戶端類
  */
 export class ReportsAPI {
-  /**
-   * 健康檢查
-   */
-  static async healthCheck(): Promise<ReportHealthResponse> {
-    const response = await callApiContract(reportContracts.health, {});
-    return response;
-  }
-
-  /**
-   * 獲取模組資訊
-   */
-  static async getModuleInfo(): Promise<{
-    module: string;
-    version: string;
-    description: string;
-    features: string[];
-    reportTypes: string[];
-    endpoints: string[];
-    permissions: Record<string, string>;
-  }> {
-    const response = await callApiContract(reportContracts.info, {});
-    return response.data as {
-      module: string;
-      version: string;
-      description: string;
-      features: string[];
-      reportTypes: string[];
-      endpoints: string[];
-      permissions: Record<string, string>;
-    };
-  }
-
   /**
    * 生成報表
    */
@@ -131,63 +98,6 @@ export class ReportsAPI {
   static async batchOperation(operation: BatchReportOperation): Promise<BatchOperationResult> {
     const response = await callApiContract(reportContracts.batch, {}, operation);
     return response.data as BatchOperationResult;
-  }
-
-  /**
-   * 獲取報表模板
-   */
-  static async getReportTemplates(reportType: ReportType): Promise<Array<{
-    name: string;
-    description: string;
-    options: Record<string, unknown>;
-  }>> {
-    const response = await callApiContract(reportContracts.templates, { reportType });
-    return response.data as Array<{ name: string; description: string; options: Record<string, unknown> }>;
-  }
-
-  /**
-   * 預覽報表
-   */
-  static async previewReport(params: ReportGenerationParams): Promise<Record<string, unknown>> {
-    const response = await callApiContract(reportContracts.preview, {}, params);
-    return response.data as Record<string, unknown>;
-  }
-
-  // ====================== 排程報表管理 ======================
-
-  /**
-   * 創建排程報表
-   */
-  static async createScheduledReport(config: Omit<ScheduledReport, 'id' | 'createdAt' | 'nextRun'>): Promise<ScheduledReport> {
-    const response = await callApiContract(reportContracts.createScheduled, {}, config);
-    return response.data as ScheduledReport;
-  }
-
-  /**
-   * 獲取排程報表列表
-   */
-  static async listScheduledReports(): Promise<ScheduledReport[]> {
-    const response = await callApiContract(reportContracts.listScheduled, {});
-    return response.data as ScheduledReport[];
-  }
-
-  /**
-   * 更新排程報表
-   */
-  static async updateScheduledReport(id: string, updates: Partial<ScheduledReport>): Promise<ScheduledReport> {
-    const response = await callApiContract(reportContracts.updateScheduled, { id }, updates);
-    return response.data as ScheduledReport;
-  }
-
-  /**
-   * 刪除排程報表
-   */
-  static async deleteScheduledReport(id: string): Promise<{ success: boolean; message: string }> {
-    const response = await callApiContract(reportContracts.deleteScheduled, { id });
-    return {
-      success: response.success,
-      message: response.message || 'Scheduled report deleted successfully'
-    };
   }
 
   // ====================== 輔助方法 ======================

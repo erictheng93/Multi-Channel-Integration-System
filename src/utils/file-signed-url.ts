@@ -1,8 +1,8 @@
 /**
  * HMAC-signed file proxy URLs
  *
- * Background: the /api/files/public/*, /api/files/download/:attachmentId,
- * and /api/r2-public/:folder/:filename endpoints serve R2 content
+ * Background: the /api/files/public/* and /api/files/download/:attachmentId
+ * endpoints serve R2 content
  * unauthenticated by design — LINE/Facebook customers download attachments
  * via these proxies and don't have JWTs.
  *
@@ -61,7 +61,7 @@ async function hmacSign(secret: string, message: string): Promise<string> {
 }
 
 /** Endpoint a signature is minted for. Bound into the HMAC (v2). */
-export type FileUrlPurpose = 'public' | 'download' | 'r2-public';
+export type FileUrlPurpose = 'public' | 'download';
 
 /**
  * Sign an r2Key for use in a Worker proxy URL.
@@ -87,8 +87,7 @@ export async function signFileUrl(
  * Returns true only when the HMAC matches AND the signature is not expired.
  *
  * Legacy v1 signatures (no purpose bound) were only ever minted for
- * /api/files/public and /api/files/download, so they are still accepted on
- * those two purposes and never on 'r2-public' (the F05 cross-route reuse).
+ * /api/files/public and /api/files/download, so they are still accepted.
  */
 export async function verifyFileSignature(
   r2Key: string,
@@ -105,7 +104,6 @@ export async function verifyFileSignature(
 
   const expected = await hmacSign(secret, `file-url-v2|${purpose}|${r2Key}|${exp}`);
   if (constantTimeEqual(sig, expected)) return true;
-  if (purpose === 'r2-public') return false;
   const legacy = await hmacSign(secret, `${HMAC_DOMAIN}|${r2Key}|${exp}`);
   return constantTimeEqual(sig, legacy);
 }

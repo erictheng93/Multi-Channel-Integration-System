@@ -8,7 +8,6 @@ export type {
   CreateTagRequest,
   UpdateTagRequest,
   TagUsageStats,
-  BulkOperationRequest,
   PaginatedTagsResponse,
   TagResponse,
   TagStatsResponse,

@@ -79,7 +79,6 @@ export {
   checkReportsDeletePermission,
   checkReportsStatsPermission,
   checkReportsBatchPermission,
-  checkScheduledReportsPermission,
   checkSpecialReportTypePermission,
   logReportsOperation,
 
@@ -87,12 +86,9 @@ export {
   validateRequestSize,
   validateRateLimit,
   validateReportId,
-  validateScheduledReportId,
   validateReportGenerationParams,
   validateReportListQuery,
   validateBatchReportOperation,
-  validateScheduledReportData,
-  validateReportPreviewRequest,
 
   // 工具函數
   sanitizeString,

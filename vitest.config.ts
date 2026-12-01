@@ -30,15 +30,12 @@ export default defineConfig(({ mode }) => {
       '@teams': path.resolve(__dirname, './src/modules/teams'),
       '@customer': path.resolve(__dirname, './src/modules/customer'),
       '@integrations': path.resolve(__dirname, './src/modules/integrations'),
-      '@real-time': path.resolve(__dirname, './src/modules/realtime'),
       '@messaging': path.resolve(__dirname, './src/modules/messaging'),
-      '@analytics': path.resolve(__dirname, './src/modules/analytics'),
       '@file-management': path.resolve(__dirname, './src/modules/file-management'),
       '@activities': path.resolve(__dirname, './src/modules/activities'),
       '@notifications': path.resolve(__dirname, './src/modules/notifications'),
       '@qrcode': path.resolve(__dirname, './src/modules/qrcode'),
       '@reports': path.resolve(__dirname, './src/modules/reports'),
-      '@session': path.resolve(__dirname, './src/modules/session'),
 
       // Test helpers
       '@tests': path.resolve(__dirname, './tests'),

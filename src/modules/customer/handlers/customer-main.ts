@@ -88,51 +88,6 @@ customerHandler.get('/tags/available', customerTagsHandler.getAvailableTags);
 // Route registration order: STATIC → SPECIFIC → PARAMETERIZED → WILDCARD
 // ========================================
 
-// ==================== Priority 1: SPECIFIC multi-segment routes ====================
-// 根據平台用戶ID查詢客戶 (moved from line 44 to before /:customerId)
-customerHandler.get('/platform/:platform/:platformUserId', async (c) => {
-  try {
-    const platform = c.req.param('platform');
-    const platformUserId = c.req.param('platformUserId');
-    const user = c.get('user');
-    const { getCustomerByPlatformId, getCustomerConversations } = await import('@/utils/database');
-
-    const customer = await getCustomerByPlatformId(c.env.DB, platform, platformUserId);
-    if (!customer) {
-      return c.json({
-        success: false,
-        error: 'Customer not found',
-        timestamp: nowISO()
-      }, HTTP_STATUS.NOT_FOUND);
-    }
-
-    // F10: gate by team. Return 404 (not 403) so the lookup doesn't leak
-    // whether a given LINE/FB user is in another team's customer book.
-    if (!canAccessCustomer(customer, user)) {
-      return c.json({
-        success: false,
-        error: 'Customer not found',
-        timestamp: nowISO()
-      }, HTTP_STATUS.NOT_FOUND);
-    }
-
-    const conversations = await getCustomerConversations(c.env.DB, customer.id, user);
-
-    return c.json({
-      success: true,
-      data: {
-        customer,
-        conversations,
-        conversationCount: conversations.length
-      },
-      timestamp: nowISO()
-    });
-  } catch (error) {
-    log.error('Operation failed', {}, error as Error);
-    return handleApiError(error, c);
-  }
-});
-
 // ==================== Priority 2: PARAMETERIZED multi-segment routes ====================
 // 獲取客戶的所有標籤 (moved from line 117 - more specific, 2 segments)
 customerHandler.get('/:customerId/tags', requireIntId('customerId'), customerTagsHandler.getCustomerTags);
@@ -294,12 +249,6 @@ customerHandler.get('/', async (c) => {
 // ========================================
 // 客戶標籤關聯端點 (other HTTP methods)
 // ========================================
-
-// 為客戶添加標籤
-customerHandler.post('/:customerId/tags', requireIntId('customerId'), customerTagsHandler.addTagsToCustomer);
-
-// 從客戶移除標籤
-customerHandler.delete('/:customerId/tags', requireIntId('customerId'), customerTagsHandler.removeTagsFromCustomer);
 
 // 設置客戶標籤（替換所有現有標籤）
 customerHandler.put('/:customerId/tags', requireIntId('customerId'), customerTagsHandler.setCustomerTags);

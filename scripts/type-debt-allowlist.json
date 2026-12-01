@@ -143,12 +143,6 @@
     "eslintDisable": 1,
     "tsExpectError": 0
   },
-  "frontend/src/stores/messages.ts": {
-    "any": 0,
-    "asAny": 0,
-    "eslintDisable": 3,
-    "tsExpectError": 0
-  },
   "frontend/src/types/file-upload.ts": {
     "any": 0,
     "asAny": 0,
@@ -183,18 +177,6 @@
     "any": 0,
     "asAny": 0,
     "eslintDisable": 1,
-    "tsExpectError": 0
-  },
-  "src/modules/analytics/services/analytics-core.ts": {
-    "any": 0,
-    "asAny": 0,
-    "eslintDisable": 5,
-    "tsExpectError": 0
-  },
-  "src/modules/analytics/services/analytics-queries.ts": {
-    "any": 0,
-    "asAny": 0,
-    "eslintDisable": 2,
     "tsExpectError": 0
   }
 }

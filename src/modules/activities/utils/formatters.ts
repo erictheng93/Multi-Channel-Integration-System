@@ -81,22 +81,6 @@ export class ActivityFormatter {
   }
 
   /**
-   * 格式化用戶角色
-   */
-  static formatUserRole(role: string): string {
-    switch (role) {
-      case 'admin':
-        return '系統管理員'
-      case 'team':
-        return '團隊領導'
-      case 'agent':
-        return '客服代表'
-      default:
-        return role
-    }
-  }
-
-  /**
    * 格式化資源類型
    */
   static formatResourceType(resourceType: string): string {

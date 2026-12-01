@@ -1,9 +1,7 @@
 // WebSocket Module - Module Barrel Export
 export {
   websocketMainHandler,
-  websocketHealthApp,
-  websocketDashboardApp,
-  websocketAnalyticsHandler
+  websocketHealthApp
 } from './handlers';
 
 // Services

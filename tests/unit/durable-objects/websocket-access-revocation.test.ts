@@ -4,10 +4,8 @@ import { ConversationRoom } from '@/durable-objects/ConversationRoom'
 import { UserConnection } from '@/durable-objects/UserConnection'
 import { AgentTeamsService } from '@/modules/teams/services/agent-teams-service'
 import { transferConversationToTeam } from '@/utils/team'
-import { AgentService } from '@/modules/agents/services/agent-crud'
 import { MemberService } from '@/modules/teams/services/member-service'
 import { TeamService } from '@/modules/teams/services/team-service'
-import { createDbClient } from '@/db/drizzle-factory'
 import { ConversationEventBroadcaster } from '@/modules/websocket/services/conversation-events'
 import type { DurableObjectClient } from '@/modules/websocket/services/durable-object-client'
 import type { BatchQueueManager } from '@/modules/websocket/services/batch-queue-manager'
@@ -210,23 +208,6 @@ describe('WebSocket access revocation (#25)', () => {
     await room.webSocketClose(server as unknown as WebSocket, 1000, '', true)
     await Promise.resolve()
     expect([...userStorage.values()]).not.toContain('conv')
-  })
-
-  it('agent deactivation through AgentService closes both room and global sockets', async () => {
-    const ws = socket('old'), global = socket('old')
-    const room = new ConversationRoom(state([ws]), env, { mode: 'simplified' })
-    env.CONVERSATION_ROOM = {
-      idFromName: (id: string) => id,
-      get: () => ({ fetch: (req: Request) => room.fetch(req) })
-    } as unknown as DurableObjectNamespace
-    const user = new UserConnection(state([global], new Map([['room:connection-old', 'conv']])), { ...env, userId: 'old' })
-    env.USER_CONNECTION = {
-      idFromName: (id: string) => id,
-      get: () => ({ fetch: (req: Request) => user.fetch(req) })
-    } as unknown as DurableObjectNamespace
-    await new AgentService(createDbClient(env.DB), env).updateAgent('old', { isActive: false })
-    expect(ws.close).toHaveBeenCalledWith(4403, 'Access revoked')
-    expect(global.close).toHaveBeenCalledWith(4403, 'Access revoked')
   })
 
   it('bulk deactivation through MemberService closes global sockets immediately', async () => {

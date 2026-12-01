@@ -12,7 +12,6 @@ import type {
 import { websocketAuth } from '@/middleware/websocket-auth';
 import { checkMigrationConfigUpdate } from '@modules/websocket/services/migration-config-guard';
 import { globalErrorHandler } from '@/core/error-handler';
-import { DistributedLockService } from '@/services/distributed-lock-service';
 import { successResponse, badRequestResponse, forbiddenResponse, errorResponse } from '@/utils/api-response';
 import { createContextLogger } from '@/utils/logger';
 
@@ -194,127 +193,7 @@ websocketHandler.get('/connect', websocketAuth, async (c) => {
 // Now directly forwarding WebSocket upgrade requests to the corresponding Durable Object
 // This avoids architectural conflicts between main handler and Durable Objects
 
-// =================== Connection Management ===================
-
-websocketHandler.post('/disconnect', websocketAuth, async (c) => {
-  try {
-    const user = c.get('user');
-    const { connectionId, reason } = await c.req.json();
-
-    log.info('Disconnect request', { connectionId, userId: user.id, reason });
-
-    // Clean up connection from all Durable Objects
-    await cleanupConnection(connectionId, String(user.id), c.env);
-
-    return successResponse(c, {
-      connectionId,
-      disconnectedAt: nowMs()
-    });
-
-  } catch (error) {
-    return globalErrorHandler.handleError(c, error);
-  }
-});
-
-/**
- * Week 3-4 Optimization: User connection cleanup with optimized lock parameters
- * Changes: TTL 5000ms -> 2000ms, Timeout 2000ms -> 1000ms, Added timeout protection
- * Rationale: Cleanup operations complete in <500ms, shorter locks reduce contention
- */
-async function cleanupConnection(connectionId: string, userId: string, env: Bindings): Promise<void> {
-  const lockService = new DistributedLockService(env);
-
-  // Week 3-4: Optimized lock parameters for faster cleanup
-  const userLockId = await lockService.acquireLock(`user_cleanup:${userId}`, {
-    ttl: 2000, // Reduced from 5000ms - cleanup should complete quickly
-    timeout: 1000  // Reduced from 2000ms - fast fail if system is overloaded
-  });
-
-  try {
-    if (!env.USER_CONNECTION) {
-      log.warn('USER_CONNECTION binding not available, skipping user cleanup');
-      return;
-    }
-
-    const userConnectionId = env.USER_CONNECTION.idFromName(userId);
-    const userConnectionStub = env.USER_CONNECTION.get(userConnectionId);
-
-    // Week 3-4: Add timeout protection for cleanup operation
-    const cleanupPromise = userConnectionStub.fetch(new Request('https://user-connection/disconnect', {
-      method: 'POST',
-      body: JSON.stringify({ connectionId }),
-      headers: { 'Content-Type': 'application/json' }
-    }));
-
-    // 1.5 second timeout (leave 500ms buffer before lock TTL expires)
-    const timeoutPromise = new Promise<never>((_, reject) => {
-      setTimeout(() => reject(new Error('User cleanup timeout after 1.5s')), 1500);
-    });
-
-    await Promise.race([cleanupPromise, timeoutPromise]);
-
-  } catch (error) {
-    log.error('User cleanup error', { userId }, error instanceof Error ? error : String(error));
-    // Error should not prevent lock release
-  } finally {
-    await lockService.releaseLock(userLockId);
-  }
-
-  // Unregister from MessageBroadcaster
-  if (!env.MESSAGE_BROADCASTER) {
-    log.warn('MESSAGE_BROADCASTER binding not available, skipping broadcaster cleanup');
-    return;
-  }
-
-  const broadcasterId = env.MESSAGE_BROADCASTER.idFromName('global');
-  const broadcasterStub = env.MESSAGE_BROADCASTER.get(broadcasterId);
-  await broadcasterStub.fetch(new Request('https://message-broadcaster/unregister-connection', {
-    method: 'POST',
-    body: JSON.stringify({
-      type: 'user',
-      id: userId
-    }),
-    headers: { 'Content-Type': 'application/json' }
-  }));
-
-  log.info('Connection cleanup completed', { connectionId });
-}
-
 // =================== Connection Health and Monitoring ===================
-
-websocketHandler.get('/health', async (c) => {
-  try {
-    const metrics = await getConnectionMetrics(c.env);
-    const migrationConfig = await getMigrationConfig(c.env);
-
-    const health = {
-      status: 'healthy',
-      websocketEnabled: migrationConfig.enableWebSocket,
-      totalConnections: metrics.totalConnections,
-      activeConnections: metrics.activeConnections,
-      connectionsByType: metrics.connectionsByType,
-      averageLatency: metrics.averageLatency,
-      errorRate: metrics.errorRate,
-      timestamp: nowMs()
-    };
-
-    // Determine health status
-    if (metrics.errorRate > 0.1) { // 10% error rate
-      health.status = 'degraded';
-    }
-    if (metrics.errorRate > 0.25) { // 25% error rate
-      health.status = 'unhealthy';
-    }
-
-    const statusCode = health.status === 'healthy' ? 200 :
-                      health.status === 'degraded' ? 207 : 503;
-
-    return c.json(health, statusCode);
-
-  } catch (error) {
-    return globalErrorHandler.handleError(c, error);
-  }
-});
 
 // REMOVED: /metrics endpoint (migrated to websocket-health.ts)
 // The /metrics endpoint has been consolidated into websocket-health.ts for better organization
@@ -376,15 +255,6 @@ async function getConnectionMetrics(env: Bindings): Promise<ConnectionMetrics> {
 }
 
 // =================== Migration and Feature Flags ===================
-
-websocketHandler.get('/migration-status', async (c) => {
-  try {
-    const config = await getMigrationConfig(c.env);
-    return c.json(config);
-  } catch (error) {
-    return globalErrorHandler.handleError(c, error);
-  }
-});
 
 websocketHandler.post('/migration-config', websocketAuth, async (c) => {
   try {

@@ -139,13 +139,6 @@ export interface ConversationMetrics {
 }
 
 // Common service interfaces
-export interface ServiceResponse<T = unknown> {
-  success: boolean;
-  data?: T;
-  error?: string;
-  metadata?: Record<string, unknown>;
-}
-
 export interface PaginatedServiceResult<T> {
   items: T[];
   total: number;

@@ -12,30 +12,11 @@ vi.mock('./base', () => ({
 
 import ReportsAPI from './reports'
 import { apiClient } from './base'
-import type { ReportHealthResponse } from '@shared/api-contracts'
 import type { ReportBase, ReportListResponse, ReportStatistics } from '@/types/reports'
 
 describe('ReportsAPI transport', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-  })
-
-  it('reads health check data from the reports health endpoint', async () => {
-    const healthResponse: ReportHealthResponse = {
-      status: 'ok',
-      module: 'reports',
-      timestamp: '2026-01-01T00:00:00.000Z',
-      version: '1.0.0'
-    }
-    vi.mocked(apiClient.get).mockResolvedValueOnce(
-      healthResponse as unknown as Awaited<ReturnType<typeof apiClient.get>>
-    )
-
-    const result = await ReportsAPI.healthCheck()
-
-    expect(apiClient.get).toHaveBeenCalledWith('/reports/health')
-    expect(result.status).toBe('ok')
-    expect(result.version).toBe('1.0.0')
   })
 
   it('generates a report through POST /reports and reads direct response data', async () => {

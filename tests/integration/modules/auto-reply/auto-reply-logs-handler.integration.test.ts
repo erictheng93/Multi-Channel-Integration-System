@@ -169,16 +169,6 @@ describe('Auto-Reply Logs Handler -- Security Regression', () => {
     app = createTestApp();
   });
 
-  // ───────────── Health check (smoke) ─────────────
-
-  describe('GET /health', () => {
-    it('responds without touching the DB', async () => {
-      const res = await app.request('/api/auto-reply/logs/health');
-      expect(res.status).toBe(200);
-      expect(mockDb.select).not.toHaveBeenCalled();
-    });
-  });
-
   // ───────────── Input validation: platform ─────────────
 
   describe('GET / -- platform query parameter', () => {

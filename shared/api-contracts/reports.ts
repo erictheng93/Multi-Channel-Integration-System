@@ -193,53 +193,10 @@ export interface BatchOperationResult {
   }>
 }
 
-export interface ScheduledReport {
-  id: string
-  name: string
-  description?: string
-  type: ReportType
-  format: ReportFormat
-  schedule: {
-    frequency: 'daily' | 'weekly' | 'monthly' | 'quarterly'
-    time: string
-    dayOfWeek?: number
-    dayOfMonth?: number
-  }
-  filters: ReportFilters
-  options: ReportOptions
-  recipients: Array<{
-    email: string
-    name: string
-    role: string
-  }>
-  isActive: boolean
-  createdBy: string
-  createdAt: string
-  lastRun?: string
-  nextRun: string
-}
-
-export interface ReportModuleInfo {
-  module: string
-  version: string
-  description: string
-  features: string[]
-  reportTypes: string[]
-  endpoints: string[]
-  permissions: Record<string, string>
-}
-
 export interface ReportDownloadResponse {
   blob: Blob
   filename: string
   contentType: string
-}
-
-export interface ReportHealthResponse {
-  status: string
-  module: string
-  timestamp: string
-  version: string
 }
 
 export interface ReportGenerationResponse extends ApiResponse<ReportBase> {
@@ -248,20 +205,6 @@ export interface ReportGenerationResponse extends ApiResponse<ReportBase> {
 
 export interface ReportDeleteResponse extends ApiResponse<void> {
   message?: string
-}
-
-export interface ReportTemplate {
-  name: string
-  description: string
-  options: ReportOptions
-}
-
-export interface ReportTemplatesResponse extends ApiResponse<ReportTemplate[]> {
-  reportType?: string
-}
-
-export interface ScheduledReportListResponse extends ApiResponse<ScheduledReport[]> {
-  count?: number
 }
 
 /**
@@ -293,21 +236,6 @@ export function buildReportQuery(query: ReportListQuery = {}): string {
 }
 
 export const reportContracts = {
-  health: defineApiContract<
-    Record<string, never>,
-    void,
-    ReportHealthResponse,
-    ReportHealthResponse
-  >({
-    method: 'GET',
-    path: () => '/reports/health'
-  }),
-
-  info: defineApiContract<Record<string, never>, void, ReportModuleInfo>({
-    method: 'GET',
-    path: () => '/reports/info'
-  }),
-
   generate: defineApiContract<
     Record<string, never>,
     ReportGenerationParams,
@@ -347,49 +275,5 @@ export const reportContracts = {
   batch: defineApiContract<Record<string, never>, BatchReportOperation, BatchOperationResult>({
     method: 'POST',
     path: () => '/reports/batch'
-  }),
-
-  templates: defineApiContract<
-    { reportType: ReportType },
-    void,
-    ReportTemplate[],
-    ReportTemplatesResponse
-  >({
-    method: 'GET',
-    path: ({ reportType }) => `/reports/templates/${reportType}`
-  }),
-
-  preview: defineApiContract<Record<string, never>, ReportGenerationParams, unknown>({
-    method: 'POST',
-    path: () => '/reports/preview'
-  }),
-
-  createScheduled: defineApiContract<
-    Record<string, never>,
-    Omit<ScheduledReport, 'id' | 'createdAt' | 'nextRun'>,
-    ScheduledReport
-  >({
-    method: 'POST',
-    path: () => '/reports/scheduled'
-  }),
-
-  listScheduled: defineApiContract<
-    Record<string, never>,
-    void,
-    ScheduledReport[],
-    ScheduledReportListResponse
-  >({
-    method: 'GET',
-    path: () => '/reports/scheduled'
-  }),
-
-  updateScheduled: defineApiContract<{ id: string }, Partial<ScheduledReport>, ScheduledReport>({
-    method: 'PUT',
-    path: ({ id }) => `/reports/scheduled/${id}`
-  }),
-
-  deleteScheduled: defineApiContract<{ id: string }, void, void, ReportDeleteResponse>({
-    method: 'DELETE',
-    path: ({ id }) => `/reports/scheduled/${id}`
   })
 } as const

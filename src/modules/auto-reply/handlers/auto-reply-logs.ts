@@ -51,15 +51,6 @@ function parseIsoDate(value: string): string | null {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
-// ==================== Health check ====================
-autoReplyLogsHandler.get('/health', (c) => {
-  return c.json({
-    success: true,
-    data: { status: 'healthy', handler: 'auto-reply-logs', timestamp: nowISO() },
-    message: 'Auto-reply logs handler is operational',
-  });
-});
-
 // ==================== List logs (paginated) ====================
 autoReplyLogsHandler.get('/', async (c) => {
   try {

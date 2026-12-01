@@ -10,7 +10,6 @@ import {
   type ConversationListParams,
   type ConversationSendMessageRequest,
   type ConversationStats,
-  type ConversationTag,
   type RawConversationData,
   type WaitingConversationsData
 } from '@shared/api-contracts'
@@ -378,14 +377,6 @@ export const conversationApi = {
     return callApiContract(conversationContracts.markAsUnread, { conversationId });
   },
 
-  // 設置對話標籤
-  setTags: async (conversationId: string, tags: string[]): Promise<ApiResponse<void>> => {
-    if (!conversationId?.trim()) {
-      return { success: false, error: '對話 ID 不能為空' };
-    }
-    return callApiContract(conversationContracts.setTags, { conversationId }, { tags });
-  },
-
   // 搜索對話
   search: async (query: string, filters?: Partial<ConversationListParams>): Promise<ApiResponse<Conversation[]>> => {
     if (!query?.trim()) {
@@ -516,56 +507,5 @@ export const conversationApi = {
     statuses?: Record<string, string>;
   }>> => {
     return conversationApi.bulkOperation('remove_tags', conversationIds, { tagIds });
-  },
-
-  // ==================== 單一對話標籤操作 ====================
-
-  /**
-   * 獲取對話的標籤列表
-   */
-  getConversationTags: async (conversationId: string): Promise<ApiResponse<{
-    id: number;
-    name: string;
-    color: string;
-    description: string | null;
-    assignedBy: string;
-    assignedAt: string;
-  }[]>> => {
-    if (!conversationId?.trim()) {
-      return { success: false, error: '對話 ID 不能為空' };
-    }
-    return callApiContract(conversationContracts.tags, { conversationId }) as Promise<ApiResponse<ConversationTag[]>>;
-  },
-
-  /**
-   * 為對話添加標籤
-   */
-  addConversationTags: async (
-    conversationId: string,
-    tagIds: number[]
-  ): Promise<ApiResponse<void>> => {
-    if (!conversationId?.trim()) {
-      return { success: false, error: '對話 ID 不能為空' };
-    }
-    if (!tagIds || tagIds.length === 0) {
-      return { success: false, error: '標籤 ID 不能為空' };
-    }
-    return callApiContract(conversationContracts.addTags, { conversationId }, { tagIds });
-  },
-
-  /**
-   * 從對話移除標籤
-   */
-  removeConversationTags: async (
-    conversationId: string,
-    tagIds: number[]
-  ): Promise<ApiResponse<void>> => {
-    if (!conversationId?.trim()) {
-      return { success: false, error: '對話 ID 不能為空' };
-    }
-    if (!tagIds || tagIds.length === 0) {
-      return { success: false, error: '標籤 ID 不能為空' };
-    }
-    return callApiContract(conversationContracts.removeTags, { conversationId }, { tagIds });
   }
 }

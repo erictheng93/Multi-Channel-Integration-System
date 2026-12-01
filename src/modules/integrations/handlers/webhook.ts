@@ -341,14 +341,5 @@ export const webhookRouter = new Hono<{ Bindings: Bindings }>();
 // Mounted at /api/webhook by the route registry. LINE/Facebook are pre-registered in routes/pre-registry-routes.ts.
 webhookRouter.post('/shopee', (c) => webhookHandler.shopee(c));
 
-webhookRouter.get('/health', (c) => {
-  return c.json({
-    status: 'healthy',
-    module: 'webhook',
-    version: '1.0.0',
-    timestamp: nowISO()
-  });
-});
-
 // Default export for route registry
 export default webhookRouter;

@@ -14,7 +14,6 @@ vi.mock('@/api/reports', () => ({
     getReportDetails: vi.fn(),
     getReportStatistics: vi.fn(),
     generateReport: vi.fn(),
-    getReportTemplates: vi.fn(),
     getAvailableReportTypes: vi.fn(),
     getAvailableFormats: vi.fn(),
     getGeneratableOptions: vi.fn(),
@@ -95,7 +94,6 @@ describe('Reports pages', () => {
       })
     )
     vi.mocked(ReportsAPI.generateReport).mockResolvedValue(fixture(mockReport))
-    vi.mocked(ReportsAPI.getReportTemplates).mockResolvedValue([])
     vi.mocked(ReportsAPI.getAvailableReportTypes).mockReturnValue(fixture(typeOptions))
     const formatOptions = [
       { value: 'json', label: 'JSON file', icon: '' },

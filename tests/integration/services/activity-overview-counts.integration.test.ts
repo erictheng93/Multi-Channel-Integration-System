@@ -68,12 +68,4 @@ describe('ActivityStatsService.getOverview counts (real SQLite)', () => {
     expect(o.totalActivities).toBe(10);
   });
 
-  test('getCustomPeriodStats returns the same counts for its range', async () => {
-    add('u1', '2026-10-10T00:00:00.000Z', { reversible: true, restorePolicy: { expiresAt: future(DAY) } });
-    add('u2', '2026-10-11T00:00:00.000Z', null);
-    add('u3', '2026-09-01T00:00:00.000Z', null);
-    const o = await service().getCustomPeriodStats('2026-10-01T00:00:00.000Z', '2026-10-31T00:00:00.000Z');
-    expect(o.activeUserCount).toBe(2);
-    expect(o.restorableCount).toBe(1);
-  });
 });

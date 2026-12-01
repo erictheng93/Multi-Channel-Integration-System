@@ -44,92 +44,6 @@ systemHandler.get('/health', async (c) => {
   }
 });
 
-// API 資訊端點
-systemHandler.get('/api', (c) => {
-  return c.json({
-    name: 'My LINE Bot API',
-    version: '1.0.0',
-    endpoints: {
-      // 基礎端點
-      webhook: 'POST /api/webhook',
-      health: 'GET /health',
-      stats: 'GET /api/stats',
-      root: 'GET /',
-
-      // 認證端點
-      login: 'POST /api/auth/login',
-      register: 'POST /api/auth/register',
-      logout: 'POST /api/auth/logout',
-      profile: 'GET /api/auth/profile',
-
-      // 團隊管理端點
-      teams: 'GET /api/teams',
-      createTeam: 'POST /api/teams',
-      teamDetail: 'GET /api/teams/:id',
-      updateTeam: 'PUT /api/teams/:id',
-      deleteTeam: 'DELETE /api/teams/:id',
-      teamMembers: 'GET /api/teams/:id/members',
-      teamStats: 'GET /api/teams/:id/stats',
-      generateQR: 'POST /api/teams/:id/qr-code',
-
-      // 用戶管理端點
-      users: 'GET /api/users',
-      createUser: 'POST /api/users',
-      userDetail: 'GET /api/users/:id',
-      updateUser: 'PUT /api/users/:id',
-
-    },
-    timestamp: nowISO()
-  });
-});
-
-// 系統狀態端點 (詳細狀態) - requires authentication
-systemHandler.get('/system/status', jwtAuth, async (c) => {
-  try {
-    // 檢查資料庫連接 - using Drizzle ORM
-    const drizzleDb = createDbClient(c.env.DB);
-    const dbCheck = await drizzleDb.get(sql`SELECT 1 as test`);
-
-    // 檢查各個資源
-    const status = {
-      overall: 'healthy',
-      timestamp: nowISO(),
-      version: '1.0.0',
-      services: {
-        database: {
-          status: dbCheck ? 'connected' : 'disconnected',
-          type: 'D1'
-        },
-        kv: {
-          status: 'available',
-          namespaces: ['SESSIONS', 'CACHE']
-        },
-        r2: {
-          status: 'available',
-          bucket: 'mcis-files'
-        },
-        durableObjects: {
-          status: 'available',
-          objects: [
-            'DELAYED_MESSAGE_SCHEDULER',
-            'CONVERSATION_ROOM',
-            'USER_CONNECTION',
-            'MESSAGE_BROADCASTER',
-            'DELAYED_MESSAGE_SCHEDULER',
-            'DISTRIBUTED_LOCK'
-          ]
-        }
-      },
-      environment: c.env.ENVIRONMENT || 'development'
-    };
-
-    return c.json(status);
-  } catch (error) {
-    log.error('Operation failed:', {}, error instanceof Error ? error : new Error(String(error)));
-    return handleApiError(error, c);
-  }
-});
-
 // 系統統計端點 - requires authentication
 systemHandler.get('/stats', jwtAuth, async (c) => {
   try {
@@ -272,29 +186,6 @@ systemHandler.get('/stats', jwtAuth, async (c) => {
       },
       timestamp: nowISO()
     });
-  } catch (error) {
-    log.error('Operation failed:', {}, error instanceof Error ? error : new Error(String(error)));
-    return handleApiError(error, c);
-  }
-});
-
-// 獲取撤回統計
-systemHandler.get('/messages/recall-stats', jwtAuth, async (c) => {
-  try {
-    // 簡單的統計實現
-    const stats = {
-      totalMessages: 0,
-      recalledMessages: 0,
-      successfulRecalls: 0,
-      failedRecalls: 0
-    };
-
-    return c.json({
-      success: true,
-      data: stats,
-      timestamp: nowISO()
-    });
-
   } catch (error) {
     log.error('Operation failed:', {}, error instanceof Error ? error : new Error(String(error)));
     return handleApiError(error, c);

@@ -50,7 +50,6 @@ function routeBlock(source: string, receiver: string, method: string, route: str
 const backendSourcePaths = [
   'src/modules/auth/handlers/auth-main.ts',
   'src/modules/reports/handlers/reports-main.ts',
-  'src/modules/system/handlers/feedback-main.ts',
   'src/modules/file-management/handlers/file-main.ts',
   'src/modules/notifications/handlers/notification-main.ts',
   'src/modules/system/handlers/system-main.ts',
@@ -64,10 +63,7 @@ const backendSourcePaths = [
   'src/modules/auto-reply/handlers/auto-reply-rules.ts',
   'src/modules/auto-reply/handlers/auto-reply-schedules.ts',
   'src/modules/auto-reply/handlers/auto-reply-logs.ts',
-  'src/modules/delayed-message/handlers/delayed-message-buffer.ts',
   'src/modules/messaging/handlers/messaging/routes/export.ts',
-  'src/modules/messaging/handlers/messaging/routes/bulk.ts',
-  'src/modules/messaging/handlers/messaging/routes/crud.ts',
   'src/modules/teams/handlers/members.ts',
   'src/modules/teams/handlers/agent-teams.ts',
   'src/modules/teams/handlers/team-crud.ts',
@@ -99,32 +95,14 @@ describe('backend shared/api-contracts adoption', () => {
     expect(source).toContain('reportContracts')
     expect(source).toContain('contractJson')
     for (const contractKey of [
-      'health',
-      'info',
       'generate',
       'list',
       'details',
       'delete',
       'stats',
-      'batch',
-      'templates',
-      'preview',
-      'createScheduled',
-      'listScheduled',
-      'updateScheduled',
-      'deleteScheduled'
+      'batch'
     ]) {
       expect(source).toContain(`reportContracts.${contractKey}`)
-    }
-  })
-
-  it('wires feedback-main handler responses through feedbackContracts', () => {
-    const source = read('src/modules/system/handlers/feedback-main.ts')
-
-    expect(source).toContain('feedbackContracts')
-    expect(source).toContain('contractJson')
-    for (const contractKey of ['submit', 'stats', 'byConversation', 'list']) {
-      expect(source).toContain(`feedbackContracts.${contractKey}`)
     }
   })
 
@@ -135,13 +113,7 @@ describe('backend shared/api-contracts adoption', () => {
     expect(source).toContain('contractJson')
     for (const contractKey of [
       'uploadFile',
-      'uploadMultipleFiles',
-      'stats',
-      'search',
-      'getDownloadUrl',
-      'getDetails',
-      'delete',
-      'deleteMultiple'
+      'delete'
     ]) {
       expect(source).toContain(`fileContracts.${contractKey}`)
     }
@@ -155,21 +127,12 @@ describe('backend shared/api-contracts adoption', () => {
     expect(source).toContain('contractJson')
     for (const contractKey of [
       'list',
-      'getById',
-      'create',
-      'createBulk',
       'markAsRead',
       'markAllAsRead',
       'delete',
       'stats',
       'unreadCount',
       'recent',
-      'cleanup',
-      'channelStats',
-      'testChannel',
-      'newMessage',
-      'conversationAssigned',
-      'system',
       'settings',
       'updateSettings'
     ]) {
@@ -196,11 +159,9 @@ describe('backend shared/api-contracts adoption', () => {
     expect(tagSource).toContain('contractJson')
     for (const contractKey of [
       'create',
-      'getById',
       'update',
       'delete',
       'getUsageStats',
-      'bulkOperate',
       'getCustomers',
       'getConversations'
     ]) {
@@ -212,19 +173,10 @@ describe('backend shared/api-contracts adoption', () => {
     for (const contractKey of [
       'list',
       'getCustomerTags',
-      'addTagsToCustomer',
-      'removeTagsFromCustomer',
       'setCustomerTags'
     ]) {
       expect(customerTagSource).toContain(`tagContracts.${contractKey}`)
     }
-  })
-
-  it('wires conversation index health/info responses through conversationContracts', () => {
-    const sources = read('src/modules/conversations/handlers/index.ts')
-
-    expect(sources).toContain('conversationContracts')
-    expect(sources).toContain('contractJson')
   })
 
   it('wires conversation stats response through conversationContracts', () => {
@@ -285,7 +237,7 @@ describe('backend shared/api-contracts adoption', () => {
 
     expect(source).toContain('activityContracts')
     expect(source).toContain('contractJson')
-    for (const contractKey of ['list', 'getUserStats', 'getOverview', 'cleanup']) {
+    for (const contractKey of ['list', 'getOverview']) {
       expect(source).toContain(`activityContracts.${contractKey}`)
     }
   })
@@ -298,7 +250,6 @@ describe('backend shared/api-contracts adoption', () => {
     for (const contractKey of [
       'list',
       'create',
-      'get',
       'update',
       'delete',
       'verify',
@@ -328,16 +279,6 @@ describe('backend shared/api-contracts adoption', () => {
     expect(logSource).toContain('autoReplyContracts.getLogs')
   })
 
-  it('wires delayed-message v2 handler through delayedMessagesV2Contracts', () => {
-    const source = read('src/modules/delayed-message/handlers/delayed-message-buffer.ts')
-
-    expect(source).toContain('delayedMessagesV2Contracts')
-    expect(source).toContain('contractJson')
-    for (const contractKey of ['send', 'cancel', 'status', 'pending', 'health']) {
-      expect(source).toContain(`delayedMessagesV2Contracts.${contractKey}`)
-    }
-  })
-
   it('wires messaging export helper routes through exportContracts', () => {
     const source = read('src/modules/messaging/handlers/messaging/routes/export.ts')
 
@@ -345,24 +286,6 @@ describe('backend shared/api-contracts adoption', () => {
     expect(source).toContain('contractJson')
     for (const contractKey of ['count', 'agents']) {
       expect(source).toContain(`exportContracts.${contractKey}`)
-    }
-  })
-
-  it('wires legacy messaging routes through messageContracts', () => {
-    const bulkSource = read('src/modules/messaging/handlers/messaging/routes/bulk.ts')
-    const crudSource = read('src/modules/messaging/handlers/messaging/routes/crud.ts')
-
-    for (const source of [bulkSource, crudSource]) {
-      expect(source).toContain('messageContracts')
-      expect(source).toContain('contractJson')
-    }
-
-    for (const contractKey of [
-      'getMessageDetails',
-      'bulkCreate',
-      'bulkDelete'
-    ]) {
-      expect([bulkSource, crudSource].join('\n')).toContain(`messageContracts.${contractKey}`)
     }
   })
 
@@ -397,13 +320,10 @@ describe('backend shared/api-contracts adoption', () => {
       'updateMemberRole',
       'updateMemberStatus',
       'updateMember',
-      'getTeamStats',
       'getTeams',
       'createTeam',
       'updateTeam',
       'deleteTeam',
-      'getTeamDetail',
-      'getTeamStatsByTeam',
       'getTeamMembersByTeam',
       'generateLiffQR',
       'getLiffQRCode',

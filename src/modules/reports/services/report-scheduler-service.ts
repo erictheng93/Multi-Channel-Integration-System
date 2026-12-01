@@ -1,11 +1,10 @@
-// Report Scheduler Service — CRUD + cron execution for scheduled reports
+// Report Scheduler Service — cron execution for scheduled reports
 
 import type { Bindings } from '@/types';
 import type { ScheduledReport } from '../types/report-types';
-import { ReportGenerationError } from '../types/report-types';
 import { nowISO } from '@/utils/timestamp';
 import logger from '@/utils/logger';
-import { toDbRow, fromDbRow, toDbUpdate } from './report-scheduler-mapper';
+import { fromDbRow } from './report-scheduler-mapper';
 import type { ScheduledReportDbRow } from './report-scheduler-mapper';
 
 export class ReportSchedulerService {
@@ -14,80 +13,6 @@ export class ReportSchedulerService {
   constructor(env: Bindings) {
     this.db = env.DB;
     this.env = env;
-  }
-
-  async createScheduledReport(config: Omit<ScheduledReport, 'id' | 'createdAt' | 'nextRun'>, userId: string): Promise<ScheduledReport> {
-    try {
-      const id = crypto.randomUUID();
-      const now = nowISO();
-      const nextRun = this.calculateNextRun(config.schedule);
-      const report: ScheduledReport = { ...config, id, createdBy: userId, createdAt: now, nextRun };
-      const { drizzle } = await import('drizzle-orm/d1');
-      const { scheduledReports } = await import('../../../db/schema');
-      await drizzle(this.db).insert(scheduledReports).values(toDbRow(report) as typeof scheduledReports.$inferInsert);
-      return report;
-    } catch (error) {
-      logger.error('Create scheduled report error', 'ReportScheduler', undefined, error instanceof Error ? error : String(error));
-      throw new ReportGenerationError('Failed to create scheduled report');
-    }
-  }
-
-  async updateScheduledReport(id: string, updates: Partial<ScheduledReport>, userId: string): Promise<ScheduledReport> {
-    try {
-      const { drizzle } = await import('drizzle-orm/d1');
-      const { scheduledReports } = await import('../../../db/schema');
-      const { eq, and, isNull } = await import('drizzle-orm');
-      const db = drizzle(this.db);
-      const existing = await db.select().from(scheduledReports).where(and(eq(scheduledReports.id, id), isNull(scheduledReports.deletedAt))).get() as ScheduledReportDbRow | undefined;
-      if (!existing) throw new ReportGenerationError('Scheduled report not found');
-      if (existing.createdBy !== userId) throw new ReportGenerationError('Not authorized to update this scheduled report');
-      const newSchedule = updates.schedule ?? fromDbRow(existing).schedule;
-      const nextExec = updates.schedule ? this.calculateNextRun(newSchedule) : undefined;
-      const patch = toDbUpdate(updates, nextExec);
-      patch.updatedAt = nowISO();
-      await db.update(scheduledReports).set(patch).where(eq(scheduledReports.id, id));
-      const updated = await db.select().from(scheduledReports).where(eq(scheduledReports.id, id)).get() as ScheduledReportDbRow | undefined;
-      if (!updated) throw new ReportGenerationError('Failed to fetch updated scheduled report');
-      return fromDbRow(updated);
-    } catch (error) {
-      if (error instanceof ReportGenerationError) throw error;
-      logger.error('Update scheduled report error', 'ReportScheduler', undefined, error instanceof Error ? error : String(error));
-      throw new ReportGenerationError('Failed to update scheduled report');
-    }
-  }
-
-  async deleteScheduledReport(id: string, userId: string): Promise<boolean> {
-    try {
-      const { drizzle } = await import('drizzle-orm/d1');
-      const { scheduledReports } = await import('../../../db/schema');
-      const { eq, and, isNull } = await import('drizzle-orm');
-      const db = drizzle(this.db);
-      const existing = await db.select({ id: scheduledReports.id, createdBy: scheduledReports.createdBy }).from(scheduledReports).where(and(eq(scheduledReports.id, id), isNull(scheduledReports.deletedAt))).get();
-      if (!existing) return false;
-      if (existing.createdBy !== userId) throw new ReportGenerationError('Not authorized to delete this scheduled report');
-      await db.update(scheduledReports).set({ deletedAt: nowISO(), isActive: false }).where(eq(scheduledReports.id, id));
-      return true;
-    } catch (error) {
-      if (error instanceof ReportGenerationError) throw error;
-      logger.error('Delete scheduled report error', 'ReportScheduler', undefined, error instanceof Error ? error : String(error));
-      return false;
-    }
-  }
-
-  async listScheduledReports(userId?: string): Promise<ScheduledReport[]> {
-    try {
-      const { drizzle } = await import('drizzle-orm/d1');
-      const { scheduledReports } = await import('../../../db/schema');
-      const { eq, and, isNull, asc } = await import('drizzle-orm');
-      const db = drizzle(this.db);
-      const conds = [isNull(scheduledReports.deletedAt)];
-      if (userId) conds.push(eq(scheduledReports.createdBy, userId));
-      const rows = await db.select().from(scheduledReports).where(and(...conds)).orderBy(asc(scheduledReports.nextExecutionAt)).all() as ScheduledReportDbRow[];
-      return rows.map(fromDbRow);
-    } catch (error) {
-      logger.error('List scheduled reports error', 'ReportScheduler', undefined, error instanceof Error ? error : String(error));
-      return [];
-    }
   }
 
   async getScheduledReport(id: string): Promise<ScheduledReport | null> {

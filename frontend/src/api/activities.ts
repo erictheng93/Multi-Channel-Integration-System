@@ -5,9 +5,9 @@ import { activityContracts } from '@shared/api-contracts'
 import { getBackendUrl } from '@/config/runtime'
 import type { ApiResponse, PaginatedResponse } from '@/types'
 import type { IrreversibleDetails, MidChange, RestoreDetails } from '@/components/activity/types'
-import type { ActivityFilters, ActivityLog, ActivityOverview, ActivityStats } from '@shared/api-contracts'
+import type { ActivityFilters, ActivityLog, ActivityOverview } from '@shared/api-contracts'
 
-export type { ActivityFilters, ActivityLog, ActivityOverview, ActivityStats } from '@shared/api-contracts'
+export type { ActivityFilters, ActivityLog, ActivityOverview } from '@shared/api-contracts'
 
 export interface RestoreResult {
   success: boolean
@@ -66,22 +66,6 @@ export const activitiesApi = {
     return callApiContract(activityContracts.list, validatedFilters)
   },
 
-  // 獲取用戶活動統計
-  getUserStats: async (userId: string, days = 30): Promise<ApiResponse<ActivityStats>> => {
-    // Validate userId format
-    if (!userId || !/^[a-zA-Z0-9-_]+$/.test(userId)) {
-      return { success: false, error: 'Invalid user ID format' }
-    }
-    
-    // Validate days parameter
-    const validDays = Math.max(1, Math.min(365, Math.floor(days)))
-    
-    return callApiContract(activityContracts.getUserStats, {
-      userId,
-      days: validDays !== 30 ? validDays : undefined
-    })
-  },
-
   // 獲取活動統計概覽（僅限管理員）
   getOverview: async (days = 7): Promise<ApiResponse<ActivityOverview>> => {
     // Validate days parameter
@@ -89,16 +73,6 @@ export const activitiesApi = {
     
     return callApiContract(activityContracts.getOverview, {
       days: validDays !== 7 ? validDays : undefined
-    })
-  },
-
-  // 清理舊的活動記錄（僅限管理員）
-  cleanup: async (daysToKeep = 90): Promise<ApiResponse<{ deletedCount: number }>> => {
-    // Validate daysToKeep parameter (minimum 30 days for safety)
-    const validDays = Math.max(30, Math.min(3650, Math.floor(daysToKeep)))
-    
-    return callApiContract(activityContracts.cleanup, {
-      days: validDays !== 90 ? validDays : undefined
     })
   },
 

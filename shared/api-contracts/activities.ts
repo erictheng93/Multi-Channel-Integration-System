@@ -24,12 +24,6 @@ export interface ActivityFilters {
   pageSize?: number
 }
 
-export interface ActivityStats {
-  totalActions: number
-  actionsByType: Record<string, number>
-  recentActions: ActivityLog[]
-}
-
 export interface ActivityOverview {
   totalActivities: number
   /** Distinct users with at least one activity in the period */
@@ -81,19 +75,8 @@ export const activityContracts = {
     path: filters => `/activities${buildActivityQuery(filters)}`
   }),
 
-  getUserStats: defineApiContract<{ userId: string; days?: number }, void, ActivityStats>({
-    method: 'GET',
-    path: ({ userId, days }) =>
-      `/activities/users/${encodeURIComponent(userId)}/stats${buildActivityQuery({ days })}`
-  }),
-
   getOverview: defineApiContract<{ days?: number }, void, ActivityOverview>({
     method: 'GET',
     path: ({ days }) => `/activities/overview${buildActivityQuery({ days })}`
-  }),
-
-  cleanup: defineApiContract<{ days?: number }, void, { deletedCount: number }>({
-    method: 'DELETE',
-    path: ({ days }) => `/activities/cleanup${buildActivityQuery({ days })}`
   })
 } as const

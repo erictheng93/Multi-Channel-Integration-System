@@ -1,7 +1,6 @@
 // 統一路由註冊系統 - 減少維護負擔的核心架構
 import type { Hono } from 'hono';
 import type { Bindings } from '../types';
-import { nowISO } from '@/utils/timestamp'
 
 export type RouteHandler = unknown;
 
@@ -14,7 +13,6 @@ export interface RouteModule {
   version: string;
   enabled: boolean;
   dependencies?: string[];
-  healthCheck?: string;
 }
 
 // 路由組定義
@@ -77,19 +75,6 @@ export class RouteRegistry {
       this.registeredRoutes.set(module.name, module);
 
       console.log(` Registered: ${module.name} -> ${fullPath}`);
-
-      // 註冊健康檢查端點（如果提供）
-      if (module.healthCheck) {
-        this.app.get(`${fullPath}${module.healthCheck}`, (c) => {
-          return c.json({
-            module: module.name,
-            status: 'healthy',
-            version: module.version,
-            timestamp: nowISO()
-          });
-        });
-      }
-
     } catch (error) {
       console.error(` Failed to register ${module.name}:`, error);
       throw new Error(`Route registration failed: ${module.name}`);
@@ -108,122 +93,6 @@ export class RouteRegistry {
    */
   getGroups(): RouteGroup[] {
     return Array.from(this.groups.values());
-  }
-
-  /**
-   * 生成路由文檔
-   */
-  generateRouteDocs() {
-    const docs = {
-      generated: nowISO(),
-      totalGroups: this.groups.size,
-      totalRoutes: this.registeredRoutes.size,
-      groups: Array.from(this.groups.values()).map(group => ({
-        name: group.name,
-        prefix: group.prefix,
-        description: group.description,
-        modules: group.modules.map(module => ({
-          name: module.name,
-          path: `${group.prefix}${module.path}`,
-          description: module.description,
-          version: module.version,
-          enabled: module.enabled,
-          healthCheck: module.healthCheck ? `${group.prefix}${module.path}${module.healthCheck}` : null
-        }))
-      })),
-      routes: Array.from(this.registeredRoutes.values()).map(route => ({
-        name: route.name,
-        description: route.description,
-        version: route.version,
-        dependencies: route.dependencies || []
-      }))
-    };
-
-    return docs;
-  }
-
-  /**
-   * 驗證路由配置
-   */
-  validateConfiguration(): { valid: boolean; issues: string[] } {
-    const issues: string[] = [];
-
-    // 檢查循環依賴
-    for (const [name, module] of this.registeredRoutes.entries()) {
-      if (module.dependencies) {
-        const visited = new Set<string>();
-        if (this.hasCircularDependency(name, module.dependencies, visited)) {
-          issues.push(`Circular dependency detected for module: ${name}`);
-        }
-      }
-    }
-
-    // 檢查路徑衝突
-    const paths = new Set<string>();
-    for (const group of this.groups.values()) {
-      for (const module of group.modules) {
-        const fullPath = `${group.prefix}${module.path}`;
-        if (paths.has(fullPath)) {
-          issues.push(`Path conflict detected: ${fullPath}`);
-        }
-        paths.add(fullPath);
-      }
-    }
-
-    return {
-      valid: issues.length === 0,
-      issues
-    };
-  }
-
-  /**
-   * 檢查循環依賴
-   */
-  private hasCircularDependency(current: string, dependencies: string[], visited: Set<string>): boolean {
-    if (visited.has(current)) {
-      return true;
-    }
-
-    visited.add(current);
-
-    for (const dep of dependencies) {
-      const depModule = this.registeredRoutes.get(dep);
-      if (depModule && depModule.dependencies) {
-        if (this.hasCircularDependency(dep, depModule.dependencies, new Set(visited))) {
-          return true;
-        }
-      }
-    }
-
-    return false;
-  }
-
-  /**
-   * 生成路由健康檢查端點
-   */
-  registerHealthEndpoint(): void {
-    this.app.get('/api/system/routes', (c) => {
-      const validation = this.validateConfiguration();
-      const docs = this.generateRouteDocs();
-
-      return c.json({
-        success: validation.valid,
-        message: validation.valid ? 'All routes healthy' : 'Route configuration issues detected',
-        data: {
-          validation,
-          documentation: docs,
-          summary: {
-            totalGroups: docs.totalGroups,
-            totalRoutes: docs.totalRoutes,
-            enabledRoutes: Array.from(this.registeredRoutes.values()).filter(r => r.enabled).length,
-            disabledRoutes: Array.from(this.registeredRoutes.values()).filter(r => !r.enabled).length
-          }
-        },
-        timestamp: nowISO()
-      });
-    });
-
-    console.log(' Route registry health endpoint registered at /api/system/routes');
   }
 
   /**
@@ -269,12 +138,10 @@ export function createRouteModule(config: {
   version?: string;
   enabled?: boolean;
   dependencies?: string[];
-  healthCheck?: string;
 }): RouteModule {
   return {
     version: '1.0.0',
     enabled: true,
-    healthCheck: '/health',
     ...config
   };
 }

@@ -19,6 +19,7 @@ docs/
 │ ├── modules/ # 模块化 API 参考
 │ ├── API_ENDPOINT_FIXES_*.md # API 端点修复文档
 │ ├── API_MONITORING.md # API 监控文档
+│ ├── ROUTE_TABLE.md # HTTP 路由总表（运行期路由表快照，2026-12-01）
 │ └── API_TOKEN_SETUP_GUIDE.md # API 令牌设置指南
 │
 ├── architecture/ # 架构设计文档

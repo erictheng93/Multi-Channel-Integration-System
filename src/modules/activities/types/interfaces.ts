@@ -46,12 +46,6 @@ export interface ActivityListResponse {
   totalPages: number
 }
 
-export interface UserActivityStats {
-  totalActions: number
-  actionsByType: Record<string, number>
-  recentActions: ActivityLog[]
-}
-
 export interface ActivityOverview {
   totalActivities: number
   /** Distinct users with at least one activity in the period */

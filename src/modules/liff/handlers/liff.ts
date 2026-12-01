@@ -123,19 +123,6 @@ liffHandler.use('/welcome', liffBlockedIpGuard);
 // ========================================
 
 /**
- * GET /api/liff/health
- * Health check endpoint
- */
-liffHandler.get('/health', (c) => {
-  return c.json({
-    status: 'healthy',
-    module: 'liff',
-    version: '2.0.0',
-    timestamp: nowISO()
-  });
-});
-
-/**
  * GET /api/liff/config
  * 獲取 LIFF 配置供前端初始化使用
  */

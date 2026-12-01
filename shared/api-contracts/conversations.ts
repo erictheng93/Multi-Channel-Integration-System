@@ -168,15 +168,6 @@ export interface WaitingConversationsData {
   generatedAt: string
 }
 
-export interface ConversationTag {
-  id: number
-  name: string
-  color: string
-  description: string | null
-  assignedBy: string
-  assignedAt: string
-}
-
 export interface ConversationBulkOperationRequest {
   operation: 'assign' | 'close' | 'reopen' | 'set_priority' | 'add_tags' | 'remove_tags'
   conversationIds: string[]
@@ -193,23 +184,6 @@ export interface ConversationBulkOperationResponse {
   conversationIds: string[]
   /** close / reopen only: new status per conversation that actually changed */
   statuses?: Record<string, string>
-}
-
-export interface ConversationHealthResponse {
-  status: string
-  timestamp: string
-  module: string
-  version: string
-}
-
-export interface ConversationInfoResponse {
-  success: true
-  data: {
-    module: string
-    version: string
-    endpoints: string[]
-  }
-  timestamp: string
 }
 
 export function buildConversationQuery(params: ConversationListParams | ConversationFilters = {}): string {
@@ -276,26 +250,6 @@ export function buildConversationMessagesQuery(params?: { page?: number; pageSiz
 }
 
 export const conversationContracts = {
-  health: defineApiContract<
-    Record<string, never>,
-    void,
-    ConversationHealthResponse,
-    ConversationHealthResponse
-  >({
-    method: 'GET',
-    path: () => '/conversations/health'
-  }),
-
-  info: defineApiContract<
-    Record<string, never>,
-    void,
-    ConversationInfoResponse,
-    ConversationInfoResponse
-  >({
-    method: 'GET',
-    path: () => '/conversations/info'
-  }),
-
   list: defineApiContract<ConversationListParams | ConversationFilters | undefined, void, RawConversationData[]>({
     method: 'GET',
     path: params => `/conversations${buildConversationQuery(params)}`
@@ -371,30 +325,9 @@ export const conversationContracts = {
     path: ({ conversationId }) => `/conversations/${conversationId}/unread`
   }),
 
-  setTags: defineApiContract<{ conversationId: string }, { tags: string[] }, void>({
-    method: 'PUT',
-    path: ({ conversationId }) => `/conversations/${conversationId}/tags`
-  }),
-
   bulk: defineApiContract<Record<string, never>, ConversationBulkOperationRequest, ConversationBulkOperationResponse>({
     method: 'POST',
     path: () => '/conversations/bulk'
-  }),
-
-  tags: defineApiContract<{ conversationId: string }, void, ConversationTag[]>({
-    method: 'GET',
-    path: ({ conversationId }) => `/conversations/${conversationId}/tags`
-  }),
-
-  addTags: defineApiContract<{ conversationId: string }, { tagIds: number[] }, void>({
-    method: 'POST',
-    path: ({ conversationId }) => `/conversations/${conversationId}/tags`
-  }),
-
-  removeTags: defineApiContract<{ conversationId: string }, { tagIds: number[] }, void>({
-    method: 'DELETE',
-    hasRequestBody: true,
-    path: ({ conversationId }) => `/conversations/${conversationId}/tags`
   })
 } as const
 

@@ -78,8 +78,6 @@ if ($Environment -eq "all") {
     Write-Host "=" * 50
     
     $endpoints = @(
-        @{ Url = "http://localhost:8787/api/auth/profile"; Name = "?¬åœ°èªè?ç«¯é?" },
-        @{ Url = "http://localhost:3000/api/auth/profile"; Name = "?ç«¯ä»??èªè?ç«¯é?" }
     )
     
     foreach ($endpoint in $endpoints) {

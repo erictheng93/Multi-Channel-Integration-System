@@ -190,11 +190,6 @@ export const channelContracts = {
     path: () => '/channels'
   }),
 
-  get: defineApiContract<{ channelId: number }, void, ChannelIntegration>({
-    method: 'GET',
-    path: ({ channelId }) => `/channels/${channelId}`
-  }),
-
   update: defineApiContract<{ channelId: number }, UpdateChannelRequest, ChannelIntegration>({
     method: 'PUT',
     path: ({ channelId }) => `/channels/${channelId}`

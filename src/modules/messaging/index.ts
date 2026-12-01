@@ -5,7 +5,6 @@
 // Active handler: handlers/messaging/index.ts (modular orchestrator, registered via src/handlers/index.ts)
 
 // ======================== Services 導出 ========================
-export { MessageCrudService } from './services/message-crud';
 export { MessageRecallService } from './services/message-recall-service';
 export { createMessagingServices } from './services/index';
 export type { MessagingServices } from './services/index';

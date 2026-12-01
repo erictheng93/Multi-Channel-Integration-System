@@ -1,11 +1,9 @@
 // 主要入口點 - Handler-based 架構 + 統一路由管理
 import { Hono } from 'hono';
-import { html } from 'hono/html';
 import { isOriginAllowed, createCorsPreflightResponse, createCorsBlockedResponse } from '@/config/cors';
 import { logger as honoLogger } from 'hono/logger';
 import type { Bindings } from './types';
 import { createContextLogger } from './utils/logger';
-import { templateService } from './services/template-service';
 
 // Context logger for main entry point
 const log = createContextLogger('Main');
@@ -28,7 +26,6 @@ log.debug('messagingMainHandler object', { handler: messagingMainHandler ? 'defi
 
 // Import additional handlers
 import { activityHandler } from '@modules/activities/handlers/activity';
-import { feedbackHandler } from '@modules/system/handlers/feedback-main';
 import backupHandler from '@modules/data/handlers/backup';
 import { broadcastRouter } from '@modules/broadcast';
 
@@ -39,7 +36,6 @@ import { getSecurityConfig, getSecurityHeaders } from './config/security';
 import { apiMetricsMiddleware } from './middleware/api-metrics';
 import { globalErrorHandler } from './middleware/error-handler';
 import { registerPreRegistryRoutes } from './routes/pre-registry-routes';
-import { registerProtectedAdminRoutes } from './routes/protected-admin-routes';
 import { shopeeOAuthRouter } from '@modules/integrations/handlers/shopee-oauth';
 
 const app = new Hono<{ Bindings: Bindings }>();
@@ -112,9 +108,6 @@ routeGroups.forEach(group => {
   routeRegistry.registerGroup(group);
 });
 
-// 註冊路由健康檢查端點
-routeRegistry.registerHealthEndpoint();
-
 // 顯示路由註冊統計
 const stats = routeRegistry.getStats();
 log.info(`Route system initialized successfully:
@@ -124,13 +117,7 @@ log.info(`Route system initialized successfully:
    Disabled: ${stats.disabledModules}
    Registration Rate: ${stats.registrationRate}%`);
 
-// ==================== 模組化架構系統初始化 ====================
-log.info('Initializing Modular Architecture System');
-
-// Lazy init for modular system
-import { createLazyInitMiddleware, errorHandlingMiddleware } from './core/module-initializer';
-
-registerProtectedAdminRoutes(app);
+import { errorHandlingMiddleware } from './core/error-handler';
 
 // ==================== Middleware + Config ====================
 
@@ -142,9 +129,6 @@ const securityConfig = getSecurityConfig(environment);
 
 // 添加中間件
 app.use('*', honoLogger());
-
-// Lazy init: modular system (on first request)
-app.use('*', createLazyInitMiddleware());
 
 // 全域錯誤處理中間件 (在其他 middleware 之後)
 app.use('*', errorHandlingMiddleware());
@@ -183,96 +167,16 @@ import systemSettingsRouter from './handlers/system-settings-router';
 app.route('/api/system', systemSettingsRouter);
 // Note: /api/system/config-check is registered as a PUBLIC endpoint at the top of this file
 
-import passwordHandler from '@modules/teams/handlers/password';
+import { changePasswordHandler } from '@modules/teams/handlers/password';
 
 // Mount change-password under /api/auth (user self-service)
-app.route('/api/auth', passwordHandler);
-
-// QR Code join page (special route) - need to add this to modular router if needed
-app.get('/join', async (c) => {
-  try {
-    const teamQRCode = c.req.query('team');
-
-    if (!teamQRCode) {
-      return c.html(`
-        <html>
-          <head><title>加入團隊</title></head>
-          <body>
-            <h1>無效的邀請連結</h1>
-            <p>請檢查您的邀請連結是否正確。</p>
-          </body>
-        </html>
-      `);
-    }
-
-    const { getTeamByQRCode } = await import('./utils/team');
-    const team = await getTeamByQRCode(c.env.DB, teamQRCode);
-
-    if (!team) {
-      return c.html(`
-        <html>
-          <head><title>加入團隊</title></head>
-          <body>
-            <h1>邀請連結已過期</h1>
-            <p>此邀請連結無效或已過期，請聯繫團隊管理員獲取新的邀請連結。</p>
-          </body>
-        </html>
-      `);
-    }
-
-    // F16: use Hono's `html` tagged template so team.name / team.description
-    // (admin-controlled DB values) are HTML-escaped on interpolation. Without
-    // this, an admin who set name="<script>...</script>" could XSS every
-    // visitor of the /join QR invite in the worker's origin.
-    return c.html(html`
-      <html>
-        <head>
-          <title>加入 ${team.name}</title>
-          <meta charset="utf-8">
-          <meta name="viewport" content="width=device-width, initial-scale=1">
-          <style>
-            body { font-family: Arial, sans-serif; max-width: 600px; margin: 50px auto; padding: 20px; }
-            .team-info { background: #f5f5f5; padding: 20px; border-radius: 8px; margin: 20px 0; }
-            .btn { background: #007bff; color: white; padding: 12px 24px; border: none; border-radius: 4px; cursor: pointer; text-decoration: none; display: inline-block; }
-            .btn:hover { background: #0056b3; }
-          </style>
-        </head>
-        <body>
-          <h1>加入團隊邀請</h1>
-          <div class="team-info">
-            <h2>${team.name}</h2>
-            ${team.description ? html`<p>${team.description}</p>` : ''}
-            <p><strong>團隊 ID:</strong> ${team.id}</p>
-          </div>
-          <p>您被邀請加入此團隊。請聯繫系統管理員完成帳戶設置。</p>
-          <a href="/" class="btn">返回首頁</a>
-        </body>
-      </html>
-    `);
-
-  } catch (error) {
-    log.error('Join team page error', { error: error instanceof Error ? error.message : String(error) });
-    return c.html(`
-      <html>
-        <head><title>錯誤</title></head>
-        <body>
-          <h1>發生錯誤</h1>
-          <p>處理邀請連結時發生錯誤，請稍後再試。</p>
-        </body>
-      </html>
-    `);
-  }
-});
-
-// ==================== Analytics Comparison API ====================
-// Period comparison endpoints have been pre-registered (lines 162-167)
-// to prevent the main /api/analytics/* handler from intercepting them
+app.route('/api/auth', changePasswordHandler);
 
 // ==================== WebSocket Real-time System ====================
 // WebSocket routes are now managed by the Unified Route Registry (src/core/route-config.ts)
 // This prevents duplicate mounting and ensures consistent auth handling
 // Public endpoints: /api/websocket/health, /api/websocket/migration-status
-// Auth required: /api/websocket/connect, /api/websocket/disconnect
+// Auth required: /api/websocket/connect
 log.info('WebSocket routes managed by Unified Route Registry');
 
 // ==================== 以下路由已遷移到統一路由系統 (src/core/route-config.ts) ====================
@@ -281,24 +185,14 @@ log.info('WebSocket routes managed by Unified Route Registry');
 // Realtime, Queue Monitor
 // 這些模組現在通過 RouteRegistry 自動註冊
 
-// Realtime + Queue monitor — fine-grained routers
-import realtimeRouter from './handlers/realtime-router';
-import queueMonitorRouter from './handlers/queue-monitor-router';
-app.route('/api/realtime', realtimeRouter);
-
 // 活動記錄路由
 // Only register the main activities handler here
 app.route('/api/activities', activityHandler);
-
-// 客户满意度反馈路由 - Customer Feedback (Migration 0032)
-app.route('/api/feedback', feedbackHandler);
 
 // 資料備份路由 - admin-only manual backups + visibility (R2 mcis-backups)
 app.route('/api/data/backup', backupHandler);
 
 app.route('/api/broadcasts', broadcastRouter);
-
-app.route('/api/queues', queueMonitorRouter);
 
 // Debug token endpoint (dev only)
 import debugTokenRouter from './handlers/debug-token';
@@ -320,21 +214,6 @@ app.onError((err, c) => {
 
   // 使用統一的錯誤處理器處理所有錯誤
   return globalErrorHandler(err, c);
-});
-
-// ==================== 靜態檔案服務 ====================
-
-// 管理後台 HTML - 使用模板服務
-app.get('/admin-dashboard.html', (c) => {
-  const html = templateService.renderAdminDashboard();
-  return c.html(html);
-});
-
-// Admin dashboard JavaScript
-app.get('/admin-dashboard.js', (c) => {
-  const js = templateService.renderAdminDashboardJS();
-  c.header('Content-Type', 'application/javascript');
-  return c.text(js);
 });
 
 // 404 處理

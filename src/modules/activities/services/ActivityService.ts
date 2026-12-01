@@ -1,15 +1,14 @@
 // Activities Module - Core Activity Service
 // 活動模組 - 核心活動記錄服務
 
-import { eq, and, gte, lte, desc, count, lt, sql } from 'drizzle-orm'
+import { eq, and, gte, lte, desc, count } from 'drizzle-orm'
 import { createDbClient } from '@/db/drizzle-factory'
 import { activities } from '@/db/schema'
 import {
   ActivityLog,
   CreateActivityRequest,
   ActivityQueryParams,
-  ActivityListResponse,
-  UserActivityStats
+  ActivityListResponse
 } from '../types/interfaces'
 import { ActivityValidator } from '@modules/activities/utils/validators'
 import { ACTIVITY_ACTIONS } from '@modules/activities/constants/actions'
@@ -18,11 +17,6 @@ import { nowISO } from '@/utils/timestamp'
 import { createContextLogger } from '@/utils/logger'
 
 const log = createContextLogger('ActivityService')
-
-interface ActionStatRow {
-  action: string
-  count: number
-}
 
 export class ActivityService {
   constructor(private db: D1Database) {}
@@ -174,89 +168,6 @@ export class ActivityService {
   }
 
   /**
-   * 獲取用戶活動統計
-   */
-  async getUserActivityStats(userId: string, days = 30): Promise<UserActivityStats> {
-    const startDate = new Date()
-    startDate.setDate(startDate.getDate() - days)
-    const startDateStr = startDate.toISOString()
-
-    const drizzleDb = createDbClient(this.db)
-    const conditions = and(
-      eq(activities.userId, userId),
-      gte(activities.createdAt, startDateStr)
-    )
-
-    // 總操作數
-    const [totalResult] = await drizzleDb
-      .select({ count: count() })
-      .from(activities)
-      .where(conditions)
-
-    const totalActions = totalResult?.count || 0
-
-    // 按操作類型統計
-    const actionStats = await drizzleDb.run(sql`
-        SELECT action, COUNT(*) as count
-        FROM activities
-        WHERE user_id = ${userId} AND created_at >= ${startDateStr}
-        GROUP BY action
-        ORDER BY count DESC
-      `)
-
-    const actionsByType: Record<string, number> = {}
-    ;((actionStats.results || []) as ActionStatRow[]).forEach((row) => {
-      actionsByType[row.action] = row.count
-    })
-
-    // 最近的操作
-    const recentActivities = await this.getActivities({
-      userId,
-      pageSize: 10,
-      startDate: startDateStr
-    })
-
-    return {
-      totalActions,
-      actionsByType,
-      recentActions: recentActivities.items
-    }
-  }
-
-  /**
-   * 清理舊的活動記錄
-   */
-  async cleanupOldActivities(daysToKeep = 90): Promise<number> {
-    // 驗證參數
-    const validationErrors = ActivityValidator.validateCleanupParams(daysToKeep)
-    if (validationErrors.length > 0) {
-      throw new Error(`Invalid cleanup parameters: ${validationErrors.map(e => e.message).join(', ')}`)
-    }
-
-    const cutoffDate = new Date()
-    cutoffDate.setDate(cutoffDate.getDate() - daysToKeep)
-    const cutoffDateStr = cutoffDate.toISOString()
-
-    const drizzleDb = createDbClient(this.db)
-
-    // 先查詢要刪除的記錄數量
-    const toDeleteCount = await drizzleDb
-      .select({ count: count() })
-      .from(activities)
-      .where(lt(activities.createdAt, cutoffDateStr))
-
-    // 執行刪除操作
-    await drizzleDb
-      .delete(activities)
-      .where(lt(activities.createdAt, cutoffDateStr))
-
-    const deletedCount = toDeleteCount[0]?.count || 0
-    log.info('Cleaned up old activities', { deletedCount })
-
-    return deletedCount
-  }
-
-  /**
    * 批次記錄活動
    */
   async logBatchActivities(requests: CreateActivityRequest[]): Promise<ActivityLog[]> {
@@ -284,40 +195,6 @@ export class ActivityService {
       .limit(1)
 
     return result.length > 0
-  }
-
-  /**
-   * 獲取活動詳情
-   */
-  async getActivityById(id: number): Promise<ActivityLog | null> {
-    const drizzleDb = createDbClient(this.db)
-    const result = await drizzleDb
-      .select()
-      .from(activities)
-      .where(eq(activities.id, id))
-      .limit(1)
-
-    if (result.length === 0) {
-      return null
-    }
-
-    const row = result[0]
-    if (!row) {
-      throw new Error('Activity not found')
-    }
-    return {
-      id: row.id,
-      userId: row.userId,
-      userName: row.userName,
-      userRole: row.userRole,
-      action: row.action,
-      resourceType: row.resourceType,
-      resourceId: row.resourceId ?? undefined,
-      details: row.details ? JSON.parse(row.details) : undefined,
-      ipAddress: row.ipAddress ?? undefined,
-      userAgent: row.userAgent ?? undefined,
-      createdAt: row.createdAt || nowISO()
-    }
   }
 
   // 導出常數供外部使用

@@ -32,8 +32,6 @@ describe('customer-messages proxy trusted headers', () => {
   it.each([
     ['/conv-1/messages', 'GET'],
     ['/conv-1/messages', 'POST'],
-    // /upload forwards a streamed body, which Node's Request rejects without `duplex`
-    // (workerd does not), so it cannot run here; it shares the same header code.
   ])('%s (%s) replaces forged identity headers and drops a forged display name', async (path, method) => {
     const { forwarded, env } = setup()
     const res = await customerMessages.request(path, {

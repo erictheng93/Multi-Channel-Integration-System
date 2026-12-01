@@ -5,45 +5,16 @@ import { Hono } from 'hono';
 import type { Bindings } from '@/types';
 import { jwtAuth } from '@/middleware/auth';
 import { createNotificationHandlerMethods } from '@modules/notifications/handlers/notification-main';
-import { nowISO } from '@/utils/timestamp'
 
 
 const app = new Hono<{ Bindings: Bindings }>();
 
-// 健康檢查端點 (無需認證)
-app.get('/health', (c) => {
-  return c.json({
-    status: 'healthy',
-    module: 'notifications',
-    timestamp: nowISO(),
-    version: '1.0.0'
-  });
-});
-
-// 模組資訊端點
-app.get('/info', (c) => {
-  return c.json({
-    success: true,
-    module: 'notifications',
-    description: 'Unified multi-channel notification system',
-    features: [
-      'Multi-channel notification delivery',
-      'Real-time WebSocket notifications',
-      'Bulk operations',
-      'Advanced caching',
-      'Statistics and monitoring'
-    ],
-    timestamp: nowISO()
-  });
-});
-
 // ==================== ROUTE REGISTRATION (Proper Priority Order) ====================
 // Routes MUST be registered in this order to avoid conflicts:
-// 1. SPECIFIC: /stats, /unread-count, /recent, /bulk, /channels/stats, /mark-all-read, /cleanup, /new-message, /conversation-assigned, /system
-// 2. SPECIFIC PARAMETERIZED: /channels/:channelType/test
+// 1. SPECIFIC: /stats, /unread-count, /recent, /mark-all-read, /settings
 // 3. MULTI-SEGMENT: /:id/read
-// 4. SINGLE PARAMETERIZED: /:id (GET/DELETE)
-// 5. WILDCARD: / (GET/POST) - MUST BE LAST!
+// 4. SINGLE PARAMETERIZED: /:id (DELETE)
+// 5. WILDCARD: / (GET) - MUST BE LAST!
 
 // ==================== Priority 1: SPECIFIC routes ====================
 
@@ -65,46 +36,10 @@ app.get('/recent', jwtAuth, async (c) => {
   return handlers.getRecent(c);
 });
 
-// 批量創建通知
-app.post('/bulk', jwtAuth, async (c) => {
-  const handlers = createNotificationHandlerMethods(c.env.DB);
-  return handlers.createBulk(c);
-});
-
-// 通道統計
-app.get('/channels/stats', jwtAuth, async (c) => {
-  const handlers = createNotificationHandlerMethods(c.env.DB);
-  return handlers.getChannelStats(c);
-});
-
 // 批量標記已讀
 app.put('/mark-all-read', jwtAuth, async (c) => {
   const handlers = createNotificationHandlerMethods(c.env.DB);
   return handlers.markAllAsRead(c);
-});
-
-// 清理過期通知
-app.delete('/cleanup', jwtAuth, async (c) => {
-  const handlers = createNotificationHandlerMethods(c.env.DB);
-  return handlers.cleanup(c);
-});
-
-// 新訊息通知
-app.post('/new-message', jwtAuth, async (c) => {
-  const handlers = createNotificationHandlerMethods(c.env.DB);
-  return handlers.notifyNewMessage(c);
-});
-
-// 對話指派通知
-app.post('/conversation-assigned', jwtAuth, async (c) => {
-  const handlers = createNotificationHandlerMethods(c.env.DB);
-  return handlers.notifyConversationAssigned(c);
-});
-
-// 系統通知
-app.post('/system', jwtAuth, async (c) => {
-  const handlers = createNotificationHandlerMethods(c.env.DB);
-  return handlers.notifySystem(c);
 });
 
 // 通知設定
@@ -118,20 +53,6 @@ app.put('/settings', jwtAuth, async (c) => {
   return handlers.updateSettings(c);
 });
 
-// 系統公告廣播 (Admin Only)
-app.post('/broadcast', jwtAuth, async (c) => {
-  const handlers = createNotificationHandlerMethods(c.env.DB);
-  return handlers.broadcast(c);
-});
-
-// ==================== Priority 2: SPECIFIC PARAMETERIZED routes ====================
-
-// 測試通道
-app.post('/channels/:channelType/test', jwtAuth, async (c) => {
-  const handlers = createNotificationHandlerMethods(c.env.DB);
-  return handlers.testChannel(c);
-});
-
 // ==================== Priority 3: MULTI-SEGMENT routes (/:id/xxx) ====================
 
 // 標記為已讀
@@ -141,12 +62,6 @@ app.put('/:id/read', jwtAuth, async (c) => {
 });
 
 // ==================== Priority 4: SINGLE PARAMETERIZED routes ====================
-
-// 獲取單個通知
-app.get('/:id', jwtAuth, async (c) => {
-  const handlers = createNotificationHandlerMethods(c.env.DB);
-  return handlers.getById(c);
-});
 
 // 刪除通知
 app.delete('/:id', jwtAuth, async (c) => {
@@ -160,12 +75,6 @@ app.delete('/:id', jwtAuth, async (c) => {
 app.get('/', jwtAuth, async (c) => {
   const handlers = createNotificationHandlerMethods(c.env.DB);
   return handlers.list(c);
-});
-
-// 創建通知
-app.post('/', jwtAuth, async (c) => {
-  const handlers = createNotificationHandlerMethods(c.env.DB);
-  return handlers.create(c);
 });
 
 export default app;

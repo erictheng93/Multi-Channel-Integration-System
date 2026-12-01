@@ -60,14 +60,6 @@ export interface TagUsageStats {
   }>
 }
 
-export interface BulkOperationRequest {
-  operation: 'activate' | 'deactivate' | 'update_color'
-  tagIds: number[]
-  data?: {
-    color?: string
-  }
-}
-
 export interface TagCustomer {
   id: number
   platform: 'line' | 'facebook'
@@ -164,11 +156,6 @@ export interface CustomerTagsRequest {
   tagIds: number[]
 }
 
-export interface AddTagsToCustomerResponse {
-  added: number
-  alreadyExists: number
-}
-
 export interface SetCustomerTagsResponse {
   totalTags: number
 }
@@ -198,11 +185,6 @@ export const tagContracts = {
     path: () => '/tags'
   }),
 
-  getById: defineApiContract<{ id: number }, void, Tag>({
-    method: 'GET',
-    path: ({ id }) => `/tags/${id}`
-  }),
-
   update: defineApiContract<{ id: number }, UpdateTagRequest, Tag>({
     method: 'PUT',
     path: ({ id }) => `/tags/${id}`
@@ -218,25 +200,9 @@ export const tagContracts = {
     path: ({ id }) => `/tags/${id}/stats`
   }),
 
-  bulkOperate: defineApiContract<Record<string, never>, BulkOperationRequest, void>({
-    method: 'POST',
-    path: () => '/tags/bulk'
-  }),
-
   getCustomerTags: defineApiContract<{ customerId: number }, void, Tag[]>({
     method: 'GET',
     path: ({ customerId }) => `/customers/${customerId}/tags`
-  }),
-
-  addTagsToCustomer: defineApiContract<{ customerId: number }, CustomerTagsRequest, AddTagsToCustomerResponse>({
-    method: 'POST',
-    path: ({ customerId }) => `/customers/${customerId}/tags`
-  }),
-
-  removeTagsFromCustomer: defineApiContract<{ customerId: number }, CustomerTagsRequest, void>({
-    method: 'DELETE',
-    path: ({ customerId }) => `/customers/${customerId}/tags`,
-    hasRequestBody: true
   }),
 
   setCustomerTags: defineApiContract<{ customerId: number }, CustomerTagsRequest, SetCustomerTagsResponse>({

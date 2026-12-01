@@ -45,16 +45,13 @@
       "@teams/*": ["./src/modules/teams/*"],
       "@customer/*": ["./src/modules/customer/*"],
       "@integrations/*": ["./src/modules/integrations/*"],
-      "@real-time/*": ["./src/modules/realtime/*"],
       "@messaging/*": ["./src/modules/messaging/*"],
-      "@analytics/*": ["./src/modules/analytics/*"],
       "@file-management/*": ["./src/modules/file-management/*"],
       "@activities/*": ["./src/modules/activities/*"],
       "@notifications/*": ["./src/modules/notifications/*"],
       "@qrcode/*": ["./src/modules/qrcode/*"],
       "@reports/*": ["./src/modules/reports/*"],
-      "@shared/*": ["./shared/*"],
-      "@session/*": ["./src/modules/session/*"]
+      "@shared/*": ["./shared/*"]
     },
     "lib": [
       "ES2022",

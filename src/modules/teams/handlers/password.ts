@@ -24,8 +24,11 @@ import { nowISO } from '@/utils/timestamp'
 import { teamContracts, type ContractResponse } from '@shared/api-contracts';
 import { contractJson } from '@/utils/api-contract-response';
 
+// Two routers so each mount exposes only its own route: reset under /api/teams/members, change-password under /api/auth
 const passwordHandler = new Hono<{ Bindings: Bindings }>();
 passwordHandler.use('*', blockSystemAgentTarget());
+export const changePasswordHandler = new Hono<{ Bindings: Bindings }>();
+changePasswordHandler.use('*', blockSystemAgentTarget());
 type PasswordContext = Context<{ Bindings: Bindings }>;
 
 function getBearerToken(authHeader: string | undefined): string | null {
@@ -152,7 +155,7 @@ passwordHandler.post('/:memberId/reset', jwtAuth, requireManagerOrAdmin(), async
  * 用戶更改自己的密碼
  * POST /api/auth/change-password
  */
-passwordHandler.post('/change-password', changePasswordAuth, async (c) => {
+changePasswordHandler.post('/change-password', changePasswordAuth, async (c) => {
   try {
     const user = c.get('user');
     const userId = String(user.id);

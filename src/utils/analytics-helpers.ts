@@ -171,32 +171,6 @@ function getErrorTypeCode(errorCode: number): string {
 }
 
 /**
- * 計算用戶體驗評分
- */
-export function calculateUserExperienceScore(
-  errorRate: number,
-  averageLatency: number,
-  connectionSuccessRate: number
-): number {
-  // 錯誤率影響 (40% 權重)
-  const errorScore = Math.max(0, 1 - errorRate);
-
-  // 延遲影響 (35% 權重)
-  // 理想延遲 < 500ms, 可接受延遲 < 2000ms
-  const latencyScore = averageLatency < 500 ? 1 :
-    averageLatency < 2000 ? (2000 - averageLatency) / 1500 :
-    0;
-
-  // 連接成功率影響 (25% 權重)
-  const connectionScore = connectionSuccessRate;
-
-  // 加權平均
-  const totalScore = (errorScore * 0.4) + (latencyScore * 0.35) + (connectionScore * 0.25);
-
-  return Math.round(totalScore * 100) / 100; // 保留兩位小數
-}
-
-/**
  * 格式化時間範圍
  */
 export function formatTimeRange(hours: number): string {

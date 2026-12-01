@@ -17,7 +17,6 @@ import {
 import { WebSocketAdapter } from '@modules/notifications/adapters/websocket-adapter';
 import { EmailAdapter } from '@modules/notifications/adapters/email-adapter';
 import { PushAdapter } from '@modules/notifications/adapters/push-adapter';
-import { nowISO } from '@/utils/timestamp'
 
 type ManageableChannelAdapter = ChannelAdapter & {
   enable?: () => void;
@@ -470,43 +469,5 @@ export class NotificationChannelService {
 
   getRouterConfig(): ChannelRouterConfig {
     return { ...this.routerConfig };
-  }
-
-  // 測試功能 - 支援字串和數字格式的 userId
-  async testChannel(
-    channelType: ChannelType,
-    userId: string | number,
-    testMessage?: string
-  ): Promise<DeliveryResult> {
-    const adapter = this.adapters.get(channelType);
-
-    if (!adapter || !adapter.isEnabled()) {
-      return {
-        success: false,
-        errorMessage: `Channel ${channelType} is not available or disabled`
-      };
-    }
-
-    const testNotification: NotificationBase = {
-      id: 'test-notification',
-      userId,
-      type: 'system',
-      title: 'Test Notification',
-      content: testMessage || `This is a test notification for ${channelType} channel`,
-      priority: 'normal',
-      isRead: false,
-      createdAt: nowISO()
-    };
-
-    const channelMessage: ChannelMessage = {
-      id: crypto.randomUUID(),
-      notification: testNotification,
-      channel: channelType,
-      recipientId: userId.toString(),
-      status: 'pending',
-      attempts: 0
-    };
-
-    return adapter.send(channelMessage);
   }
 }

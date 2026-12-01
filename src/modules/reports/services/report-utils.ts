@@ -1,6 +1,6 @@
-// Report Utilities — validation, templates, previews, permission checks
+// Report Utilities — validation, permission checks
 
-import type { ReportBase, ReportGenerationParams, ReportOptions, ReportType } from '../types/report-types';
+import type { ReportBase, ReportGenerationParams, ReportType } from '../types/report-types';
 import {
   ReportAccessDeniedError,
   REPORT_TYPE_CONFIG,
@@ -8,7 +8,6 @@ import {
   GENERATABLE_REPORT_FORMATS,
   GENERATABLE_REPORT_TYPES
 } from '../types/report-types';
-import { SampleDataGenerators } from './sample-data-generators';
 import logger from '@/utils/logger';
 
 export class ReportUtils {
@@ -36,25 +35,6 @@ export class ReportUtils {
       else { const s = new Date(params.startDate); const e = new Date(params.endDate); if (isNaN(s.getTime()) || isNaN(e.getTime())) errors.push('Invalid date format'); }
     }
     return { valid: errors.length === 0, errors };
-  }
-
-  async getAvailableTemplates(type: ReportType): Promise<Array<{ name: string; description: string; options: ReportOptions }>> {
-    const templates = {
-      conversation_summary: [
-        { name: 'Standard Summary', description: 'Basic conversation metrics and trends', options: { includeCharts: true, includeSummary: true, includeDetails: false } },
-        { name: 'Detailed Analysis', description: 'Comprehensive conversation analysis', options: { includeCharts: true, includeSummary: true, includeDetails: true, includeRawData: false } }
-      ],
-      agent_performance: [
-        { name: 'Performance Overview', description: 'Key performance indicators for all agents', options: { includeCharts: true, groupBy: ['team', 'agent'], chartType: 'bar' } }
-      ]
-    };
-    const k = type as keyof typeof templates;
-    return (k in templates ? templates[k] : []) as Array<{ name: string; description: string; options: ReportOptions }>;
-  }
-
-  async previewReport(params: ReportGenerationParams) {
-    const d = SampleDataGenerators.getSampleData(params.type);
-    return d === null ? { message: 'Preview not available for this report type' } : d;
   }
 
   async checkReportPermission(type: ReportType, userId: string, action: string): Promise<void> {

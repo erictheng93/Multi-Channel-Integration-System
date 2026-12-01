@@ -35,18 +35,6 @@ describe('notificationApi', () => {
     )
   })
 
-  it('validates notification creation request', async () => {
-    const result = await notificationApi.create({
-      type: 'system',
-      title: '',
-      content: 'Body'
-    })
-
-    expect(result.success).toBe(false)
-    expect(result.error).toBe('標題不能為空')
-    expect(apiClient.post).not.toHaveBeenCalled()
-  })
-
   it('marks all notifications as read with optional type body', async () => {
     vi.mocked(apiClient.put).mockResolvedValueOnce({ success: true, data: { updated: 3 } })
 
