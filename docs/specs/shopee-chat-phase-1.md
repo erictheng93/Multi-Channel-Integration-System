@@ -160,7 +160,10 @@ Chat API 的審核與開通約需 7–10 個工作天，加上 Go-Live 約 1 天
 | 2026-11-27 | webchat_push Test Data | ✅ 200 空 body、入列、處理器略過。**測試資料不是買家訊息**：`data.type = "notification"`（`mark_as_replied`），`data.content` 含 `user_id`、`conversation_id`、`type`、`timestamp`、`msg_id`、`from_id`；shop_id 為虛構的 399917162、region ID。兩份樣本已加入處理器測試 | — |
 | — | 真實買家訊息（`data.type = "message"`）解析 | 待執行：Console 無法產生，需正式商城上線後由真實聊聊觸發，或請蝦皮提供樣本 | — |
 | — | 客服回覆（預留失敗訊息） | 待執行 | — |
-| 2026-11-26 | Go-Live 申請 | 已送出，審核中（24 小時內寄信通知） | — |
+| 2026-11-26 | Go-Live 申請 | ✅ 通過（2026-12-01 確認 App 為 Online）。Live Partner ID `2055612`。**Live API Partner Key 於 2027-05-26 23:59（UTC+8）到期**：到期後 Token 刷新失敗、商店轉為需重新授權；到期前幾週在 Console 換新 Key 並更新 Worker secret `SHOPEE_PARTNER_KEY` | — |
+| 2026-12-01 | 正式部署 | ✅ main `6cb3b0be` 部署 Worker 與 Pages；5 個 `SHOPEE_*` secrets 已設（`SHOPEE_ENV=live`）；Live Push Partner Key 已產生。未簽章 POST → 401 | — |
+| 2026-12-01 | Live Push Verify | ❌ 失敗：Zone 自訂 WAF 規則「Block CN and SG unwanted traffic」對蝦皮新加坡來源（`202.181.90.0/24`，UA `Go-http-client/2.0`）發 managed challenge，請求未到 Worker。修法：該規則排除路徑 `/api/webhook/shopee`（Worker 會驗 HMAC） | — |
+| 2026-12-01 | Live Push 設定 | ✅ WAF 排除該路徑後 Verify 通過；Deployment Service Area 選 Singapore（台灣歸此區）；開啟 Code 1、2、10、12 並儲存。Push Mechanism 列表顯示 Live Push ON、Normal | — |
 | — | 正式商城授權 + 商店級 API 呼叫 | 待 Go-Live 通過；授權效期選 365 天（最長），到期前 7 天會收到 Code 12 推送 | — |
 | — | Chat API 工單 | 待送出 | — |
 
