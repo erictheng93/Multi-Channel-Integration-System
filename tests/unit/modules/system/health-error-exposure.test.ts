@@ -13,7 +13,6 @@ vi.mock('@/db/drizzle-factory', () => ({
 }));
 
 import systemHandler from '@/modules/system/handlers/system-main';
-import dataOptimizationHandler from '@/modules/system/handlers/data-optimization-main';
 
 describe('health endpoints do not leak internals', () => {
   it('/api/system/health error branch returns a fixed message', async () => {
@@ -23,12 +22,5 @@ describe('health endpoints do not leak internals', () => {
     const text = await res.text();
     expect(res.status).toBe(500);
     expect(text).not.toMatch(/D1_ERROR|secret_table|internal/);
-  });
-
-  it('/api/data-optimization/health is admin only', async () => {
-    const app = new Hono<{ Bindings: Bindings }>();
-    app.route('/api/data-optimization', dataOptimizationHandler);
-    auth.role = 'agent';
-    expect((await app.request('/api/data-optimization/health', undefined, { DB: {}, CACHE: {} } as unknown as Bindings)).status).toBe(403);
   });
 });

@@ -533,30 +533,6 @@ export async function updateUserActivityDebounced(
 }
 
 /**
- * Get in-memory cache statistics (for monitoring)
- *
- * @returns Cache size and estimated memory usage
- */
-export function getActivityCacheStats(): {
-  size: number;
-  estimatedMemoryKB: number;
-  entries: Array<{ userId: string; lastUpdate: number; ageMinutes: number }>;
-} {
-  const now = nowMs();
-  const entries = Array.from(lastActivityCache.entries()).map(([userId, timestamp]) => ({
-    userId,
-    lastUpdate: timestamp,
-    ageMinutes: Math.floor((now - timestamp) / (60 * 1000))
-  }));
-
-  return {
-    size: lastActivityCache.size,
-    estimatedMemoryKB: (lastActivityCache.size * 16) / 1024, // 16 bytes per entry
-    entries: entries.sort((a, b) => b.lastUpdate - a.lastUpdate) // Most recent first
-  };
-}
-
-/**
  * Clear activity cache (for testing or maintenance)
  */
 export function clearActivityCache(): void {

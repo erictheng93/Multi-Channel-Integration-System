@@ -23,9 +23,6 @@ import { autoReplyRulesHandler, autoReplySchedulesHandler, autoReplyLogsHandler,
 
 // Import additional handlers
 import reportsHandler from '@modules/reports/handlers/reports-main';
-import websocketAnalyticsHandler from '@modules/websocket/handlers/websocket-analytics-main';
-import alertConfigHandler from '@modules/system/handlers/alert-config-management';
-import dataOptimizationHandler from '@modules/system/handlers/data-optimization-main';
 import webhookRouter from '@modules/integrations/handlers/webhook';
 
 /**
@@ -235,67 +232,6 @@ const monitoringGroup = createRouteGroup({
 });
 
 /**
- * WebSocket real-time communication route group
- */
-const realtimeGroup = createRouteGroup({
-  name: 'Real-time Communication',
-  prefix: '/api',
-  description: 'WebSocket Real-time Communication',
-  modules: [
-    // DISABLED: websocket is manually registered in index.ts to avoid route conflicts with websocketHealthApp
-    // createRouteModule({
-    // name: 'websocket',
-    // path: '/websocket',
-    // handler: websocketMainHandler,
-    // description: 'WebSocket Connection Handler',
-    // version: '1.0.0',
-    // dependencies: [], // Auth handled per-endpoint by websocketAuth middleware
-    // healthCheck: '/health'
-    // }),
-    createRouteModule({
-      name: 'websocket-analytics',
-      path: '/websocket/analytics',
-      handler: websocketAnalyticsHandler,
-      description: 'WebSocket Performance Monitoring',
-      version: '1.0.0',
-      dependencies: ['auth'], // websocket dependency removed as it's manually registered
-      healthCheck: '/health'
-    }),
-  ]
-});
-
-/**
- * Advanced features route group - Phase 2/3 features
- */
-const advancedFeaturesGroup = createRouteGroup({
-  name: 'Advanced Features',
-  prefix: '/api',
-  description: 'Phase 2/3 Advanced Features',
-  modules: [
-    createRouteModule({
-      name: 'alert-config',
-      path: '/alert-config',
-      handler: alertConfigHandler,
-      description: 'Alert Notification Configuration',
-      version: '1.0.0',
-      dependencies: ['auth'],
-      healthCheck: '/health'
-    }),
-    createRouteModule({
-      name: 'data-optimization',
-      path: '/data-optimization',
-      handler: dataOptimizationHandler,
-      description: 'Data Optimization Management',
-      version: '1.0.0',
-      dependencies: ['auth'],
-      healthCheck: '/health'
-    })
-    // Note: Queue monitor routes are registered directly in src/index.ts (lines 1172-1176)
-    // for explicit endpoint control. This module is intentionally not included here.
-  ]
-});
-
-/**
  * Webhook integration route group
  */
 const webhookGroup = createRouteGroup({
@@ -324,8 +260,6 @@ export const routeGroups: RouteGroup[] = [
   collaborationGroup,
   integrationGroup,
   monitoringGroup,
-  realtimeGroup,
-  advancedFeaturesGroup,
   webhookGroup
 ];
 

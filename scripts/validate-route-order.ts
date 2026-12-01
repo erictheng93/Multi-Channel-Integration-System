@@ -316,12 +316,9 @@ function validateRouteOrder(
   const postRegistryIndexRegistrations = registrations.filter(
     registration => registration.line > unifiedSystemLine && registration.route.startsWith('/api')
   );
-  const protectedAdminRegistrations = extractRouteRegistrations(
-    fs.readFileSync(path.join(repoRoot, 'src', 'routes', 'protected-admin-routes.ts'), 'utf-8')
-  );
   issues.push(
     ...validateManifestEntries(
-      [...postRegistryIndexRegistrations, ...protectedAdminRegistrations],
+      postRegistryIndexRegistrations,
       manifest.postRegistry ?? [],
       'postRegistry',
     )

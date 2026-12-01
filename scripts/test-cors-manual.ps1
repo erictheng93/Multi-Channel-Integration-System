@@ -2,7 +2,6 @@
 # 測試統�? CORS ?�置?��??��???
 
 $BASE_URL = if ($env:TEST_BASE_URL) { $env:TEST_BASE_URL } else { "https://your-api-domain.example.com" }
-$TOKEN = if ($env:TEST_ADMIN_TOKEN) { $env:TEST_ADMIN_TOKEN } else { "" }
 
 Write-Host "?�� CORS E2E Manual Testing" -ForegroundColor Cyan
 Write-Host "==========================" -ForegroundColor Cyan
@@ -127,51 +126,6 @@ Run-Test "Credentials support" {
     $response = Invoke-WebRequest -Uri "$BASE_URL/api/system/health" -Headers @{"Origin" = "https://your-api-domain.example.com"} -UseBasicParsing
     $response.Headers["Access-Control-Allow-Credentials"]
 } "true"
-
-Write-Host ""
-Write-Host "5️⃣  Testing CORS Monitoring Endpoints" -ForegroundColor Cyan
-Write-Host "----------------------------"
-
-# Test 9: Public config endpoint
-Run-Test "CORS config endpoint (public)" {
-    $response = Invoke-RestMethod -Uri "$BASE_URL/api/cors/config" -UseBasicParsing
-    $response.success
-} "True"
-
-# Test 10: Health endpoint
-Run-Test "CORS monitoring health" {
-    $response = Invoke-RestMethod -Uri "$BASE_URL/api/cors/health" -UseBasicParsing
-    $response.status
-} "healthy"
-
-if ($TOKEN) {
-    # Test 11: Stats endpoint (admin only)
-    Run-Test "CORS stats (admin)" {
-        $response = Invoke-RestMethod -Uri "$BASE_URL/api/cors/stats" -Headers @{"Authorization" = "Bearer $TOKEN"} -UseBasicParsing
-        $response.success
-    } "True"
-
-    # Test 12: Rejected origins (admin only)
-    Run-Test "Rejected origins (admin)" {
-        $response = Invoke-RestMethod -Uri "$BASE_URL/api/cors/rejected-origins" -Headers @{"Authorization" = "Bearer $TOKEN"} -UseBasicParsing
-        $response.success
-    } "True"
-} else {
-    Write-Host "?��?  Skipping admin tests (no token)" -ForegroundColor Yellow
-}
-
-Write-Host ""
-Write-Host "6️⃣  Testing SSE Endpoints" -ForegroundColor Cyan
-Write-Host "----------------------------"
-
-# Test 13: SSE with allowed origin
-Run-Test "SSE endpoint CORS (allowed)" {
-    $response = Invoke-WebRequest -Uri "$BASE_URL/api/cors/health" -Headers @{
-        "Origin" = "https://your-api-domain.example.com"
-        "Accept" = "text/event-stream"
-    } -UseBasicParsing
-    $response.Headers["Access-Control-Allow-Origin"]
-} ".*"  # Should have some CORS header
 
 Write-Host ""
 Write-Host "7️⃣  Testing Edge Cases" -ForegroundColor Cyan

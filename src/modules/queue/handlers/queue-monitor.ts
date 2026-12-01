@@ -94,30 +94,6 @@ export const queueMonitorHandler = {
     }
   },
 
-  // Queue health check
-  getHealthCheck: async (c: Context<{ Bindings: Bindings }>) => {
-    try {
-      const healthChecks = {
-        lineMessageQueue: {
-          status: 'healthy',
-          checks: {
-            queueAvailable: true,
-            processingLatency: '< 100ms'
-          }
-        },
-        overall: {
-          status: 'healthy',
-          timestamp: nowISO()
-        }
-      };
-
-      return successResponse(c, healthChecks, 'Queue health check completed');
-
-    } catch (error) {
-      return handleApiError(error, c);
-    }
-  },
-
   // Queue performance metrics
   getPerformanceMetrics: async (c: Context<{ Bindings: Bindings }>) => {
     try {
@@ -138,29 +114,6 @@ export const queueMonitorHandler = {
       };
 
       return successResponse(c, metrics, 'Performance metrics retrieved');
-
-    } catch (error) {
-      return handleApiError(error, c);
-    }
-  },
-
-  // Queue maintenance operations
-  maintenanceOperations: async (c: Context<{ Bindings: Bindings }>) => {
-    try {
-      const { operation } = await c.req.json();
-
-      switch (operation) {
-        case 'get_queue_status':
-          return successResponse(c, {
-            lineMessageQueue: { status: 'healthy' }
-          }, 'Queue status retrieved');
-
-        default:
-          return successResponse(c, {
-            error: 'Unknown maintenance operation',
-            availableOperations: ['get_queue_status']
-          }, 'Unknown operation', 400);
-      }
 
     } catch (error) {
       return handleApiError(error, c);

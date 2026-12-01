@@ -38,7 +38,6 @@ import { getSecurityConfig, getSecurityHeaders } from './config/security';
 import { apiMetricsMiddleware } from './middleware/api-metrics';
 import { globalErrorHandler } from './middleware/error-handler';
 import { registerPreRegistryRoutes } from './routes/pre-registry-routes';
-import { registerProtectedAdminRoutes } from './routes/protected-admin-routes';
 import { shopeeOAuthRouter } from '@modules/integrations/handlers/shopee-oauth';
 
 const app = new Hono<{ Bindings: Bindings }>();
@@ -121,8 +120,6 @@ log.info(`Route system initialized successfully:
    Registration Rate: ${stats.registrationRate}%`);
 
 import { errorHandlingMiddleware } from './core/error-handler';
-
-registerProtectedAdminRoutes(app);
 
 // ==================== Middleware + Config ====================
 
@@ -257,7 +254,7 @@ app.get('/join', async (c) => {
 // WebSocket routes are now managed by the Unified Route Registry (src/core/route-config.ts)
 // This prevents duplicate mounting and ensures consistent auth handling
 // Public endpoints: /api/websocket/health, /api/websocket/migration-status
-// Auth required: /api/websocket/connect, /api/websocket/disconnect
+// Auth required: /api/websocket/connect
 log.info('WebSocket routes managed by Unified Route Registry');
 
 // ==================== 以下路由已遷移到統一路由系統 (src/core/route-config.ts) ====================

@@ -3,10 +3,7 @@
   "modules/qrcode/handlers/qrcode-router-simple": "/api/qr-codes",
   "modules/reports/handlers/reports-main": "/api/reports",
   "handlers/websocket-main": "/api/websocket",
-  "handlers/websocket-analytics-main": "/api/websocket/analytics",
   "handlers/sse-monitoring-main": "/api/sse/monitoring",
-  "handlers/alert-config-management": "/api/alert-config",
-  "handlers/data-optimization-main": "/api/data-optimization",
   "handlers/queue-monitor": "/api/queues",
   "handlers/webhook": "/api/webhook"
 }
