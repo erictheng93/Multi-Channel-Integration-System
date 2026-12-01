@@ -1,6 +1,4 @@
 import type { Hono } from 'hono';
-import { isOriginAllowed } from '@/config/cors';
-import { inertFileHeaders } from '@/utils/file-url';
 import { nowISO } from '@/utils/timestamp';
 import { jwtAuth, requireAdmin } from '@/middleware/auth';
 import type { Bindings } from '@/types';
@@ -46,92 +44,9 @@ export function registerPreRegistryRoutes(app: Hono<{ Bindings: Bindings }>): vo
     ]
   });
 
-  app.get('/api/delayed-messages-v2/health', async (c) => {
-    return c.json({
-      success: true,
-      service: 'delayed-message-buffer',
-      status: 'healthy',
-      features: {
-        instantCancel: true,
-        preciseScheduling: true,
-        durableObjects: true
-      },
-      timestamp: nowISO()
-    });
-  });
-  log.info('DelayedMessageScheduler public endpoint registered', {
-    endpoint: 'GET /api/delayed-messages-v2/health (public, no auth)'
-  });
-
   app.get('/api/system/config-check', jwtAuth, requireAdmin(), getConfigCheck);
   log.info('Configuration check endpoint registered (admin only)', {
     endpoint: 'GET /api/system/config-check (admin auth required)'
-  });
-
-  app.get('/api/r2-public/:folder/:filename', async (c) => {
-    try {
-      const { folder, filename } = c.req.param();
-      const objectKey = `${folder}/${filename}`;
-      const { verifyFileSignature } = await import('@/utils/file-signed-url');
-      const sig = c.req.query('sig');
-      const exp = c.req.query('exp');
-      const sigValid = await verifyFileSignature(objectKey, sig, exp, c.env.JWT_SECRET, 'r2-public');
-      if (!sigValid) {
-        return c.json({ error: 'File not found' }, 404);
-      }
-
-      const object = await c.env.R2_BUCKET.get(objectKey);
-      if (!object) {
-        return c.json({ error: 'File not found' }, 404);
-      }
-
-      const headers = new Headers();
-      const origin = c.req.header('Origin');
-      if (origin && isOriginAllowed(origin)) {
-        headers.set('Access-Control-Allow-Origin', origin);
-        headers.set('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
-        headers.set('Access-Control-Allow-Headers', '*');
-        headers.set('Access-Control-Expose-Headers', 'ETag, Content-Length, Content-Type');
-        headers.set('Access-Control-Max-Age', '3600');
-      }
-
-      for (const [k, v] of Object.entries(inertFileHeaders(
-        object.httpMetadata?.contentType,
-        filename,
-        object.httpMetadata?.contentDisposition
-      ))) {
-        headers.set(k, v);
-      }
-      headers.set('ETag', object.httpEtag);
-      headers.set('Cache-Control', 'public, max-age=31536000');
-      headers.set('Content-Length', object.size.toString());
-
-      return new Response(object.body, { headers });
-    } catch (error) {
-      log.error('R2 proxy error', { error });
-      return c.json({ error: 'Failed to fetch file' }, 500);
-    }
-  });
-
-  app.options('/api/r2-public/:folder/:filename', (c) => {
-    const origin = c.req.header('Origin');
-    const headers = new Headers();
-
-    if (origin && isOriginAllowed(origin)) {
-      headers.set('Access-Control-Allow-Origin', origin);
-      headers.set('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
-      headers.set('Access-Control-Allow-Headers', '*');
-      headers.set('Access-Control-Max-Age', '3600');
-    }
-
-    return new Response(null, { status: 204, headers });
-  });
-
-  log.info('R2 Public Proxy endpoint registered', {
-    endpoints: [
-      'GET /api/r2-public/:folder/:filename (public, CORS enabled)',
-      'OPTIONS /api/r2-public/:folder/:filename (CORS preflight)'
-    ]
   });
 
   app.route('/api/monitoring', monitoringMainHandler);
@@ -203,7 +118,6 @@ export function registerPreRegistryRoutes(app: Hono<{ Bindings: Bindings }>): vo
   app.route('/api/liff', liffHandler);
   log.info('LIFF endpoints registered (public)', {
     endpoints: [
-      'GET  /api/liff/health',
       'GET  /api/liff/config',
       'GET  /api/liff/teams/:teamId',
       'POST /api/liff/assign-team',

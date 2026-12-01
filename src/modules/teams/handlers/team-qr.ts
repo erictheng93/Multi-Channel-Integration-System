@@ -28,10 +28,6 @@ const signLiffQrCodeUrl = async (env: Bindings, qrCodeUrl: string): Promise<stri
     return qrCodeUrl;
   }
 
-  if (qrCodeUrl.includes('/api/r2-public/') && qrCodeUrl.includes('sig=')) {
-    return qrCodeUrl;
-  }
-
   try {
     const parsed = new URL(qrCodeUrl);
     const storageCandidates = [
@@ -66,11 +62,6 @@ const signLiffQrCodeUrl = async (env: Bindings, qrCodeUrl: string): Promise<stri
 
     if (candidatePath.startsWith('/api/files/public/')) {
       const key = candidatePath.replace('/api/files/public/', '');
-      return await getSignedFileUrl(env, key);
-    }
-
-    if (candidatePath.startsWith('/api/r2-public/')) {
-      const key = candidatePath.replace('/api/r2-public/', '');
       return await getSignedFileUrl(env, key);
     }
   } catch {

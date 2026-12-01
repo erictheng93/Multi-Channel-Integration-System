@@ -94,17 +94,6 @@ function activityMeta(c: Context, user: ActivityActor) {
   };
 }
 
-// ==================== Priority 1: STATIC routes ====================
-
-app.get('/health', (c) => {
-  return c.json({
-    status: 'healthy',
-    timestamp: nowISO(),
-    module: 'teams',
-    version: '1.0.0'
-  });
-});
-
 // ==================== Priority 5: SINGLE PARAMETERIZED (:id only) ====================
 
 // Update team (requires 'supervisor' role in team)

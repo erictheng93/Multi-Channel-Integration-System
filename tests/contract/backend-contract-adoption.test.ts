@@ -95,20 +95,12 @@ describe('backend shared/api-contracts adoption', () => {
     expect(source).toContain('reportContracts')
     expect(source).toContain('contractJson')
     for (const contractKey of [
-      'health',
-      'info',
       'generate',
       'list',
       'details',
       'delete',
       'stats',
-      'batch',
-      'templates',
-      'preview',
-      'createScheduled',
-      'listScheduled',
-      'updateScheduled',
-      'deleteScheduled'
+      'batch'
     ]) {
       expect(source).toContain(`reportContracts.${contractKey}`)
     }
@@ -121,13 +113,7 @@ describe('backend shared/api-contracts adoption', () => {
     expect(source).toContain('contractJson')
     for (const contractKey of [
       'uploadFile',
-      'uploadMultipleFiles',
-      'stats',
-      'search',
-      'getDownloadUrl',
-      'getDetails',
-      'delete',
-      'deleteMultiple'
+      'delete'
     ]) {
       expect(source).toContain(`fileContracts.${contractKey}`)
     }
@@ -191,13 +177,6 @@ describe('backend shared/api-contracts adoption', () => {
     ]) {
       expect(customerTagSource).toContain(`tagContracts.${contractKey}`)
     }
-  })
-
-  it('wires conversation index health/info responses through conversationContracts', () => {
-    const sources = read('src/modules/conversations/handlers/index.ts')
-
-    expect(sources).toContain('conversationContracts')
-    expect(sources).toContain('contractJson')
   })
 
   it('wires conversation stats response through conversationContracts', () => {

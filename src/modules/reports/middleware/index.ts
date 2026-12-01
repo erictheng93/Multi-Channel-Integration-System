@@ -10,7 +10,6 @@ export {
   checkReportsDeletePermission,
   checkReportsStatsPermission,
   checkReportsBatchPermission,
-  checkScheduledReportsPermission,
   checkSpecialReportTypePermission,
   logReportsOperation
 } from './reports-auth';
@@ -26,12 +25,9 @@ export {
   validateRequestSize,
   validateRateLimit,
   validateReportId,
-  validateScheduledReportId,
   validateReportGenerationParams,
   validateReportListQuery,
-  validateBatchReportOperation,
-  validateScheduledReportData,
-  validateReportPreviewRequest
+  validateBatchReportOperation
 } from './reports-validation';
 
 // 暫時註釋掉中間件組合以避免部署問題

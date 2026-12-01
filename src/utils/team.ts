@@ -209,53 +209,6 @@ export async function getTeamMembers(db: D1Database, teamId: number): Promise<Db
   }));
 }
 
-// 生成團隊專屬 QR Code
-// 注意: baseUrl 應從調用方使用 getFrontendUrl(env) 傳入
-export async function generateTeamQRCode(
-  db: D1Database,
-  teamId: number,
-  baseUrl: string
-): Promise<string> {
-  // 生成唯一的 QR Code 標識符
-  const qrCodeId = `team_${teamId}_${crypto.randomUUID()}`;
-  
-  // 構建 QR Code URL（用戶掃描後會被導向這個 URL）
-  const qrCodeUrl = `${baseUrl}/join?team=${qrCodeId}`;
-  
-  // 更新團隊的 QR Code
-  await updateTeam(db, teamId, { qrCode: qrCodeId });
-  
-  return qrCodeUrl;
-}
-
-// 通過 QR Code 獲取團隊
-export async function getTeamByQRCode(db: D1Database, qrCode: string): Promise<Team | null> {
-  const drizzleDb = createDbClient(db);
-  
-  const team = await drizzleDb
-    .select()
-    .from(teams)
-    .where(and(
-      eq(teams.qrCode, qrCode),
-      eq(teams.isActive, true)
-    ))
-    .get();
-
-  if (!team) {
-    return null;
-  }
-
-  return {
-    id: team.id,
-    name: team.name,
-    description: team.description,
-    qrCode: team.qrCode,
-    isActive: team.isActive || false,
-    createdAt: team.createdAt!,
-    updatedAt: team.updatedAt!
-  };
-}
-
 // 獲取團隊統計信息
 export async function getTeamStats(db: D1Database, teamId: number): Promise<{
   memberCount: number;

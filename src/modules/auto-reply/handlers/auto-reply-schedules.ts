@@ -37,15 +37,6 @@ autoReplySchedulesHandler.use('/*', jwtAuth);
 // Writes are admin-only (matches frontend requiresAdmin); role comes from D1.
 autoReplySchedulesHandler.on(['POST', 'PUT', 'DELETE'], '/*', requireAdmin());
 
-// ==================== Health check ====================
-autoReplySchedulesHandler.get('/health', (c) => {
-  return c.json({
-    success: true,
-    data: { status: 'healthy', handler: 'auto-reply-schedules', timestamp: nowISO() },
-    message: 'Auto-reply schedules handler is operational',
-  });
-});
-
 // ==================== Get team schedules ====================
 autoReplySchedulesHandler.get('/', async (c) => {
   try {

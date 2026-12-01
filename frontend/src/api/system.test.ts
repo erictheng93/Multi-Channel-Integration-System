@@ -26,14 +26,4 @@ describe('system API clients', () => {
       general: { systemName: 'MCIS' }
     })
   })
-
-  it('builds system logs query string', async () => {
-    vi.mocked(apiClient.get).mockResolvedValueOnce({ success: true, data: { logs: [], total: 0 } })
-
-    await systemApi.getLogs({ level: 'error', startDate: '2026-01-01', limit: 50 })
-
-    expect(apiClient.get).toHaveBeenCalledWith(
-      '/system/logs?level=error&startDate=2026-01-01&limit=50'
-    )
-  })
 })

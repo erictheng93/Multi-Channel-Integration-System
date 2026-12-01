@@ -1,7 +1,6 @@
 // 統一路由註冊系統 - 減少維護負擔的核心架構
 import type { Hono } from 'hono';
 import type { Bindings } from '../types';
-import { nowISO } from '@/utils/timestamp'
 
 export type RouteHandler = unknown;
 
@@ -14,7 +13,6 @@ export interface RouteModule {
   version: string;
   enabled: boolean;
   dependencies?: string[];
-  healthCheck?: string;
 }
 
 // 路由組定義
@@ -77,19 +75,6 @@ export class RouteRegistry {
       this.registeredRoutes.set(module.name, module);
 
       console.log(` Registered: ${module.name} -> ${fullPath}`);
-
-      // 註冊健康檢查端點（如果提供）
-      if (module.healthCheck) {
-        this.app.get(`${fullPath}${module.healthCheck}`, (c) => {
-          return c.json({
-            module: module.name,
-            status: 'healthy',
-            version: module.version,
-            timestamp: nowISO()
-          });
-        });
-      }
-
     } catch (error) {
       console.error(` Failed to register ${module.name}:`, error);
       throw new Error(`Route registration failed: ${module.name}`);
@@ -153,12 +138,10 @@ export function createRouteModule(config: {
   version?: string;
   enabled?: boolean;
   dependencies?: string[];
-  healthCheck?: string;
 }): RouteModule {
   return {
     version: '1.0.0',
     enabled: true,
-    healthCheck: '/health',
     ...config
   };
 }

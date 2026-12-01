@@ -5,10 +5,7 @@
     { "method": "USE", "route": "/api/websocket/health-detail", "category": "auth", "access": "auth", "reason": "Protect detailed WebSocket diagnostics." },
     { "method": "ROUTE", "route": "/api/websocket", "category": "public", "access": "public", "reason": "WebSocket health/readiness/liveness must be reachable before catch-all handlers." },
     { "method": "ROUTE", "route": "/api/websocket", "category": "auth", "access": "mixed", "reason": "WebSocket connect/disconnect must mount after health and before unified routes." },
-    { "method": "GET", "route": "/api/delayed-messages-v2/health", "category": "public", "access": "public", "reason": "Delayed message health is a public operational probe." },
     { "method": "GET", "route": "/api/system/config-check", "category": "admin", "access": "admin", "reason": "Config check is admin-only and must not be shadowed." },
-    { "method": "GET", "route": "/api/r2-public/:folder/:filename", "category": "proxy", "access": "signed-public", "reason": "Signed R2 proxy must be mounted before file catch-all routes." },
-    { "method": "OPTIONS", "route": "/api/r2-public/:folder/:filename", "category": "proxy", "access": "public", "reason": "R2 proxy CORS preflight must match the signed proxy route." },
     { "method": "ROUTE", "route": "/api/monitoring", "category": "monitoring", "access": "mixed", "reason": "Monitoring health and admin endpoints must keep existing priority." },
     { "method": "ROUTE", "route": "/api/files", "category": "proxy", "access": "public", "reason": "Public file proxy must not be shadowed by authenticated file routes." },
     { "method": "ROUTE", "route": "/api/admin/migrations", "category": "admin", "access": "admin", "reason": "Admin migration endpoints must not be shadowed by catch-all routes." },
@@ -26,7 +23,6 @@
     { "method": "ROUTE", "route": "/api/system", "category": "fine-grained", "access": "mixed", "reason": "System settings router remains a direct fine-grained router." },
     { "method": "ROUTE", "route": "/api/auth", "category": "fine-grained", "access": "auth", "reason": "Password self-service router remains mounted under auth." },
     { "method": "ROUTE", "route": "/api/activities", "category": "fine-grained", "access": "auth", "reason": "Activity handler remains direct." },
-    { "method": "ROUTE", "route": "/api/queues", "category": "fine-grained", "access": "admin", "reason": "Queue monitor router remains direct." },
     { "method": "ROUTE", "route": "/api/data/backup", "category": "admin", "access": "admin", "reason": "Admin backup router remains mounted after unified routes." },
     { "method": "ROUTE", "route": "/api/broadcasts", "category": "fine-grained", "access": "auth", "reason": "Authenticated broadcast management router remains mounted after unified routes." },
     { "method": "ROUTE", "route": "/api/debug", "category": "debug", "access": "debug-only", "reason": "Debug token endpoint is conditional on securityConfig.debug.enabled." }

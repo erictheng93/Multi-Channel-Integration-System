@@ -219,16 +219,8 @@ export interface ReportsServiceInterface {
   // 批量操作
   batchOperation(operation: BatchReportOperation, userId: string): Promise<BatchOperationResult>;
 
-  // 排程報告
-  createScheduledReport(config: Omit<ScheduledReport, 'id' | 'createdAt' | 'nextRun'>, userId: string): Promise<ScheduledReport>;
-  updateScheduledReport(id: string, updates: Partial<ScheduledReport>, userId: string): Promise<ScheduledReport>;
-  deleteScheduledReport(id: string, userId: string): Promise<boolean>;
-  listScheduledReports(userId?: string): Promise<ScheduledReport[]>;
-
   // 工具方法
   validateReportParams(params: ReportGenerationParams): Promise<{ valid: boolean; errors: string[] }>;
-  getAvailableTemplates(type: ReportType): Promise<Array<{ name: string; description: string; options: ReportOptions }>>;
-  previewReport(params: ReportGenerationParams): Promise<unknown>; // Sample data for preview
 }
 
 // ======================== 中間件類型 ========================

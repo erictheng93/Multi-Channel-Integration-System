@@ -26,10 +26,6 @@ export const DEFAULT_REPORTS_HANDLER_CONFIG: ReportsHandlerConfig = {
 
 // 處理器路由映射
 export const REPORTS_HANDLER_ROUTES = {
-  // 基本操作
-  health: 'GET /health',
-  info: 'GET /info',
-
   // 報告管理
   generate: 'POST /',
   list: 'GET /',
@@ -41,17 +37,7 @@ export const REPORTS_HANDLER_ROUTES = {
   stats: 'GET /stats',
 
   // 批量操作
-  batch: 'POST /batch',
-
-  // 模板和預覽
-  templates: 'GET /templates/:type',
-  preview: 'POST /preview',
-
-  // 排程報告
-  createScheduled: 'POST /scheduled',
-  listScheduled: 'GET /scheduled',
-  updateScheduled: 'PUT /scheduled/:id',
-  deleteScheduled: 'DELETE /scheduled/:id'
+  batch: 'POST /batch'
 } as const;
 
 // 處理器能力描述

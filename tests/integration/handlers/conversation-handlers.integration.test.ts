@@ -1960,19 +1960,4 @@ describe('Conversation Handlers Integration Tests', () => {
       }
     });
   });
-
-  // =========================================================================
-  // Health check endpoint (no auth needed)
-  // =========================================================================
-
-  describe('GET /api/conversations/health', () => {
-    test('returns healthy status', async () => {
-      const res = await makeRequest(app, '/api/conversations/health');
-      const body = (await res.json()) as any;
-
-      expect(res.status).toBe(200);
-      expect(body.status).toBe('healthy');
-      expect(body.module).toBe('conversations');
-    });
-  });
 });

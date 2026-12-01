@@ -1,7 +1,6 @@
 // System settings and management handlers
-// getSystemInfo, getSettings, updateSettings, getMetrics
+// getSettings, updateSettings
 
-import { notSystemAgent } from '@/constants/system-agent';
 import { Context } from 'hono'
 import type { Bindings } from '@/types'
 import {
@@ -12,8 +11,7 @@ import {
 } from '@/utils/api-response'
 import { ActivityService, ACTIVITY_ACTIONS, RESOURCE_TYPES } from '@modules/activities'
 import { createDbClient } from '@/db/drizzle-factory'
-import { and, gte, count } from 'drizzle-orm'
-import { systemSettings, agents, conversations, messages } from '@/db/schema'
+import { systemSettings } from '@/db/schema'
 import { nowISO } from '@/utils/timestamp'
 import {
   RECALL_WINDOW_ALLOWED_VALUES,
@@ -107,24 +105,6 @@ interface SystemSettingsResponse extends Record<string, unknown> {
     enableMetrics: boolean;
     recallWindowSeconds: number;
   };
-}
-
-// Get system information
-export const getSystemInfo = async (c: Context<{ Bindings: Bindings }>) => {
-  try {
-    const systemInfo = {
-      version: '1.0.0',
-      environment: c.env.ENVIRONMENT || 'development',
-      lastUpdate: nowISO(),
-      dbStatus: 'online' as const,
-      cacheStatus: 'online' as const,
-      uptime: Date.now() - (Date.now() - 86400000)
-    }
-
-    return successResponse(c, systemInfo, 'System information retrieved successfully')
-  } catch (error) {
-    return handleApiError(error, c)
-  }
 }
 
 // Get system settings
@@ -291,34 +271,6 @@ export const updateSettings = async (c: Context<{ Bindings: Bindings }>) => {
     }
 
     return successResponse(c, null, 'Settings updated successfully')
-  } catch (error) {
-    return handleApiError(error, c)
-  }
-}
-
-// Get system metrics
-export const getMetrics = async (c: Context<{ Bindings: Bindings }>) => {
-  try {
-    const drizzleDb = createDbClient(c.env.DB)
-
-    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-
-    const [activeUsers, totalConversations, messagesToday] = await Promise.all([
-      drizzleDb.select({ count: count() }).from(agents).where(and(notSystemAgent(agents.id), gte(agents.lastLoginAt, oneHourAgo))),
-      drizzleDb.select({ count: count() }).from(conversations),
-      drizzleDb.select({ count: count() }).from(messages)
-    ])
-
-    const metrics = {
-      activeUsers: activeUsers[0]?.count || 0,
-      totalConversations: totalConversations[0]?.count || 0,
-      messagesToday: messagesToday[0]?.count || 0,
-      averageResponseTime: 120,
-      systemLoad: 0.45,
-      errorRate: 0.02
-    }
-
-    return successResponse(c, metrics, 'System metrics retrieved successfully')
   } catch (error) {
     return handleApiError(error, c)
   }

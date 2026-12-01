@@ -13,7 +13,6 @@ export { default as messagingMainHandler } from '../modules/messaging/handlers/m
 export { default as systemMainHandler } from '../modules/system/handlers/system-main'
 export { default as customerMainHandler } from '../modules/customer/handlers/customer-main'
 export { default as tagMainHandler } from '../modules/tags/handlers' // Updated to use modular tags handler
-export { default as qrcodeMainHandler } from '../modules/system/handlers/qrcode-main'
 
 // Auto-Reply 模組處理器
 export { autoReplyRulesHandler, autoReplySchedulesHandler, autoReplyLogsHandler } from '../modules/auto-reply/handlers'

@@ -38,8 +38,7 @@ const coreApiGroup = createRouteGroup({
       path: '/auth',
       handler: authMainHandler,
       description: 'User Authentication and Authorization',
-      version: '1.2.0',
-      healthCheck: '/health'
+      version: '1.2.0'
     }),
     createRouteModule({
       name: 'system',
@@ -47,16 +46,14 @@ const coreApiGroup = createRouteGroup({
       handler: systemMainHandler,
       description: 'System Management and Configuration',
       version: '1.1.0',
-      dependencies: ['auth'],
-      healthCheck: '/health'
+      dependencies: ['auth']
     }),
     createRouteModule({
       name: 'health',
       path: '/health',
       handler: healthMainHandler,
       description: 'Unified Health Check System',
-      version: '1.0.0',
-      healthCheck: '/health'
+      version: '1.0.0'
     })
   ]
 });
@@ -75,8 +72,7 @@ const businessLogicGroup = createRouteGroup({
       handler: conversationMainHandler,
       description: 'Conversation Management',
       version: '1.3.0',
-      dependencies: ['auth'],
-      healthCheck: '/health'
+      dependencies: ['auth']
     }),
     createRouteModule({
       name: 'dashboard',
@@ -84,8 +80,7 @@ const businessLogicGroup = createRouteGroup({
       handler: dashboardMainHandler,
       description: 'Dashboard aggregates (Asia/Taipei days, visibility-scoped)',
       version: '1.0.0',
-      dependencies: ['auth', 'conversations'],
-      healthCheck: '/health'
+      dependencies: ['auth', 'conversations']
     }),
     createRouteModule({
       name: 'messages',
@@ -93,8 +88,7 @@ const businessLogicGroup = createRouteGroup({
       handler: messagingMainHandler,
       description: 'Message Processing',
       version: '1.2.0',
-      dependencies: ['auth', 'conversations'],
-      healthCheck: '/health'
+      dependencies: ['auth', 'conversations']
     }),
     createRouteModule({
       name: 'customers',
@@ -102,8 +96,7 @@ const businessLogicGroup = createRouteGroup({
       handler: customerMainHandler,
       description: 'Customer Data Management',
       version: '1.0.0',
-      dependencies: ['auth'],
-      healthCheck: '/health'
+      dependencies: ['auth']
     }),
     createRouteModule({
       name: 'tags',
@@ -111,8 +104,7 @@ const businessLogicGroup = createRouteGroup({
       handler: tagMainHandler,
       description: 'Tag Management System',
       version: '1.0.0',
-      dependencies: ['auth'],
-      healthCheck: '/health'
+      dependencies: ['auth']
     }),
     createRouteModule({
       name: 'files',
@@ -120,8 +112,7 @@ const businessLogicGroup = createRouteGroup({
       handler: fileMainHandler,
       description: 'File Management and Storage (R2)',
       version: '1.0.0',
-      dependencies: ['auth'],
-      healthCheck: '/health'
+      dependencies: ['auth']
     }),
     createRouteModule({
       name: 'auto-reply-rules',
@@ -129,8 +120,7 @@ const businessLogicGroup = createRouteGroup({
       handler: autoReplyRulesHandler,
       description: 'Auto-Reply Rules Management',
       version: '1.0.0',
-      dependencies: ['auth'],
-      healthCheck: '/health'
+      dependencies: ['auth']
     }),
     createRouteModule({
       name: 'auto-reply-schedules',
@@ -138,8 +128,7 @@ const businessLogicGroup = createRouteGroup({
       handler: autoReplySchedulesHandler,
       description: 'Auto-Reply Business Hours Schedules',
       version: '1.0.0',
-      dependencies: ['auth'],
-      healthCheck: '/health'
+      dependencies: ['auth']
     }),
     createRouteModule({
       name: 'auto-reply-logs',
@@ -147,8 +136,7 @@ const businessLogicGroup = createRouteGroup({
       handler: autoReplyLogsHandler,
       description: 'Auto-Reply Audit Logs (Read-only)',
       version: '1.0.0',
-      dependencies: ['auth'],
-      healthCheck: '/health'
+      dependencies: ['auth']
     }),
     createRouteModule({
       name: 'auto-reply-stats',
@@ -175,8 +163,7 @@ const collaborationGroup = createRouteGroup({
       handler: teamMainHandler,
       description: 'Team Management',
       version: '1.1.0',
-      dependencies: ['auth'],
-      healthCheck: '/health'
+      dependencies: ['auth']
     })
   ]
 });
@@ -195,8 +182,7 @@ const integrationGroup = createRouteGroup({
       handler: notificationMainHandler,
       description: 'Unified Notification System',
       version: '1.0.0',
-      dependencies: ['auth'],
-      healthCheck: '/health'
+      dependencies: ['auth']
     })
     // REMOVED: Old QR Code module - migrated to new LIFF QR Code system
     // createRouteModule({
@@ -205,8 +191,7 @@ const integrationGroup = createRouteGroup({
     // handler: qrCodeRouterSimple,
     // description: 'QR Code Generation and Management (Simple Router - WORKING)',
     // version: '1.0.0',
-    // dependencies: ['auth'],
-    // healthCheck: '/health'
+    // dependencies: ['auth']
     // })
   ]
 });
@@ -225,8 +210,7 @@ const monitoringGroup = createRouteGroup({
       handler: reportsHandler,
       description: 'Reporting System',
       version: '1.0.0',
-      dependencies: ['auth'],
-      healthCheck: '/health'
+      dependencies: ['auth']
     })
   ]
 });
@@ -245,8 +229,7 @@ const webhookGroup = createRouteGroup({
       handler: webhookRouter,
       description: 'Webhook Processing',
       version: '1.0.0',
-      dependencies: [],
-      healthCheck: '/health'
+      dependencies: []
     })
   ]
 });

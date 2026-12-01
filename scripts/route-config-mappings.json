@@ -4,6 +4,5 @@
   "modules/reports/handlers/reports-main": "/api/reports",
   "handlers/websocket-main": "/api/websocket",
   "handlers/sse-monitoring-main": "/api/sse/monitoring",
-  "handlers/queue-monitor": "/api/queues",
   "handlers/webhook": "/api/webhook"
 }

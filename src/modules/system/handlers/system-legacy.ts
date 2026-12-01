@@ -1,10 +1,10 @@
 // Barrel re-export for backward compatibility
 // Public handler functions, split into focused modules:
-// system-settings.ts — getSystemInfo, getSettings, updateSettings, getMetrics
+// system-settings.ts — getSettings, updateSettings
 // system-integrations.ts — getRuntimeIntegrationStatus
 // system-database.ts — backupDatabase, getBackups, restoreDatabase
-// system-health.ts — healthCheck, getApiStatus
+// system-health.ts — getApiStatus
 
-export { getSystemInfo, getSettings, updateSettings, getMetrics } from './system-settings';
+export { getSettings, updateSettings } from './system-settings';
 export { getRuntimeIntegrationStatus } from './system-integrations';
-export { healthCheck, getApiStatus } from './system-health';
+export { getApiStatus } from './system-health';

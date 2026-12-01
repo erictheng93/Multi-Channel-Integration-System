@@ -10,18 +10,14 @@ import type {
   ReportViewer,
   ReportListResponse,
   ReportStatistics,
-  ReportOptions,
-  ReportType,
   ReportTimeRange,
   BatchReportOperation,
   BatchOperationResult,
-  ScheduledReport,
   ReportsServiceInterface
 } from '../types/report-types';
 
 import { ReportGeneratorService, type ReportDownloadContent } from './report-generator-service';
 import { ReportManagerService } from './report-manager-service';
-import { ReportSchedulerService } from './report-scheduler-service';
 import { ReportUtils } from './report-utils';
 
 /**
@@ -30,19 +26,16 @@ import { ReportUtils } from './report-utils';
  * Each sub-service handles a single responsibility:
  * - ReportGeneratorService: report generation pipeline, data queries, formatting
  * - ReportManagerService: CRUD, listing, statistics, batch operations
- * - ReportSchedulerService: scheduled report lifecycle
- * - ReportUtils: validation, templates, previews, permission checks
+ * - ReportUtils: validation, permission checks
  */
 export class ReportsService implements ReportsServiceInterface {
   private generator: ReportGeneratorService;
   private manager: ReportManagerService;
-  private scheduler: ReportSchedulerService;
   private utils: ReportUtils;
 
   constructor(env: Bindings) {
     this.generator = new ReportGeneratorService(env);
     this.manager = new ReportManagerService(env);
-    this.scheduler = new ReportSchedulerService(env);
     this.utils = new ReportUtils(env.DB);
   }
 
@@ -86,42 +79,9 @@ export class ReportsService implements ReportsServiceInterface {
     return this.manager.batchOperation(operation, userId, this.generator, this.utils);
   }
 
-  // ======================== Scheduled Reports ========================
-
-  async createScheduledReport(
-    config: Omit<ScheduledReport, 'id' | 'createdAt' | 'nextRun'>,
-    userId: string
-  ): Promise<ScheduledReport> {
-    return this.scheduler.createScheduledReport(config, userId);
-  }
-
-  async updateScheduledReport(
-    id: string,
-    updates: Partial<ScheduledReport>,
-    userId: string
-  ): Promise<ScheduledReport> {
-    return this.scheduler.updateScheduledReport(id, updates, userId);
-  }
-
-  async deleteScheduledReport(id: string, userId: string): Promise<boolean> {
-    return this.scheduler.deleteScheduledReport(id, userId);
-  }
-
-  async listScheduledReports(userId?: string): Promise<ScheduledReport[]> {
-    return this.scheduler.listScheduledReports(userId);
-  }
-
   // ======================== Utility Methods ========================
 
   async validateReportParams(params: ReportGenerationParams): Promise<{ valid: boolean; errors: string[] }> {
     return this.utils.validateReportParams(params);
-  }
-
-  async getAvailableTemplates(type: ReportType): Promise<Array<{ name: string; description: string; options: ReportOptions }>> {
-    return this.utils.getAvailableTemplates(type);
-  }
-
-  async previewReport(params: ReportGenerationParams) {
-    return this.utils.previewReport(params);
   }
 }

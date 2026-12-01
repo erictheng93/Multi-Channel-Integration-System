@@ -307,55 +307,6 @@ export async function checkReportsBatchPermission(c: Context<{ Bindings: Binding
 }
 
 /**
- * 檢查排程報告權限
- */
-export async function checkScheduledReportsPermission(c: Context<{ Bindings: Bindings }>, next: Next) {
-  try {
-    const payload = c.get('jwtPayload');
-
-    if (!payload) {
-      return c.json({
-        success: false,
-        error: 'Authentication required',
-        timestamp: nowISO()
-      }, HTTP_STATUS.UNAUTHORIZED);
-    }
-
-    // 使用 PermissionService 檢查排程權限
-    const context: PermissionContext = {
-      userId: payload.userId,
-      role: payload.role,
-      teamId: payload.primaryTeamId
-    };
-
-    const hasPermission = await PermissionService.checkPermission(
-      payload.userId,
-      'report',
-      'schedule',
-      context,
-      c.env.DB
-    );
-
-    if (!hasPermission) {
-      return c.json({
-        success: false,
-        error: 'Insufficient permissions to manage scheduled reports',
-        timestamp: nowISO()
-      }, HTTP_STATUS.FORBIDDEN);
-    }
-
-    return await next();
-  } catch (error) {
-    log.error('Scheduled reports permission check error', {}, error instanceof Error ? error : String(error));
-    return c.json({
-      success: false,
-      error: 'Permission check failed',
-      timestamp: nowISO()
-    }, HTTP_STATUS.INTERNAL_SERVER_ERROR);
-  }
-}
-
-/**
  * 檢查特殊報告類型權限
  */
 export async function checkSpecialReportTypePermission(c: Context<{ Bindings: Bindings }>, next: Next) {

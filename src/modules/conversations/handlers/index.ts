@@ -8,9 +8,6 @@ import conversationAssignmentHandler from './conversation-assignment';
 import conversationMessagesHandler from './conversation-messages';
 import conversationReadHandler from './conversation-read';
 import conversationQueriesHandler from './conversation-queries';
-import { nowISO } from '@/utils/timestamp'
-import { conversationContracts } from '@shared/api-contracts';
-import { contractJson } from '@/utils/api-contract-response';
 
 // 創建對話主路由器
 const conversationsMainHandler = new Hono<{ Bindings: Bindings }>();
@@ -27,46 +24,6 @@ const conversationsMainHandler = new Hono<{ Bindings: Bindings }>();
 // - 自動 origin 驗證和 credentials 支援
 // - 統一的 OPTIONS preflight 處理（Line 139）
 // - Real-time updates delivered via WebSocket (Durable Objects)
-
-// 健康檢查端點（不需要認證）
-conversationsMainHandler.get('/health', (c) => {
-  return contractJson(c, conversationContracts.health, {
-    status: 'healthy',
-    timestamp: nowISO(),
-    module: 'conversations',
-    version: '1.0.0'
-  });
-});
-
-// 模組資訊端點（不需要認證）
-conversationsMainHandler.get('/info', (c) => {
-  return contractJson(c, conversationContracts.info, {
-    success: true,
-    data: {
-      module: 'conversations',
-      version: '1.0.0',
-      endpoints: [
-        'GET /health - Health check',
-        'GET /info - Module information',
-        'POST /bulk - Bulk operations (assign, close, reopen, set_priority, add_tags, remove_tags)',
-        'POST /:id/assign - Assign conversation to team',
-        'POST /:id/unassign - Unassign conversation',
-        'POST /:id/transfer - Transfer conversation between teams',
-        'POST /:id/close - Close conversation (已結案)',
-        'POST /:id/reopen - Reopen closed conversation',
-        'GET /:id/tags - Get conversation tags',
-        'POST /:id/tags - Add tags to conversation',
-        'DELETE /:id/tags - Remove tags from conversation',
-        'POST /:id/attachments - Upload attachment',
-        'POST /:id/messages - Send message',
-        'GET /:id/messages - Get messages with pagination',
-        'GET /:id - Get conversation details',
-        'GET / - List conversations'
-      ]
-    },
-    timestamp: nowISO()
-  });
-});
 
 // CRITICAL: Route registration order = matching priority
 // More specific routes MUST be registered BEFORE generic /:id patterns.

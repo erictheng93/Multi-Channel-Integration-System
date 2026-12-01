@@ -73,15 +73,6 @@ autoReplyRulesHandler.use('/*', jwtAuth);
 // requireAdmin checks the D1-reloaded user role, not the raw JWT claim.
 autoReplyRulesHandler.on(['POST', 'PUT', 'DELETE'], '/*', requireAdmin());
 
-// ==================== Health check ====================
-autoReplyRulesHandler.get('/health', (c) => {
-  return c.json({
-    success: true,
-    data: { status: 'healthy', handler: 'auto-reply-rules', timestamp: nowISO() },
-    message: 'Auto-reply rules handler is operational',
-  });
-});
-
 // ==================== List rules ====================
 autoReplyRulesHandler.get('/', async (c) => {
   try {

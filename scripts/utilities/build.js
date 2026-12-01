@@ -22,9 +22,7 @@ const pathAliases = {
   '@teams': path.resolve(__dirname, 'src/modules/teams'),
   '@customer': path.resolve(__dirname, 'src/modules/customer'),
   '@integrations': path.resolve(__dirname, 'src/modules/integrations'),
-  '@real-time': path.resolve(__dirname, 'src/modules/real-time'),
   '@messaging': path.resolve(__dirname, 'src/modules/messaging'),
-  '@analytics': path.resolve(__dirname, 'src/modules/analytics'),
   '@file-management': path.resolve(__dirname, 'src/modules/file-management'),
 };
 

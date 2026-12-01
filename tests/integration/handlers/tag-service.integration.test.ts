@@ -202,21 +202,6 @@ describe('Tag Service Handler', () => {
   });
 
   // =========================================================================
-  // Health check
-  // =========================================================================
-
-  describe('GET /health', () => {
-    test('returns healthy status', async () => {
-      const res = await app.request('/api/tags/health');
-      expect(res.status).toBe(200);
-      const json = await res.json() as any;
-      expect(json.success).toBe(true);
-      expect(json.data.status).toBe('healthy');
-      expect(json.data.handler).toBe('tag-main');
-    });
-  });
-
-  // =========================================================================
   // POST / — create tag
   // =========================================================================
 

@@ -5,20 +5,9 @@ import { Hono } from 'hono';
 import type { Bindings } from '@/types';
 import { jwtAuth } from '@/middleware/auth';
 import { createNotificationHandlerMethods } from '@modules/notifications/handlers/notification-main';
-import { nowISO } from '@/utils/timestamp'
 
 
 const app = new Hono<{ Bindings: Bindings }>();
-
-// 健康檢查端點 (無需認證)
-app.get('/health', (c) => {
-  return c.json({
-    status: 'healthy',
-    module: 'notifications',
-    timestamp: nowISO(),
-    version: '1.0.0'
-  });
-});
 
 // ==================== ROUTE REGISTRATION (Proper Priority Order) ====================
 // Routes MUST be registered in this order to avoid conflicts:

@@ -1,5 +1,5 @@
 // Health check and monitoring handlers
-// healthCheck, getApiStatus
+// getApiStatus
 
 import { Context } from 'hono'
 import { createContextLogger } from '@/utils/logger'
@@ -15,63 +15,9 @@ import {
   successResponse,
   handleApiError
 } from '@/utils/api-response'
-import { createDbClient } from '@/db/drizzle-factory'
-import { sql } from 'drizzle-orm'
 import { nowISO, nowMs } from '@/utils/timestamp'
 import { ROLES } from '@/constants/roles'
 import { getApiMetricsSummary } from '../services/api-metrics-service'
-
-// Public liveness check (unauthenticated: load balancers, CI deploy gate, `health:check`).
-// Cheap and side-effect free by design: one D1 SELECT 1 and one KV read. It makes NO outbound
-// calls (LINE/FB detail lives behind admin auth in getApiStatus, cached 60 s), does no KV writes,
-// and exposes only up/down plus response times, never messages, ids or secrets.
-export const healthCheck = async (c: Context<{ Bindings: Bindings }>) => {
-  try {
-    const drizzleDb = createDbClient(c.env.DB)
-    const startTime = nowMs()
-
-    let dbCheck = true
-    let dbResponseTime: number
-    try {
-      const dbStart = nowMs()
-      await drizzleDb.get(sql`SELECT 1 as test`)
-      dbResponseTime = nowMs() - dbStart
-    } catch {
-      dbCheck = false
-      dbResponseTime = nowMs() - startTime
-    }
-
-    let kvCheck = false
-    const kvStart = nowMs()
-    if (c.env.CACHE) {
-      try {
-        await c.env.CACHE.get('health-check-probe')
-        kvCheck = true
-      } catch (error) {
-        log.error('Cache health check error', {}, error as Error)
-      }
-    }
-    const kvResponseTime = nowMs() - kvStart
-
-    const health = {
-      status: (dbCheck && kvCheck) ? 'healthy' as const : 'unhealthy' as const,
-      checks: {
-        database: { status: dbCheck, responseTime: dbResponseTime },
-        cache: { status: kvCheck, responseTime: kvResponseTime }
-      },
-      metrics: {
-        responseTime: nowMs() - startTime,
-        uptime: Math.floor(Date.now() / 1000),
-        version: '2.0.0'
-      },
-      timestamp: nowISO()
-    }
-
-    return successResponse(c, health, 'Health check completed')
-  } catch (error) {
-    return handleApiError(error, c)
-  }
-}
 
 // Outbound LINE/FB checks cost an external API call each; the status page polls, so cache the result.
 export const CHANNEL_CHECK_TTL_SECONDS = 60

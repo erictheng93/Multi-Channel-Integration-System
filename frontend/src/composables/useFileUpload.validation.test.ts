@@ -1,10 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const transport = vi.hoisted(() => ({
-  uploadFileWithXhr: vi.fn(),
-  uploadWithPresignedUrl: vi.fn(),
-  checkPresignedUrlServiceStatus: vi.fn(),
-  clearPresignedStatusCache: vi.fn()
+  uploadFileWithXhr: vi.fn()
 }))
 vi.mock('./file-upload/uploadTransport', () => transport)
 vi.mock('@/api/files', () => ({ filesApi: {} }))

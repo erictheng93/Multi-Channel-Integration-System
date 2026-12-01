@@ -50,16 +50,6 @@ function Invoke-ApiRequest {
     }
 }
 
-# Test 1: Get System Info
-Write-Host "`n📊 Testing Get System Info..." -ForegroundColor Yellow
-$systemInfo = Invoke-ApiRequest -Method "GET" -Endpoint "/api/system/info" -AuthToken $Token
-if ($systemInfo) {
-    Write-Host "✅ System Info retrieved successfully" -ForegroundColor Green
-    Write-Host "Version: $($systemInfo.data.version)" -ForegroundColor Gray
-} else {
-    Write-Host "❌ Failed to get system info" -ForegroundColor Red
-}
-
 # Test 2: Get Settings
 Write-Host "`n⚙️ Testing Get Settings..." -ForegroundColor Yellow
 $settings = Invoke-ApiRequest -Method "GET" -Endpoint "/api/system/settings" -AuthToken $Token

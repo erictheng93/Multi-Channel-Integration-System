@@ -13,8 +13,7 @@ import type { FileValidationResult } from '@modules/file-management/types/valida
 import type {
   BatchReportOperation,
   ReportGenerationParams,
-  ReportListQuery,
-  ScheduledReport
+  ReportListQuery
 } from '@modules/reports/types/report-types';
 
 // Context logger for auth middleware
@@ -194,13 +193,8 @@ declare module 'hono' {
     tagOperation: CustomerTagOperation;
     // Reports module variables
     reportId: string;
-    scheduledReportId: string;
     reportParams: ReportGenerationParams;
     reportQuery: ReportListQuery;
-    scheduledReportData:
-      | Omit<ScheduledReport, 'id' | 'createdAt' | 'nextRun'>
-      | Partial<ScheduledReport>;
-    previewParams: ReportGenerationParams;
     canAccess: boolean;
     canModify: boolean;
     validatedData: Record<string, unknown>; // Flexible validated data
