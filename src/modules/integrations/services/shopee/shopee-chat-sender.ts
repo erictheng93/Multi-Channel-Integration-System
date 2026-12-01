@@ -25,6 +25,8 @@ export interface ShopeeReplyResult {
   total: number;
   platformMessageId: string | null;
   error?: string;
+  /** Shopee request_id of every SellerChat call made, successful or not (what Shopee support asks for). */
+  requestIds: string[];
 }
 
 /** customers.platform_user_id for Shopee is `<shopId>:<buyerUserId>` (see shopeePlatformUserId). */
@@ -51,7 +53,7 @@ function describe(error: unknown): { message: string; fatal: boolean } {
 export async function sendShopeeReply(env: Bindings, platformUserId: string, input: ShopeeReplyInput): Promise<ShopeeReplyResult> {
   const text = input.text?.trim();
   const total = (text ? 1 : 0) + input.images.length + input.unsupportedFiles.length;
-  const result: ShopeeReplyResult = { sent: 0, total, platformMessageId: null };
+  const result: ShopeeReplyResult = { sent: 0, total, platformMessageId: null, requestIds: [] };
   const fail = (message: string) => { result.error ??= message; };
 
   const recipient = parseShopeeRecipient(platformUserId);
@@ -71,7 +73,8 @@ export async function sendShopeeReply(env: Bindings, platformUserId: string, inp
   const cfg = shopeeAppConfig(env);
 
   const send = async (message: ShopeeChatMessage): Promise<void> => {
-    const id = await sendChatMessage(cfg, shop, recipient.buyerId, message);
+    const { messageId: id, requestId } = await sendChatMessage(cfg, shop, recipient.buyerId, message);
+    if (requestId) {result.requestIds.push(requestId);}
     result.sent++;
     // Namespaced like inbound ids so a later echo/sync of this message cannot duplicate it.
     result.platformMessageId ??= id ? shopeePlatformMessageId(recipient.shopId, id) : null;
@@ -84,7 +87,7 @@ export async function sendShopeeReply(env: Bindings, platformUserId: string, inp
       const object = await env.R2_BUCKET.get(image.r2Key);
       if (!object) {throw new Error(`attachment missing in R2: ${image.r2Key}`);}
       const blob = new Blob([await object.arrayBuffer()], { type: image.mimeType });
-      return { type: 'image', imageUrl: await uploadChatImage(cfg, shop, blob, image.filename) };
+      return { type: 'image', imageUrl: await uploadChatImage(cfg, shop, blob, image.filename, (id) => result.requestIds.push(id)) };
     });
   }
 
@@ -92,6 +95,7 @@ export async function sendShopeeReply(env: Bindings, platformUserId: string, inp
     try {
       await send(await build());
     } catch (error) {
+      if (error instanceof ShopeeApiError && error.requestId) {result.requestIds.push(error.requestId);}
       const { message, fatal } = describe(error);
       fail(message);
       if (fatal) {break;}

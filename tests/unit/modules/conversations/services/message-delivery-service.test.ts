@@ -208,7 +208,7 @@ describe('MessageDeliveryService.deliver', () => {
 
   it('fails a Shopee reply with the sender error (e.g. Chat API not granted) and never touches LINE', async () => {
     dbMocks.selectResults = [makeMessage({ deliveryStatus: 'pending' }), shopeeConversation()];
-    shopeeMocks.sendShopeeReply.mockResolvedValue({ sent: 0, total: 1, platformMessageId: null, error: '尚未開通 Shopee Chat API 發訊權限' });
+    shopeeMocks.sendShopeeReply.mockResolvedValue({ sent: 0, total: 1, platformMessageId: null, error: '尚未開通 Shopee Chat API 發訊權限', requestIds: ['req-denied'] });
 
     await new MessageDeliveryService(makeEnv()).deliver('msg-1');
 
@@ -220,6 +220,8 @@ describe('MessageDeliveryService.deliver', () => {
       platformMessageId: null,
       metadata: expect.stringContaining('尚未開通 Shopee Chat API 發訊權限'),
     }));
+    const meta = JSON.parse(dbMocks.updateSet.mock.calls.find((c: unknown[]) => (c[0] as { deliveryStatus?: string }).deliveryStatus === 'failed')![0].metadata);
+    expect(meta).toMatchObject({ error: '尚未開通 Shopee Chat API 發訊權限', shopeeRequestIds: ['req-denied'] });
     expect(dbMocks.broadcastMessageEvent).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ deliveryStatus: 'failed', isSent: false }),
     }));
@@ -227,7 +229,7 @@ describe('MessageDeliveryService.deliver', () => {
 
   it('marks a Shopee reply sent with the namespaced Shopee message id', async () => {
     dbMocks.selectResults = [makeMessage({ deliveryStatus: 'pending' }), shopeeConversation()];
-    shopeeMocks.sendShopeeReply.mockResolvedValue({ sent: 1, total: 1, platformMessageId: 'shopee:254500366:m-9' });
+    shopeeMocks.sendShopeeReply.mockResolvedValue({ sent: 1, total: 1, platformMessageId: 'shopee:254500366:m-9', requestIds: ['req-ok'] });
 
     await new MessageDeliveryService(makeEnv()).deliver('msg-1');
 

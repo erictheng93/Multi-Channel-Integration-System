@@ -43,12 +43,12 @@ describe('parseShopeeRecipient', () => {
 describe('sendShopeeReply', () => {
   it('sends text to the buyer as a shop-level call and returns the namespaced message id', async () => {
     await seed();
-    const fetch = vi.fn(async () => jsonResponse({ request_id: 'r', error: '', response: { message_id: 9001 } }));
+    const fetch = vi.fn(async () => jsonResponse({ request_id: 'req-ok', error: '', response: { message_id: 9001 } }));
     vi.stubGlobal('fetch', fetch);
 
     const result = await sendShopeeReply(env, RECIPIENT, { text: '您好', images: [], unsupportedFiles: [] });
 
-    expect(result).toEqual({ sent: 1, total: 1, platformMessageId: `shopee:${SHOP}:9001` });
+    expect(result).toEqual({ sent: 1, total: 1, platformMessageId: `shopee:${SHOP}:9001`, requestIds: ['req-ok'] });
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     const u = new URL(url);
     expect(u.pathname).toBe('/api/v2/sellerchat/send_message');
@@ -96,9 +96,10 @@ describe('sendShopeeReply', () => {
 
   it('treats not_open_market (seen in production before the Chat API grant) as not enabled', async () => {
     await seed();
-    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ error: 'not_open_market', message: '' }, 403)));
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ error: 'not_open_market', message: '', request_id: 'req-denied' }, 403)));
     const result = await sendShopeeReply(env, RECIPIENT, { text: 'hi', images: [], unsupportedFiles: [] });
     expect(result.error).toBe(SHOPEE_SEND_NOT_ENABLED_ERROR);
+    expect(result.requestIds).toEqual(['req-denied']); // kept for Shopee support tickets
   });
 
   it('sends the text but reports non-image files as unsendable', async () => {

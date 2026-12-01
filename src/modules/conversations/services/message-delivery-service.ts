@@ -151,6 +151,7 @@ export class MessageDeliveryService {
       let platformMessageId: string | null = null;
       let errorMessage: string | undefined;
       let lineDeliveryMethod: 'reply' | 'push' | 'reply_fallback_push' | undefined;
+      let shopeeRequestIds: string[] = [];
 
       // LINE Sending Logic
       if (customer.platform === 'line' && customer.platformUserId) {
@@ -396,7 +397,9 @@ export class MessageDeliveryService {
         deliveryStatus = result.sent === 0 ? 'failed' : result.sent < result.total || result.error ? 'partial' : 'sent';
         platformMessageId = isSent ? (result.platformMessageId ?? `shopee_${nowMs()}`) : null;
         errorMessage = result.error;
-        if (errorMessage) {log.warn('Shopee send incomplete', { messageId, sent: result.sent, total: result.total, errorMessage });}
+        shopeeRequestIds = result.requestIds;
+        // request_id is what Shopee support asks for; log it on success too.
+        log.info('Shopee send result', { messageId, sent: result.sent, total: result.total, errorMessage, requestIds: shopeeRequestIds });
       } else {
         // ponytail: LINE is the only outbound sender; add a branch here when Facebook sending lands.
         errorMessage = `尚未支援發送到此平台（${customer.platform}）`;
@@ -412,6 +415,7 @@ export class MessageDeliveryService {
         metadata: JSON.stringify({
           ...storedMetadata,
           ...(lineDeliveryMethod && { lineDeliveryMethod }),
+          ...(shopeeRequestIds.length > 0 && { shopeeRequestIds }),
           ...(errorMessage && { error: errorMessage })
         })
       }).where(eq(messages.id, messageId));

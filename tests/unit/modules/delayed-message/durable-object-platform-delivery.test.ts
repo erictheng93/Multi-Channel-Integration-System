@@ -113,7 +113,7 @@ describe('DelayedMessageScheduler platform delivery', () => {
 
   it('fails a Shopee delayed message permanently when the Chat API is not granted: no backoff', async () => {
     vi.useFakeTimers();
-    shopeeMocks.sendShopeeReply.mockResolvedValue({ sent: 0, total: 1, platformMessageId: null, error: '尚未開通 Shopee Chat API 發訊權限' });
+    shopeeMocks.sendShopeeReply.mockResolvedValue({ sent: 0, total: 1, platformMessageId: null, error: '尚未開通 Shopee Chat API 發訊權限', requestIds: [] });
     const message = makeMessage({ platform: 'shopee' });
     const put = vi.fn();
     const deps = {
