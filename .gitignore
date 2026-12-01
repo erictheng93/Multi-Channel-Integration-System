@@ -102,6 +102,7 @@ staging-seed.sql
 
 # Local D1 mirror dump (prod PII: sessions/IPs/customer data) — see scripts/sync-d1-local.ts
 d1-remote-dump.sql
+sync-messages.sql
 
 # LINE backfill artifacts (customer PII / conversation content)
 backfill-convos.json
