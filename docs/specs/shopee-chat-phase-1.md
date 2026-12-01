@@ -166,7 +166,7 @@ Chat API 的審核與開通約需 7–10 個工作天，加上 Go-Live 約 1 天
 | 2026-12-01 | Live Push Verify | ❌ 失敗：Zone 自訂 WAF 規則「Block CN and SG unwanted traffic」對蝦皮新加坡來源（`202.181.90.0/24`，UA `Go-http-client/2.0`）發 managed challenge，請求未到 Worker。修法：該規則排除路徑 `/api/webhook/shopee`（Worker 會驗 HMAC） | — |
 | 2026-12-01 | Live Push 設定 | ✅ WAF 排除該路徑後 Verify 通過；Deployment Service Area 選 Singapore（台灣歸此區）；開啟 Code 1、2、10、12 並儲存。Push Mechanism 列表顯示 Live Push ON、Normal | — |
 | 2026-12-01 | Live Push Partner Key 輪換 | ✅ 舊 Key 曾出現在截圖中，已在 Console Reset，新 Key 於 2026-12-01 13:59 生效；蝦皮在切換後一天內兩把 Key 都可能用。Worker 現在接受兩把：`SHOPEE_PUSH_PARTNER_KEY`（舊）與 `SHOPEE_PUSH_PARTNER_KEY_PREVIOUS`（新）。**2026-12-02 14:00 後**：把新 Key 設為 `SHOPEE_PUSH_PARTNER_KEY`，再刪除 `SHOPEE_PUSH_PARTNER_KEY_PREVIOUS`。Verify 通過 | — |
-| — | 正式商城授權 + 商店級 API 呼叫 | 待 Go-Live 通過；授權效期選 365 天（最長），到期前 7 天會收到 Code 12 推送 | — |
+| 2026-12-01 | 正式商城授權 + 商店級 API 呼叫 | ✅ 主帳號授權成功，`channel_integrations` id 1：商店 254500366「傑群工業補給站｜3M經銷商」（TW、live），團隊「行銷&電商」，Token 已加密，授權到期 2027-12-01 23:59（UTC+8），到期前 7 天會收到 Code 12。過程呼叫了 token/get、access_token/get、get_shop_info；API Access Log 剛授權時查無紀錄，待稍後再確認 | — |
 | — | Chat API 工單 | 待送出 | — |
 
 ## 參考文件
