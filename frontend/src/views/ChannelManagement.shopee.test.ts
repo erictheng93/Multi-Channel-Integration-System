@@ -19,7 +19,7 @@ async function mountPage() {
   const pinia = createPinia()
   setActivePinia(pinia)
   useAuthStore().currentAgent = { role: 'admin' } as never
-  const wrapper = mount(ChannelManagement, { global: { plugins: [pinia], stubs: { AppLayout: { template: '<div><slot /></div>' }, ChannelConfigDialog: true, ChannelDetailsModal: true, ChannelBalance: true } } })
+  const wrapper = mount(ChannelManagement, { global: { plugins: [pinia], stubs: { AppLayout: { template: '<div><slot /></div>' }, ChannelConfigDialog: true, ChannelDetailsModal: true } } })
   await flushPromises()
   return wrapper
 }
