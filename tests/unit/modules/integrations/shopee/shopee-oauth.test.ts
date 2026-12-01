@@ -69,12 +69,44 @@ describe('GET /oauth/callback', () => {
     expect(location(await callback(`code=c&shop_id=${SHOP}&state=${STATE}`))).toContain('reason=invalid_state');
   });
 
-  it('rejects main_account_id authorization', async () => {
-    const fetch = shopeeFetch();
+  it('main account: exchanges by main_account_id, then refreshes once per shop and saves each shop', async () => {
+    const SHOP2 = 46154;
+    const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : {};
+      if (url.includes('/auth/token/get')) {
+        return jsonResponse({ access_token: 'acc-main', refresh_token: 'ref-main', expire_in: 14400, shop_id_list: [SHOP, SHOP2], merchant_id_list: [9] });
+      }
+      if (url.includes('/auth/access_token/get')) {
+        return jsonResponse({ access_token: `acc-${body.shop_id}`, refresh_token: `ref-${body.shop_id}`, expire_in: 14400, shop_id: body.shop_id });
+      }
+      return jsonResponse({ shop_name: 'Demo Mall', region: 'TW', request_id: 'req-s' });
+    });
+    vi.stubGlobal('fetch', fetch);
     putState();
+
     const res = await callback(`code=c&main_account_id=555&state=${STATE}`);
-    expect(location(res)).toBe('https://app.example.test/channels?shopee=error&reason=main_account_unsupported');
-    expect(fetch).not.toHaveBeenCalled();
+    expect(location(res)).toBe('https://app.example.test/channels?shopee=connected');
+
+    const exchange = fetch.mock.calls.find(([u]) => String(u).includes('/auth/token/get'))!;
+    expect(JSON.parse(String(exchange[1]!.body))).toEqual({ code: 'c', main_account_id: 555, partner_id: 1255141 });
+    const refreshes = fetch.mock.calls.filter(([u]) => String(u).includes('/auth/access_token/get')).map(([, i]) => JSON.parse(String(i!.body)));
+    expect(refreshes).toEqual([
+      { refresh_token: 'ref-main', partner_id: 1255141, shop_id: SHOP },
+      { refresh_token: 'ref-main', partner_id: 1255141, shop_id: SHOP2 },
+    ]);
+
+    const saved = rows().map((r) => JSON.parse(String(r.config)).shopId).sort();
+    expect(saved).toEqual([SHOP2, SHOP].sort());
+    for (const r of rows()) {
+      const id = JSON.parse(String(r.config)).shopId;
+      expect(await decryptShopeeCredentials(env, String(r.credentials))).toMatchObject({ accessToken: `acc-${id}`, refreshToken: `ref-${id}` });
+    }
+  });
+
+  it('main account with no shops selected saves nothing', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ access_token: 'a', refresh_token: 'r', expire_in: 14400, shop_id_list: [] })));
+    putState();
+    expect(location(await callback(`code=c&main_account_id=555&state=${STATE}`))).toContain('reason=no_shops');
     expect(rows()).toHaveLength(0);
   });
 

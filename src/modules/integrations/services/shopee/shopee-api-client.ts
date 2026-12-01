@@ -122,6 +122,21 @@ export async function getAccessTokenByCode(cfg: ShopeeAppConfig, code: string, s
   return parseTokens(await call(await signedUrl(cfg, path), postJson({ code, shop_id: shopId, partner_id: cfg.partnerId })));
 }
 
+/**
+ * Main-account authorization: one shared starting token pair for every shop the seller picked.
+ * Per the auth guide, refresh it once per shop_id to get each shop's own pair.
+ */
+export async function getAccessTokenByMainAccount(
+  cfg: ShopeeAppConfig,
+  code: string,
+  mainAccountId: number,
+): Promise<ShopeeTokens & { shopIds: number[] }> {
+  const path = '/api/v2/auth/token/get';
+  const body = await call(await signedUrl(cfg, path), postJson({ code, main_account_id: mainAccountId, partner_id: cfg.partnerId }));
+  const list = Array.isArray(body.shop_id_list) ? body.shop_id_list : [];
+  return { ...parseTokens(body), shopIds: list.filter((id): id is number => Number.isInteger(id) && (id as number) > 0) };
+}
+
 /** Rotates both tokens; the caller must persist the new refresh_token or the shop needs re-authorization. */
 export async function refreshAccessToken(cfg: ShopeeAppConfig, refreshToken: string, shopId: number): Promise<ShopeeTokens> {
   const path = '/api/v2/auth/access_token/get';

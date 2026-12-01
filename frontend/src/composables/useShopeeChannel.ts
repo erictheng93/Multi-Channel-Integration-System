@@ -46,10 +46,15 @@ export async function startShopeeAuthorization(teamId: number): Promise<void> {
   window.location.assign(await getShopeeAuthorizeUrl(teamId))
 }
 
+// Keys are the reason codes sent by src/modules/integrations/handlers/shopee-oauth.ts
 const ERROR_REASONS: Record<string, string> = {
-  state: '授權連結已失效，請重新操作。',
-  'access_denied': '您在蝦皮取消了授權。',
-  'shop_mismatch': '授權的商店與預期不符。'
+  invalid_state: '授權連結已失效（超過 10 分鐘或已使用過），請重新操作。',
+  missing_code: '蝦皮沒有回傳授權碼，請重新操作。',
+  not_configured: '系統尚未設定蝦皮串接，請聯絡管理員。',
+  env_mismatch: '授權環境與系統設定不符，請重新操作。',
+  token_exchange_failed: '向蝦皮換取授權失敗，請重新操作。',
+  no_shops: '主帳號授權時沒有勾選任何商店，請重新授權並勾選商店。',
+  save_failed: '授權成功但儲存失敗，請重新操作。'
 }
 
 /** Notice for the `?shopee=` redirect params, or null when absent */

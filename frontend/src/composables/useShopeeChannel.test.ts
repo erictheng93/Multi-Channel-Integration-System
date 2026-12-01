@@ -29,6 +29,9 @@ describe('shopee channel helpers', () => {
   it('builds notices from the redirect query', () => {
     expect(shopeeRedirectNotice({ shopee: 'connected' })?.type).toBe('success')
     expect(shopeeRedirectNotice({ shopee: 'error', reason: 'access_denied' })).toMatchObject({ type: 'error' })
+    // Backend reason codes get a readable message, not the raw-code fallback.
+    expect(shopeeRedirectNotice({ shopee: 'error', reason: 'invalid_state' })?.description).toContain('授權連結已失效')
+    expect(shopeeRedirectNotice({ shopee: 'error', reason: 'no_shops' })?.description).toContain('勾選')
     expect(shopeeRedirectNotice({})).toBeNull()
   })
 

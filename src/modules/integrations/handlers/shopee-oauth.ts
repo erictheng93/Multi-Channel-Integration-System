@@ -16,10 +16,14 @@ import {
   ShopeeApiError,
   buildAuthorizationUrl,
   getAccessTokenByCode,
+  getAccessTokenByMainAccount,
   getShopInfo,
+  refreshAccessToken,
   shopeeAppConfig,
+  type ShopeeAppConfig,
   type ShopeeEnv,
   type ShopeeShopInfo,
+  type ShopeeTokens,
 } from '../services/shopee/shopee-api-client';
 import { upsertShopeeChannel } from '../services/shopee/shopee-channel-repository';
 import { encryptShopeeCredentials, shopeeTokenLockResource } from '../services/shopee/shopee-token-service';
@@ -87,9 +91,11 @@ shopeeOAuthRouter.get('/oauth/callback', async (c) => {
   await c.env.CACHE.delete(stateKey(state));
   const saved = JSON.parse(raw) as OAuthState;
 
-  if (mainAccountId) {return redirectToChannels(c, 'main_account_unsupported');}
+  const accountId = mainAccountId ? Number(mainAccountId) : undefined;
   const shopId = Number(shopIdParam);
-  if (!code || !Number.isInteger(shopId) || shopId <= 0) {return redirectToChannels(c, 'missing_code');}
+  if (!code || (accountId === undefined ? !isPositiveInt(shopId) : !isPositiveInt(accountId))) {
+    return redirectToChannels(c, 'missing_code');
+  }
 
   let app;
   try {
@@ -99,14 +105,43 @@ shopeeOAuthRouter.get('/oauth/callback', async (c) => {
   }
   if (app.env !== saved.env) {return redirectToChannels(c, 'env_mismatch');}
 
-  let tokens;
+  // Each shop gets its own token pair: directly for a shop login, or via one refresh per shop for a main account.
+  const authorized: Array<{ shopId: number; tokens: ShopeeTokens }> = [];
   try {
-    tokens = await getAccessTokenByCode(app, code, shopId);
+    if (accountId === undefined) {
+      authorized.push({ shopId, tokens: await getAccessTokenByCode(app, code, shopId) });
+    } else {
+      const start = await getAccessTokenByMainAccount(app, code, accountId);
+      if (start.shopIds.length === 0) {return redirectToChannels(c, 'no_shops');}
+      for (const id of start.shopIds) {
+        authorized.push({ shopId: id, tokens: await refreshAccessToken(app, start.refreshToken, id) });
+      }
+    }
   } catch (error) {
     const e = error instanceof ShopeeApiError ? error : undefined;
-    log.warn('Shopee token exchange failed', { shopId, code: e?.code, requestId: e?.requestId });
+    log.warn('Shopee token exchange failed', { shopId, mainAccount: accountId !== undefined, code: e?.code, requestId: e?.requestId });
     return redirectToChannels(c, 'token_exchange_failed');
   }
+
+  let failed = 0;
+  for (const shop of authorized) {
+    if (!(await saveAuthorizedShop(c, app, saved, shop.shopId, shop.tokens))) {failed++;}
+  }
+  if (failed > 0) {return redirectToChannels(c, 'save_failed');}
+  log.info('Shopee authorization saved', { shops: authorized.map((s) => s.shopId), teamId: saved.teamId, mainAccount: accountId !== undefined });
+  return redirectToChannels(c);
+});
+
+const isPositiveInt = (n: number): boolean => Number.isInteger(n) && n > 0;
+
+/** Decorates with shop info, then upserts the shop's channel row. Returns false when the row could not be saved. */
+async function saveAuthorizedShop(
+  c: AppContext,
+  app: ShopeeAppConfig,
+  saved: OAuthState,
+  shopId: number,
+  tokens: ShopeeTokens,
+): Promise<boolean> {
   const issuedAt = Math.floor(Date.now() / 1000);
 
   // Shop info only decorates the row; the code is already spent, so its failure must not drop the tokens.
@@ -140,11 +175,9 @@ shopeeOAuthRouter.get('/oauth/callback', async (c) => {
         },
       }),
     );
+    return true;
   } catch (error) {
     log.error('Saving Shopee channel failed', { shopId }, error instanceof Error ? error : new Error(String(error)));
-    return redirectToChannels(c, 'save_failed');
+    return false;
   }
-
-  log.info('Shopee shop authorized', { shopId, teamId: saved.teamId, requestId: tokens.requestId });
-  return redirectToChannels(c);
-});
+}
