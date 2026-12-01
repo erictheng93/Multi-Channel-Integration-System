@@ -21,7 +21,7 @@ app.route('/agent-teams', agentTeamsHandler);
 // Mount member management handlers (before /:id routes)
 app.route('/members', membersHandler);
 
-// Mount password management handlers on /members
+// Mount password reset handler on /members
 // Note: change-password is mounted separately in main index.ts under /api/auth
 app.route('/members', passwordHandler);
 

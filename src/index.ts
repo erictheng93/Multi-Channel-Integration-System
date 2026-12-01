@@ -112,9 +112,6 @@ routeGroups.forEach(group => {
   routeRegistry.registerGroup(group);
 });
 
-// 註冊路由健康檢查端點
-routeRegistry.registerHealthEndpoint();
-
 // 顯示路由註冊統計
 const stats = routeRegistry.getStats();
 log.info(`Route system initialized successfully:
@@ -124,11 +121,7 @@ log.info(`Route system initialized successfully:
    Disabled: ${stats.disabledModules}
    Registration Rate: ${stats.registrationRate}%`);
 
-// ==================== 模組化架構系統初始化 ====================
-log.info('Initializing Modular Architecture System');
-
-// Lazy init for modular system
-import { createLazyInitMiddleware, errorHandlingMiddleware } from './core/module-initializer';
+import { errorHandlingMiddleware } from './core/error-handler';
 
 registerProtectedAdminRoutes(app);
 
@@ -142,9 +135,6 @@ const securityConfig = getSecurityConfig(environment);
 
 // 添加中間件
 app.use('*', honoLogger());
-
-// Lazy init: modular system (on first request)
-app.use('*', createLazyInitMiddleware());
 
 // 全域錯誤處理中間件 (在其他 middleware 之後)
 app.use('*', errorHandlingMiddleware());
@@ -183,10 +173,10 @@ import systemSettingsRouter from './handlers/system-settings-router';
 app.route('/api/system', systemSettingsRouter);
 // Note: /api/system/config-check is registered as a PUBLIC endpoint at the top of this file
 
-import passwordHandler from '@modules/teams/handlers/password';
+import { changePasswordHandler } from '@modules/teams/handlers/password';
 
 // Mount change-password under /api/auth (user self-service)
-app.route('/api/auth', passwordHandler);
+app.route('/api/auth', changePasswordHandler);
 
 // QR Code join page (special route) - need to add this to modular router if needed
 app.get('/join', async (c) => {

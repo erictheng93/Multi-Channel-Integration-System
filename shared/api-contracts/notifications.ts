@@ -112,12 +112,6 @@ export interface NotificationChannelStats {
   stats?: unknown
 }
 
-export interface TestNotificationChannelResponse {
-  success: boolean
-  messageId?: string
-  errorMessage?: string
-}
-
 export interface NewMessageNotificationParams {
   userId: number
   conversationId: number
@@ -234,11 +228,6 @@ export const notificationContracts = {
   channelStats: defineApiContract<Record<string, never>, void, Record<string, NotificationChannelStats>>({
     method: 'GET',
     path: () => '/notifications/channels/stats'
-  }),
-
-  testChannel: defineApiContract<{ channelType: string }, { message?: string }, TestNotificationChannelResponse>({
-    method: 'POST',
-    path: ({ channelType }) => `/notifications/channels/${channelType}/test`
   }),
 
   newMessage: defineApiContract<Record<string, never>, NewMessageNotificationParams, { id: string }>({

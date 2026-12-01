@@ -7,7 +7,6 @@ import type { Bindings, TeamRoleInTeam } from '@/types';
 import {
   signJWT,
   authenticateUser,
-  createUser,
   createSession
 } from '@/utils/auth';
 import { isIssuedBeforeTokenEpoch } from '@/utils/auth-jwt';
@@ -15,7 +14,6 @@ import {
   AUTH_COOKIE_NAMES,
   jwtAuth,
   parseCookieHeader,
-  requireRole,
 } from '@/middleware/auth';
 import { loginRateLimiter, loginAccountCeiling, rememberLoginIp, authRateLimiter } from '@/middleware/rate-limiter';
 import { ActivityCapture, ActivityService, ACTIVITY_ACTIONS, RESOURCE_TYPES } from '@modules/activities';
@@ -179,36 +177,6 @@ function csrfCookieMatches(c: AuthContext, cookies: Record<string, string>): boo
   const csrfCookie = cookies[AUTH_COOKIE_NAMES.csrf];
   const csrfHeader = c.req.header('X-CSRF-Token');
   return Boolean(csrfCookie && csrfHeader && csrfCookie === csrfHeader);
-}
-
-type AuthAgentState = Record<string, unknown> & {
-  id?: string | number;
-  email?: string;
-  displayName?: string;
-  role?: string;
-  isActive?: boolean;
-  lastActive?: string | null;
-  lastLoginAt?: string | null;
-  createdAt?: string | null;
-  updatedAt?: string | null;
-  deletedAt?: string | null;
-  passwordPolicy?: string;
-};
-
-function agentState(agent: AuthAgentState) {
-  return {
-    id: agent.id,
-    email: agent.email,
-    display_name: agent.displayName,
-    role: agent.role,
-    is_active: agent.isActive ? 1 : 0,
-    password_policy: agent.passwordPolicy ?? null,
-    last_active: agent.lastActive ?? null,
-    last_login_at: agent.lastLoginAt ?? null,
-    created_at: agent.createdAt,
-    updated_at: agent.updatedAt,
-    deleted_at: agent.deletedAt ?? null
-  };
 }
 
 type RefreshUserRow = Pick<
@@ -486,93 +454,6 @@ authHandler.post('/login', loginRateLimiter, loginAccountCeiling, async (c) => {
   }
 });
 
-// 用戶註冊（僅 admin 可以創建新用戶）
-authHandler.post('/register', jwtAuth, requireRole('admin'), async (c) => {
-  try {
-    const { email, password, displayName, role, teamId } = await c.req.json();
-
-    if (!email || !password || !displayName || !role) {
-      return c.json({ error: 'All fields are required' }, HTTP_STATUS.BAD_REQUEST);
-    }
-
-    // SECURITY: Only allow 2-tier role system (admin/agent)
-    if (!['admin', 'agent'].includes(role)) {
-      return c.json({ error: 'Invalid role. Allowed roles: admin, agent' }, HTTP_STATUS.BAD_REQUEST);
-    }
-
-    // 檢查 email 是否已存在
-    const drizzleDb = createDbClient(c.env.DB);
-    const existingUser = await drizzleDb
-      .select({ id: agents.id })
-      .from(agents)
-      .where(and(eq(agents.email, email), sql`${agents.deletedAt} IS NULL`))
-      .get();
-
-    if (existingUser) {
-      return c.json({ error: 'Email already exists' }, HTTP_STATUS.CONFLICT);
-    }
-
-    // 創建用戶
-    const newUser = await createUser(c.env.DB, {
-      email,
-      password,
-      displayName,
-      role,
-      teamId: teamId || null
-    });
-
-    // 記錄用戶創建活動
-    const currentUser = c.get('user');
-    const capture = new ActivityCapture(c.env.DB);
-    await capture.logOnly(
-      capture.buildReversibleLog({
-        request: {
-          userId: currentUser.id.toString(),
-          userName: currentUser.displayName,
-          userRole: currentUser.role,
-          action: ACTIVITY_ACTIONS.USER_CREATE,
-          resourceType: RESOURCE_TYPES.USER,
-          resourceId: newUser.id.toString(),
-          details: {
-            createdUser: {
-              email: newUser.email,
-              displayName: newUser.displayName,
-              role: newUser.role,
-              teamId: newUser.primaryTeamId
-            }
-          },
-          ipAddress: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
-          userAgent: c.req.header('User-Agent')
-        },
-        restoreHandler: 'agent.create',
-        previousState: {
-          id: newUser.id,
-          deleted_at: null
-        },
-        newState: agentState(newUser as AuthAgentState)
-      })
-    );
-
-    return c.json({
-      success: true,
-      data: {
-        user: {
-          id: newUser.id,
-          email: newUser.email,
-          displayName: newUser.displayName,
-          role: newUser.role,
-          teamId: newUser.primaryTeamId,
-          teamName: newUser.teamName
-        }
-      },
-      timestamp: nowISO()
-    });
-
-  } catch (error) {
-    return globalErrorHandler.handleError(c, error);
-  }
-});
-
 // 用戶登出
 authHandler.post('/logout', jwtAuth, async (c) => {
   try {
@@ -681,34 +562,6 @@ authHandler.post('/logout', jwtAuth, async (c) => {
     return contractJson(c, authContracts.logout, {
       success: true,
       message: 'Logged out successfully',
-      timestamp: nowISO()
-    });
-
-  } catch (error) {
-    return globalErrorHandler.handleError(c, error);
-  }
-});
-
-// 獲取用戶資料
-authHandler.get('/profile', jwtAuth, async (c) => {
-  try {
-    const user = c.get('user');
-
-    return c.json({
-      success: true,
-      data: {
-        user: {
-          id: user.id,
-          email: user.email,
-          displayName: user.displayName,
-          role: user.role,
-          primaryTeamId: user.primaryTeamId || undefined,
-          teamName: user.teamName,
-          isActive: user.isActive,
-          createdAt: user.createdAt,
-          updatedAt: user.updatedAt
-        }
-      },
       timestamp: nowISO()
     });
 

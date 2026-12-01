@@ -166,7 +166,6 @@ describe('backend shared/api-contracts adoption', () => {
       'recent',
       'cleanup',
       'channelStats',
-      'testChannel',
       'newMessage',
       'conversationAssigned',
       'system',

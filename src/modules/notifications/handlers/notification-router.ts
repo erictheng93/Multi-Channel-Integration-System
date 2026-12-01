@@ -40,7 +40,6 @@ app.get('/info', (c) => {
 // ==================== ROUTE REGISTRATION (Proper Priority Order) ====================
 // Routes MUST be registered in this order to avoid conflicts:
 // 1. SPECIFIC: /stats, /unread-count, /recent, /bulk, /channels/stats, /mark-all-read, /cleanup, /new-message, /conversation-assigned, /system
-// 2. SPECIFIC PARAMETERIZED: /channels/:channelType/test
 // 3. MULTI-SEGMENT: /:id/read
 // 4. SINGLE PARAMETERIZED: /:id (GET/DELETE)
 // 5. WILDCARD: / (GET/POST) - MUST BE LAST!
@@ -122,14 +121,6 @@ app.put('/settings', jwtAuth, async (c) => {
 app.post('/broadcast', jwtAuth, async (c) => {
   const handlers = createNotificationHandlerMethods(c.env.DB);
   return handlers.broadcast(c);
-});
-
-// ==================== Priority 2: SPECIFIC PARAMETERIZED routes ====================
-
-// 測試通道
-app.post('/channels/:channelType/test', jwtAuth, async (c) => {
-  const handlers = createNotificationHandlerMethods(c.env.DB);
-  return handlers.testChannel(c);
 });
 
 // ==================== Priority 3: MULTI-SEGMENT routes (/:id/xxx) ====================

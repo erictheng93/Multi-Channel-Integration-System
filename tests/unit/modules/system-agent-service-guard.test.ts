@@ -9,7 +9,6 @@ import { MemberService } from '@/modules/teams/services/member-service';
 import { AgentTeamsService } from '@/modules/teams/services/agent-teams-service';
 import { TeamService } from '@/modules/teams/services/team-service';
 import { AgentService } from '@/modules/agents/services/agent-crud';
-import { createUser } from '@/utils/auth';
 import {
   addTeamMembership, restoreField, restoreFields, restoreSoftDeleted, softDelete
 } from '@/modules/activities/services/restore-helpers';
@@ -117,13 +116,4 @@ describe('activity restore refuses to write the system actor', () => {
     expect(() => build('system')).toThrow(REFUSED);
     expect(build('a1')).toBe('statement');
   });
-});
-
-it('createUser never reactivates a soft-deleted system row with the registrant password', async () => {
-  const db = seed();
-  db.exec("UPDATE agents SET deleted_at = '2026-01-02' WHERE id = 'system'");
-  await createUser(d1Over(db), { email: 'system@internal', password: 'Pw-123456', displayName: 'x', role: 'admin' })
-    .catch(() => undefined); // the UNIQUE email then refuses the insert, which is the point
-  expect(db.prepare("SELECT password_hash, role, deleted_at FROM agents WHERE id = 'system'").get())
-    .toEqual({ password_hash: 'SYSTEM_NO_LOGIN', role: 'agent', deleted_at: '2026-01-02' });
 });

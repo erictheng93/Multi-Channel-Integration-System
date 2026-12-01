@@ -171,15 +171,4 @@ export class TeamQRService {
       log.error(`Sync deactivate QR Code failed: teamId=${teamId}`, {}, error as Error);
     }
   }
-
-  /**
-   * 生成測試 QR 碼 (僅供測試用途)
-   */
-  async generateTestQRCode() {
-    return {
-      id: 'test-123',
-      qrCode: 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=https://example.com&format=png',
-      message: 'Test QR code generated successfully'
-    };
-  }
 }

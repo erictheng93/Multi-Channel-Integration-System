@@ -39,11 +39,6 @@
     { "method": "ROUTE", "route": "/api/reminders", "category": "auth", "access": "mixed", "reason": "Task reminder routes keep explicit priority." }
   ],
   "postRegistry": [
-    { "method": "USE", "route": "/api/modular/*", "category": "admin", "access": "admin", "reason": "Admin-only modular system routes are registered after RouteRegistry as direct methods." },
-    { "method": "GET", "route": "/api/modular/status", "category": "admin", "access": "admin", "reason": "Direct modular system status endpoint." },
-    { "method": "GET", "route": "/api/modular/modules", "category": "admin", "access": "admin", "reason": "Direct modular system module list endpoint." },
-    { "method": "POST", "route": "/api/modular/modules", "category": "admin", "access": "admin", "reason": "Direct modular system module creation endpoint." },
-    { "method": "GET", "route": "/api/modular/health", "category": "admin", "access": "admin", "reason": "Direct modular system health endpoint." },
     { "method": "GET", "route": "/api/monitoring/dashboard", "category": "admin", "access": "admin", "reason": "Admin monitoring dashboard endpoint." },
     { "method": "GET", "route": "/api/monitoring/health/history", "category": "admin", "access": "admin", "reason": "Admin monitoring health history endpoint." },
     { "method": "GET", "route": "/api/monitoring/alerts", "category": "admin", "access": "admin", "reason": "Admin monitoring alert history endpoint." },

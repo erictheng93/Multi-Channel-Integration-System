@@ -1,7 +1,7 @@
 import { eq, ne, and, sql } from 'drizzle-orm';
 import { createDbClient } from '../db/drizzle-factory';
 import { agents, teams, agentTeams } from '../db/schema';
-import { SYSTEM_AGENT_ID, isSystemAgentId, notSystemAgent } from '../constants/system-agent';
+import { SYSTEM_AGENT_ID, isSystemAgentId } from '../constants/system-agent';
 import { convertAgent } from './drizzle-converters';
 import type { DbUser, TeamRoleInTeam } from '../types';
 import { nowISO, nowMs } from '@/utils/timestamp'
@@ -25,9 +25,7 @@ export {
   signJWT,
   verifyJWT,
   generateRandomString,
-  generateSystemToken,
-  generateMonitoringToken,
-  generateTokenBatch
+  generateSystemToken
 } from './auth-jwt';
 
 // Re-export password utilities from auth-password sub-module
@@ -43,87 +41,6 @@ import { hashPassword, verifyPassword, isLegacySha256Hash } from './auth-passwor
 // response latency. The plaintext is unrecoverable and the hash never
 // matches any real password.
 const DUMMY_BCRYPT_HASH = '$2b$12$Z1qcG.uF3OdfP2EBxKNGu.4N1fPjPLkN2yWNg/.kV6N7AySgkbjci';
-
-// 用戶認證相關的資料庫操作
-export async function createUser(
-  db: D1Database,
-  userData: {
-    email: string;
-    password: string;
-    displayName: string;
-    role: 'admin' | 'agent'; // 2-tier role system
-    teamId?: number;
-  }
-): Promise<DbUser> {
-  const hashedPassword = await hashPassword(userData.password);
-  const now = nowISO();
-  const drizzleDb = createDbClient(db);
-
-  // Check if a soft-deleted agent with this email exists (UNIQUE constraint on email)
-  const softDeleted = await drizzleDb
-    .select({ id: agents.id })
-    .from(agents)
-    .where(and(eq(agents.email, userData.email), sql`${agents.deletedAt} IS NOT NULL`, notSystemAgent(agents.id)))
-    .get();
-
-  let userId: string;
-
-  if (softDeleted) {
-    // Reactivate: update the soft-deleted row instead of INSERT (avoids UNIQUE constraint violation)
-    userId = softDeleted.id;
-    await drizzleDb
-      .update(agents)
-      .set({
-        passwordHash: hashedPassword,
-        displayName: userData.displayName,
-        role: userData.role,
-        isActive: true,
-        deletedAt: null,
-        updatedAt: now
-      })
-      .where(eq(agents.id, userId));
-
-    // Clean up old team memberships before re-assigning
-    await drizzleDb.delete(agentTeams).where(eq(agentTeams.agentId, userId));
-  } else {
-    userId = crypto.randomUUID();
-    await drizzleDb
-      .insert(agents)
-      .values({
-        id: userId,
-        email: userData.email,
-        passwordHash: hashedPassword,
-        displayName: userData.displayName,
-        role: userData.role,
-        createdAt: now,
-        updatedAt: now
-      });
-  }
-
-  // If teamId provided, create agent_teams membership (isPrimary=true)
-  if (userData.teamId) {
-    await drizzleDb.insert(agentTeams).values({
-      agentId: userId,
-      teamId: userData.teamId,
-      roleInTeam: 'member',
-      isPrimary: true,
-      joinedAt: now
-    });
-  }
-
-  // Fetch the created user
-  const createdUser = await drizzleDb
-    .select()
-    .from(agents)
-    .where(eq(agents.id, userId))
-    .get();
-
-  if (!createdUser) {
-    throw new Error('Failed to retrieve created user');
-  }
-
-  return getUserById(db, createdUser.id);
-}
 
 /** A definite "no active account" answer, as opposed to D1 being unable to answer. */
 export class UserNotFoundError extends Error {

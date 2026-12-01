@@ -4,7 +4,6 @@ import type {
   HealthCheckResult,
   ComponentHealth,
   HealthChecker,
-  HealthLevel,
 } from '../types/health-check';
 import { nowISO, nowMs } from '@/utils/timestamp'
 
@@ -88,29 +87,6 @@ export class HealthCheckService {
 
     // 否則執行所有檢查
     return this.runAllChecks();
-  }
-
-  /**
-   * 獲取特定層級的健康狀態
-   */
-  async getHealthByLevel(level: HealthLevel): Promise<ComponentHealth[]> {
-    const levelCheckers = Array.from(this.checkers.values())
-      .filter(checker => checker.level === level);
-
-    const results = await Promise.all(
-      levelCheckers.map(async checker => {
-        const result = await this.runCheck(checker.name);
-        return {
-          component: checker.name,
-          version: '1.0.0', // 可以從配置中獲取
-          status: result,
-          lastCheck: result.timestamp,
-          checkInterval: checker.getConfig().interval
-        };
-      })
-    );
-
-    return results;
   }
 
   /**

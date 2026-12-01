@@ -56,7 +56,7 @@ vi.mock('drizzle-orm', async importOriginal => ({
   eq: vi.fn(() => ({ kind: 'eq' }))
 }))
 
-import passwordHandler from '@/modules/teams/handlers/password'
+import { changePasswordHandler } from '@/modules/teams/handlers/password'
 
 const activeUser: DbUser = {
   id: 'agent-1',
@@ -90,7 +90,7 @@ function createApp() {
     c.env = createEnv()
     await next()
   })
-  app.route('/api/auth', passwordHandler)
+  app.route('/api/auth', changePasswordHandler)
   return app
 }
 

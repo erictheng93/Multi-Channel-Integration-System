@@ -2,11 +2,10 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { Hono } from 'hono'
 import type { Bindings } from '@/types'
-import phase2AuthHandler from '@/modules/auth/handlers/phase2-auth-management'
 import fileProxyHandler from '@/modules/file-management/handlers/file-proxy'
 import { routeGroups } from '@/core/route-config'
 import { validateAccessTokenPayload } from '@/middleware/auth'
-import { signJWT, generateSystemToken, generateMonitoringToken } from '@/utils/auth'
+import { signJWT, generateSystemToken } from '@/utils/auth'
 
 function appFor(handler: Hono<{ Bindings: Bindings }>) {
   const app = new Hono<{ Bindings: Bindings }>()
@@ -41,16 +40,6 @@ describe('security audit regressions', () => {
       expect(matchedPattern ? file + ' matched ' + matchedPattern : null).toBeNull()
     }
   })
-  it('requires auth before phase2 token refresh can mint replacement tokens', async () => {
-    const response = await appFor(phase2AuthHandler).request('/refresh-token', {
-      method: 'POST',
-      body: JSON.stringify({ token: 'header.payload.signature' }),
-      headers: { 'Content-Type': 'application/json' }
-    })
-
-    expect(response.status).toBe(401)
-  })
-
   it('requires auth before proxying LINE media with the server channel token', async () => {
     const response = await appFor(fileProxyHandler).request('/line-proxy/1234567890')
 
@@ -134,7 +123,7 @@ describe('security audit regressions', () => {
         .rejects.toMatchObject({ status: 401, code: 'TOKEN_REVOKED' })
     })
 
-    it('mints system and monitoring tokens that satisfy the allowlist and are revocable', async () => {
+    it('mints system tokens that satisfy the allowlist and are revocable', async () => {
       const decode = (jwt: string) => JSON.parse(
         Buffer.from(jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8')
       )
@@ -142,10 +131,6 @@ describe('security audit regressions', () => {
       const systemToken = decode(await generateSystemToken('agent-1', 'agent', 'Agent One', 1, SECRET))
       expect(systemToken.type).toBe('access')
       expect(systemToken.jti).toBeTruthy()
-
-      const monitoringToken = decode(await generateMonitoringToken(SECRET))
-      expect(monitoringToken.type).toBe('access')
-      expect(monitoringToken.jti).toBeTruthy()
     })
   })
 })

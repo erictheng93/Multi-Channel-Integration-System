@@ -274,22 +274,6 @@ describe('Auth Handler - Integration Tests', () => {
   });
 
   // ==========================================================================
-  // Profile Endpoint Tests
-  // ==========================================================================
-  describe('GET /api/auth/profile', () => {
-    test('should return 200 for authenticated user', async () => {
-      const response = await app.request('/api/auth/profile', {
-        method: 'GET',
-        headers: { 'Authorization': 'Bearer mock-token' }
-      });
-
-      expect(response.status).toBe(200);
-      const result = await response.json();
-      expect(result.success).toBe(true);
-    });
-  });
-
-  // ==========================================================================
   // Me Endpoint Tests
   // ==========================================================================
   describe('GET /api/auth/me', () => {
@@ -386,11 +370,6 @@ describe('Auth Handler - Integration Tests', () => {
       expect(response.status).not.toBe(404);
     });
 
-    test('profile endpoint should exist', async () => {
-      const response = await app.request('/api/auth/profile', { method: 'GET' });
-      expect(response.status).not.toBe(404);
-    });
-
     test('me endpoint should exist', async () => {
       const response = await app.request('/api/auth/me', { method: 'GET' });
       expect(response.status).not.toBe(404);
@@ -403,11 +382,6 @@ describe('Auth Handler - Integration Tests', () => {
 
     test('refresh endpoint should exist', async () => {
       const response = await app.request('/api/auth/refresh', { method: 'POST' });
-      expect(response.status).not.toBe(404);
-    });
-
-    test('register endpoint should exist', async () => {
-      const response = await app.request('/api/auth/register', { method: 'POST' });
       expect(response.status).not.toBe(404);
     });
   });

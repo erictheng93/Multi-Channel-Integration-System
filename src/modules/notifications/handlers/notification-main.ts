@@ -25,8 +25,7 @@ import {
   BulkCreateNotificationRequest,
   NotificationQuery,
   NotificationType,
-  NotificationPriority,
-  ChannelType
+  NotificationPriority
 } from '../types';
 import { triggerSystemNotification } from '@/utils/notification-trigger';
 import { createDbClient } from '@/db/drizzle-factory';
@@ -35,15 +34,6 @@ import { and, isNull } from 'drizzle-orm';
 import { nowISO } from '@/utils/timestamp'
 
 type NotificationSettingsPatch = Partial<Omit<SharedNotificationSettings, 'userId'>>;
-
-function isChannelType(value: string): value is ChannelType {
-  return value === 'database'
-    || value === 'websocket'
-    || value === 'email'
-    || value === 'push'
-    || value === 'webhook'
-    || value === 'sms';
-}
 
 function notificationSettingsKey(userId: string | number): string {
   return `notification_settings:${userId}`;
@@ -519,40 +509,6 @@ export class NotificationHandler {
     }
   };
 
-  // 測試通道
-  testChannel = async (c: Context<{ Bindings: Bindings }>) => {
-    try {
-      const payload = c.get('jwtPayload');
-
-      if (!payload?.userId) {
-        return unauthorizedResponse(c, 'Authentication required');
-      }
-
-      const channelType = c.req.param('channelType');
-      const { message } = await c.req.json().catch(() => ({}));
-
-      if (!channelType || !isChannelType(channelType)) {
-        return validationErrorResponse(c, [{ field: 'channelType', message: 'Invalid notification channel' }]);
-      }
-
-      const result = await this.channelService.testChannel(
-        channelType,
-        payload.userId,
-        message
-      );
-
-      return contractJson(c, notificationContracts.testChannel, {
-        success: true,
-        data: result,
-        message: `Test message sent to ${channelType} channel`,
-        timestamp: nowISO()
-      });
-
-    } catch (error) {
-      return handleApiError(error, c);
-    }
-  };
-
   // 便利方法：創建特定類型的通知
 
   // 創建新訊息通知
@@ -807,7 +763,6 @@ export function createNotificationHandlerMethods(database: D1Database) {
     getRecent: handler.getRecent,
     cleanup: handler.cleanup,
     getChannelStats: handler.getChannelStats,
-    testChannel: handler.testChannel,
     notifyNewMessage: handler.notifyNewMessage,
     notifyConversationAssigned: handler.notifyConversationAssigned,
     notifySystem: handler.notifySystem,

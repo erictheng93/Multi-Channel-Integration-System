@@ -16,7 +16,6 @@ const mocks = vi.hoisted(() => ({
   mockNotifyNewMessage: vi.fn(),
   mockNotifyConversationAssigned: vi.fn(),
   mockGetChannelStats: vi.fn(),
-  mockTestChannel: vi.fn(),
   mockTriggerSystemNotification: vi.fn(),
   mockKvGet: vi.fn(),
   mockKvPut: vi.fn()
@@ -37,7 +36,6 @@ const {
   mockNotifyNewMessage,
   mockNotifyConversationAssigned,
   mockGetChannelStats,
-  mockTestChannel,
   mockTriggerSystemNotification,
   mockKvGet,
   mockKvPut
@@ -74,8 +72,7 @@ vi.mock('@modules/notifications/services/notification-service', () => ({
 vi.mock('@modules/notifications/services/notification-channel-service', () => ({
   NotificationChannelService: vi.fn().mockImplementation(function () {
     return {
-    getChannelStats: mocks.mockGetChannelStats,
-    testChannel: mocks.mockTestChannel
+    getChannelStats: mocks.mockGetChannelStats
     };
   })
 }));
@@ -300,7 +297,6 @@ describe('notification-main shared contract routes', () => {
     mockCreateBulk.mockResolvedValueOnce({ successful: ['n1'], failed: [] });
     mockGetRecentNotifications.mockResolvedValueOnce([notification]);
     mockGetChannelStats.mockReturnValueOnce({ websocket: { enabled: true, type: 'websocket' } });
-    mockTestChannel.mockResolvedValueOnce({ success: true, messageId: 'message-1' });
     mockNotifyNewMessage.mockResolvedValueOnce('new-message-1');
     mockNotifyConversationAssigned.mockResolvedValueOnce('assigned-1');
     mockTriggerSystemNotification.mockResolvedValueOnce(['sys-1', 'sys-2']);
@@ -324,13 +320,6 @@ describe('notification-main shared contract routes', () => {
 
     const channelStatsRes = await createTestApp().request('/api/notifications/channels/stats');
     expect((await channelStatsRes.json() as any).data.websocket.enabled).toBe(true);
-
-    const testChannelRes = await createTestApp().request('/api/notifications/channels/websocket/test', {
-      method: 'POST',
-      body: JSON.stringify({ message: 'Ping' }),
-      headers: { 'content-type': 'application/json' }
-    });
-    expect((await testChannelRes.json() as any).data.messageId).toBe('message-1');
 
     const newMessageRes = await createTestApp().request('/api/notifications/new-message', {
       method: 'POST',

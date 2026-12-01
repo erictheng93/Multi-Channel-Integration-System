@@ -1,6 +1,6 @@
 // Team QR Code Management
 // Handles: POST /:id/qr-code, GET /:id/qr-codes, GET /:id/qr-code/latest,
-// GET /:id/qr-code/fast, POST /:id/qr-code-test,
+// GET /:id/qr-code/fast,
 // PUT /:id/qr-codes/:qrCodeId/deactivate,
 // GET/POST /:id/qr-code/liff, GET /:id/qr-code/liff/stats
 
@@ -460,24 +460,6 @@ app.get('/:id/qr-codes', jwtAuth, requireTeamAccess('id'), requireIntId(), async
     });
   } catch (error) {
     return globalErrorHandler.handleError(c, error);
-  }
-});
-
-// Test QR code generation
-app.post('/:id/qr-code-test', async (c) => {
-  try {
-    const qrService = new TeamQRService(c.env.DB, c.env.CACHE, c.env.LINE_BOT_ID, c.env.FRONTEND_URL);
-    const testQR = await qrService.generateTestQRCode();
-
-    return c.json({
-      success: true,
-      data: testQR
-    });
-  } catch (error) {
-    return c.json({
-      success: false,
-      error: 'Test failed'
-    }, HTTP_STATUS.INTERNAL_SERVER_ERROR);
   }
 });
 

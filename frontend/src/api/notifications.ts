@@ -122,15 +122,6 @@ export const notificationApi = {
     return callApiContract(notificationContracts.channelStats, {})
   },
 
-  // 測試通道
-  testChannel: async (channelType: string, message?: string): Promise<ApiResponse<{
-    success: boolean
-    messageId?: string
-    errorMessage?: string
-  }>> => {
-    return callApiContract(notificationContracts.testChannel, { channelType }, { message })
-  },
-
   // ==================== 便利方法 ====================
 
   // 創建新訊息通知

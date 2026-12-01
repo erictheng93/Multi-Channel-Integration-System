@@ -9,7 +9,6 @@ vi.mock('cloudflare:workers', () => ({ DurableObject: class {}, WorkerEntrypoint
 import worker from '@/index';
 import teamsRouter from '@modules/teams/handlers/index';
 import { createAgentRouter } from '@modules/agents/handlers/agent-main';
-import passwordHandler from '@modules/teams/handlers/password';
 
 const REFUSED = 'The system account cannot be modified';
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -25,9 +24,7 @@ async function call(method: string, path: string, init: { body?: string; type?: 
 // Every mutating route that takes a member in its path, read from the real routers so a new route is covered.
 const memberRoutes = [
   ...teamsRouter.routes.map(r => ({ method: r.method, path: `/api/teams${r.path}` })),
-  ...createAgentRouter().routes.map(r => ({ method: r.method, path: `/api${r.path}` })),
-  // Also mounted on /api/auth (src/index.ts), where this is the only guard on /:memberId/reset
-  ...passwordHandler.routes.map(r => ({ method: r.method, path: `/api/auth${r.path}` }))
+  ...createAgentRouter().routes.map(r => ({ method: r.method, path: `/api${r.path}` }))
 ].filter(r => MUTATING.has(r.method) && /:(agentId|memberId)\b/.test(r.path));
 const unique = [...new Map(memberRoutes.map(r => [`${r.method} ${r.path}`, r])).values()];
 

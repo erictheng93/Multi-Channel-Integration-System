@@ -75,7 +75,7 @@ vi.mock('@/services/websocket-access-revocation', async importOriginal => ({
 }))
 
 import authHandler from '@/modules/auth/handlers/auth-main'
-import passwordHandler from '@/modules/teams/handlers/password'
+import passwordHandler, { changePasswordHandler } from '@/modules/teams/handlers/password'
 import { UserConnection } from '@/durable-objects/UserConnection'
 import { RoomConnectionManager } from '@/durable-objects/services/room-connection-manager'
 
@@ -90,7 +90,7 @@ function app() {
   const a = new Hono<{ Bindings: Bindings }>()
   a.use('*', async (c, next) => { c.env = env; await next() })
   a.route('/api/auth', authHandler)
-  a.route('/api/auth', passwordHandler)
+  a.route('/api/auth', changePasswordHandler)
   a.route('/api/members', passwordHandler)
   return a
 }

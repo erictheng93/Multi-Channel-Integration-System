@@ -30,8 +30,6 @@ import { realtimeDashboardHandler } from '@modules/analytics/handlers/realtime-d
 import reportsHandler from '@modules/reports/handlers/reports-main';
 import delayedMessageBufferHandler from '@modules/delayed-message/handlers/delayed-message-buffer';
 import websocketAnalyticsHandler from '@modules/websocket/handlers/websocket-analytics-main';
-import userExperienceHandler from '@modules/system/handlers/user-experience-main';
-import phase2AuthHandler from '@modules/auth/handlers/phase2-auth-management';
 import alertConfigHandler from '@modules/system/handlers/alert-config-management';
 import dataOptimizationHandler from '@modules/system/handlers/data-optimization-main';
 import webhookRouter from '@modules/integrations/handlers/webhook';
@@ -337,24 +335,6 @@ const advancedFeaturesGroup = createRouteGroup({
       healthCheck: '/health'
     }),
     createRouteModule({
-      name: 'user-experience',
-      path: '/user-experience',
-      handler: userExperienceHandler,
-      description: 'User Experience Management',
-      version: '1.0.0',
-      dependencies: ['auth'],
-      healthCheck: '/health'
-    }),
-    createRouteModule({
-      name: 'phase2-auth',
-      path: '/phase2-auth',
-      handler: phase2AuthHandler,
-      description: 'Phase 2 Authentication Management',
-      version: '2.0.0',
-      dependencies: ['auth'],
-      healthCheck: '/health'
-    }),
-    createRouteModule({
       name: 'alert-config',
       path: '/alert-config',
       handler: alertConfigHandler,
@@ -410,19 +390,6 @@ export const routeGroups: RouteGroup[] = [
   advancedFeaturesGroup,
   webhookGroup
 ];
-
-/**
- * Route configuration summary
- */
-export const routeConfigStats = {
-  totalGroups: routeGroups.length,
-  totalModules: routeGroups.reduce((sum, group) => sum + group.modules.length, 0),
-  modulesByGroup: routeGroups.map(group => ({
-    name: group.name,
-    count: group.modules.length,
-    modules: group.modules.map(m => m.name)
-  }))
-};
 
 /**
  * Build module dependency graph
