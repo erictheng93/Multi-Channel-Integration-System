@@ -940,15 +940,15 @@ const failedReason = computed(() => {
 </script>
 
 <style scoped>
+  /* Import extracted CSS modules. @import must stay first: CSS drops an @import that follows any rule. */
+  @import '@/styles/components/message-bubble/index.css';
+
 .failed-reason {
   max-width: 240px;
   font-size: 12px;
   line-height: 1.35;
   color: var(--ui-red-ink);
 }
-
-  /* Import extracted CSS modules */
-  @import '@/styles/components/message-bubble/index.css';
 
   .history-badge {
     display: inline-flex;
