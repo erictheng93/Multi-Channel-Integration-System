@@ -33,37 +33,6 @@ export interface IntegrationLastTest {
 }
 
 /**
- * LINE integration configuration
- */
-export interface LineIntegration {
-  channelId: string
-  channelSecret: string
-  accessToken: string
-  status: IntegrationStatus
-  lastTest?: IntegrationLastTest | null
-}
-
-/**
- * Facebook integration configuration
- */
-export interface FacebookIntegration {
-  appId: string
-  appSecret: string
-  pageId: string
-  pageToken: string
-  status: IntegrationStatus
-  lastTest?: IntegrationLastTest | null
-}
-
-/**
- * All integration settings
- */
-export interface IntegrationSettings {
-  line: LineIntegration
-  facebook: FacebookIntegration
-}
-
-/**
  * Advanced system configuration
  */
 export interface AdvancedSettings {
@@ -83,7 +52,6 @@ export interface AdvancedSettings {
  */
 export interface SystemSettings {
   general: GeneralSettings
-  integrations: IntegrationSettings
   advanced: AdvancedSettings
 }
 
@@ -92,14 +60,9 @@ export interface SystemSettings {
 // ============================================================================
 
 /**
- * Integration connection status
- */
-export type IntegrationStatus = 'connected' | 'disconnected' | 'error'
-
-/**
  * Settings tab identifiers
  */
-export type SettingsTab = 'general' | 'integrations' | 'advanced' | 'system'
+export type SettingsTab = 'general' | 'advanced' | 'system'
 
 /**
  * Message types for user feedback
@@ -117,27 +80,6 @@ export interface SettingsResponse {
   success: boolean
   data?: Partial<SystemSettings>
   message?: string
-}
-
-/**
- * Credentials API response
- */
-export interface CredentialsResponse {
-  success: boolean
-  data?: {
-    line?: Partial<LineIntegration>
-    facebook?: Partial<FacebookIntegration>
-  }
-  message?: string
-}
-
-/**
- * Integration test result
- */
-export interface IntegrationTestResult {
-  success: boolean
-  status: IntegrationStatus
-  message: string
 }
 
 /**
@@ -168,15 +110,6 @@ export interface TabConfig {
   icon: Component
 }
 
-/**
- * Integration status class names
- */
-export interface StatusClasses {
-  'status-connected': boolean
-  'status-disconnected': boolean
-  'status-error': boolean
-}
-
 // ============================================================================
 // Form Data Types
 // ============================================================================
@@ -189,25 +122,6 @@ export interface GeneralSettingsFormData {
   contactEmail: string
   timezone: string
   language: string
-}
-
-/**
- * LINE integration form data
- */
-export interface LineIntegrationFormData {
-  channelId: string
-  channelSecret: string
-  accessToken: string
-}
-
-/**
- * Facebook integration form data
- */
-export interface FacebookIntegrationFormData {
-  appId: string
-  appSecret: string
-  pageId: string
-  pageToken: string
 }
 
 /**
@@ -249,15 +163,8 @@ export interface SystemSettingsState {
  * Save settings event payload
  */
 export interface SaveSettingsPayload {
-  type: 'general' | 'line' | 'facebook' | 'advanced'
-  data: GeneralSettingsFormData | LineIntegrationFormData | FacebookIntegrationFormData | AdvancedSettingsFormData
-}
-
-/**
- * Test integration event payload
- */
-export interface TestIntegrationPayload {
-  platform: 'line' | 'facebook'
+  type: 'general' | 'advanced'
+  data: GeneralSettingsFormData | AdvancedSettingsFormData
 }
 
 // ============================================================================

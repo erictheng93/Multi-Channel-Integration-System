@@ -7,7 +7,5 @@
  */
 
 export { default as GeneralSettingsPage } from './GeneralSettingsPage.vue'
-export { default as LineIntegrationPage } from './LineIntegrationPage.vue'
-export { default as FacebookIntegrationPage } from './FacebookIntegrationPage.vue'
 export { default as AdvancedSettingsPage } from './AdvancedSettingsPage.vue'
 export { default as SystemHealthPage } from './SystemHealthPage.vue'

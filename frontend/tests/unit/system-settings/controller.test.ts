@@ -4,7 +4,6 @@
  * Tests for useSystemSettingsController composable
  * Covers all business logic, state management, and API interactions
  *
- * Total: 45 tests
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -16,18 +15,9 @@ vi.mock('@/api/system', () => ({
   systemApi: {
     getSettings: vi.fn(),
     updateSettings: vi.fn(),
-    healthCheck: vi.fn(),
-    testIntegration: vi.fn()
-  },
-  credentialsApi: {
-    getAllCredentials: vi.fn(),
-    clearPlatformCredentials: vi.fn(),
-    storeCredential: vi.fn()
+    healthCheck: vi.fn()
   }
 }))
-
-// Credentials API is exported from system.ts
-// No separate credentials mock needed
 
 vi.mock('vue-i18n', () => ({
   useI18n: () => ({
@@ -40,25 +30,12 @@ vi.mock('vue-i18n', () => ({
   }))
 }))
 
-// Create mock confirm functions that we can reference (new API: showDanger/showWarning)
-const confirmMock = {
-  showDanger: vi.fn().mockResolvedValue(true),
-  showWarning: vi.fn().mockResolvedValue(true),
-  showConfirm: vi.fn().mockResolvedValue(true),
-  showInfo: vi.fn().mockResolvedValue(true)
-}
-
-// Mock confirm dialog with all confirmation types
-vi.mock('@/composables/useConfirmDialog', () => ({
-  useConfirmDialog: () => confirmMock
-}))
-
 describe('System Settings Controller', () => {
   let controller: ReturnType<typeof useSystemSettingsController>
 
   beforeEach(async () => {
     // Setup default mocks for all API methods
-    const { systemApi, credentialsApi } = await import('@/api/system')
+    const { systemApi } = await import('@/api/system')
 
     vi.mocked(systemApi.getSettings).mockResolvedValue({
       success: true,
@@ -68,10 +45,6 @@ describe('System Settings Controller', () => {
           contactEmail: 'test@example.com',
           timezone: 'Asia/Taipei',
           language: 'zh-TW'
-        },
-        integrations: {
-          line: { channelId: '', channelSecret: '', accessToken: '', status: 'disconnected' },
-          facebook: { appId: '', appSecret: '', pageId: '', pageToken: '', status: 'disconnected' }
         },
         advanced: {
           messageQueueSize: 100,
@@ -85,23 +58,8 @@ describe('System Settings Controller', () => {
       } as SystemSettings
     })
 
-    vi.mocked(credentialsApi.getAllCredentials).mockResolvedValue({
-      success: true,
-      data: {
-        line: { channelId: '', channelSecret: '', accessToken: '' },
-        facebook: { appId: '', appSecret: '', pageId: '', pageToken: '' }
-      }
-    })
-
     vi.mocked(systemApi.updateSettings).mockResolvedValue({ success: true })
-    vi.mocked(systemApi.testIntegration).mockResolvedValue({
-      success: true,
-      data: { status: 'connected', message: 'OK' }
-    })
     vi.mocked(systemApi.healthCheck).mockResolvedValue({ success: true })
-    vi.mocked(credentialsApi.clearPlatformCredentials).mockResolvedValue({ success: true })
-    vi.mocked(credentialsApi.storeCredential).mockResolvedValue({ success: true })
-
     controller = useSystemSettingsController()
   })
 
@@ -113,7 +71,6 @@ describe('System Settings Controller', () => {
     it('should initialize with default state values', () => {
       expect(controller.loading.value).toBe(false)
       expect(controller.saving.value).toBe(false)
-      expect(controller.testing.value).toBe(false)
       expect(controller.processing.value).toBe(false)
       expect(controller.activeTab.value).toBe('general')
     })
@@ -121,16 +78,14 @@ describe('System Settings Controller', () => {
     it('should have valid tabs configuration', () => {
       const tabs = controller.tabs.value
 
-      expect(tabs).toHaveLength(4)
+      expect(tabs).toHaveLength(3)
       expect(tabs[0].key).toBe('general')
-      expect(tabs[1].key).toBe('integrations')
-      expect(tabs[2].key).toBe('advanced')
-      expect(tabs[3].key).toBe('system')
+      expect(tabs[1].key).toBe('advanced')
+      expect(tabs[2].key).toBe('system')
     })
 
     it('should initialize settings with default values', () => {
       expect(controller.settings.general).toBeDefined()
-      expect(controller.settings.integrations).toBeDefined()
       expect(controller.settings.advanced).toBeDefined()
     })
 
@@ -181,18 +136,6 @@ describe('System Settings Controller', () => {
       expect(controller.saving.value).toBe(false)
     })
 
-    it('should update testing state correctly', async () => {
-      const { systemApi } = await import('@/api/system')
-      vi.mocked(systemApi.testIntegration).mockImplementation(() => {
-        expect(controller.testing.value).toBe(true)
-        return Promise.resolve({ success: true, data: { status: 'connected', message: 'OK' } })
-      })
-
-      await controller.testLineIntegration()
-
-      expect(controller.testing.value).toBe(false)
-    })
-
   })
 
   describe('Data Loading', () => {
@@ -204,21 +147,6 @@ describe('System Settings Controller', () => {
           contactEmail: 'test@example.com',
           timezone: 'Asia/Taipei',
           language: 'zh-TW'
-        },
-        integrations: {
-          line: {
-            channelId: '',
-            channelSecret: '',
-            accessToken: '',
-            status: 'disconnected'
-          },
-          facebook: {
-            appId: '',
-            appSecret: '',
-            pageId: '',
-            pageToken: '',
-            status: 'disconnected'
-          }
         },
         advanced: {
           messageQueueSize: 100,
@@ -274,73 +202,6 @@ describe('System Settings Controller', () => {
       expect(controller.messageType.value).toBe('error')
     })
 
-    it('should save LINE settings successfully', async () => {
-      const { systemApi } = await import('@/api/system')
-      vi.mocked(systemApi.updateSettings).mockResolvedValue({ success: true })
-
-      // Set up valid LINE settings data - the function requires all fields to be filled
-      controller.settings.integrations.line = {
-        channelId: 'test-channel-id',
-        channelSecret: 'test-channel-secret',
-        accessToken: 'test-access-token',
-        status: 'disconnected'
-      }
-
-      await controller.saveLineSettings()
-
-      expect(systemApi.updateSettings).toHaveBeenCalledWith(
-        expect.objectContaining({
-          integrations: expect.objectContaining({
-            line: expect.any(Object)
-          })
-        })
-      )
-      expect(controller.messageType.value).toBe('success')
-    })
-
-    it('should handle LINE settings save error', async () => {
-      const { systemApi } = await import('@/api/system')
-      vi.mocked(systemApi.updateSettings).mockRejectedValue(new Error('Save failed'))
-
-      await controller.saveLineSettings()
-
-      expect(controller.messageType.value).toBe('error')
-    })
-
-    it('should save Facebook settings successfully', async () => {
-      const { systemApi } = await import('@/api/system')
-      vi.mocked(systemApi.updateSettings).mockResolvedValue({ success: true })
-
-      // Set up valid Facebook settings data - the function requires all fields to be filled
-      controller.settings.integrations.facebook = {
-        appId: 'test-app-id',
-        appSecret: 'test-app-secret',
-        pageId: 'test-page-id',
-        pageToken: 'test-page-token',
-        status: 'disconnected'
-      }
-
-      await controller.saveFacebookSettings()
-
-      expect(systemApi.updateSettings).toHaveBeenCalledWith(
-        expect.objectContaining({
-          integrations: expect.objectContaining({
-            facebook: expect.any(Object)
-          })
-        })
-      )
-      expect(controller.messageType.value).toBe('success')
-    })
-
-    it('should handle Facebook settings save error', async () => {
-      const { systemApi } = await import('@/api/system')
-      vi.mocked(systemApi.updateSettings).mockRejectedValue(new Error('Save failed'))
-
-      await controller.saveFacebookSettings()
-
-      expect(controller.messageType.value).toBe('error')
-    })
-
     it('should save advanced settings successfully', async () => {
       const { systemApi } = await import('@/api/system')
       vi.mocked(systemApi.updateSettings).mockResolvedValue({ success: true })
@@ -358,158 +219,6 @@ describe('System Settings Controller', () => {
       await controller.saveAdvancedSettings()
 
       expect(controller.messageType.value).toBe('error')
-    })
-  })
-
-  describe('Integration Testing', () => {
-    it('should test LINE integration successfully', async () => {
-      const { systemApi } = await import('@/api/system')
-      vi.mocked(systemApi.testIntegration).mockResolvedValue({
-        success: true,
-        data: {
-          status: 'connected',
-          message: 'Connection successful'
-        }
-      })
-
-      // Set up valid LINE settings data - required for test to call API
-      controller.settings.integrations.line = {
-        channelId: 'test-channel-id',
-        channelSecret: 'test-channel-secret',
-        accessToken: 'test-access-token',
-        status: 'disconnected'
-      }
-
-      await controller.testLineIntegration()
-
-      expect(systemApi.testIntegration).toHaveBeenCalledWith('line', expect.any(Object))
-      expect(controller.settings.integrations.line.status).toBe('connected')
-    })
-
-    it('should handle LINE integration test failure', async () => {
-      const { systemApi } = await import('@/api/system')
-      vi.mocked(systemApi.testIntegration).mockResolvedValue({
-        success: false,
-        data: {
-          status: 'error',
-          message: 'Connection failed'
-        }
-      })
-
-      // Set up valid LINE settings data - required for test to call API
-      controller.settings.integrations.line = {
-        channelId: 'test-channel-id',
-        channelSecret: 'test-channel-secret',
-        accessToken: 'test-access-token',
-        status: 'disconnected'
-      }
-
-      await controller.testLineIntegration()
-
-      expect(controller.settings.integrations.line.status).toBe('error')
-    })
-
-    it('should test Facebook integration successfully', async () => {
-      const { systemApi } = await import('@/api/system')
-      vi.mocked(systemApi.testIntegration).mockResolvedValue({
-        success: true,
-        data: {
-          status: 'connected',
-          message: 'Connection successful'
-        }
-      })
-
-      // Set up valid Facebook settings data - required for test to call API
-      controller.settings.integrations.facebook = {
-        appId: 'test-app-id',
-        appSecret: 'test-app-secret',
-        pageId: 'test-page-id',
-        pageToken: 'test-page-token',
-        status: 'disconnected'
-      }
-
-      await controller.testFacebookIntegration()
-
-      expect(systemApi.testIntegration).toHaveBeenCalledWith('facebook', expect.any(Object))
-      expect(controller.settings.integrations.facebook.status).toBe('connected')
-    })
-
-    it('should handle Facebook integration test failure', async () => {
-      const { systemApi } = await import('@/api/system')
-      vi.mocked(systemApi.testIntegration).mockResolvedValue({
-        success: false,
-        data: {
-          status: 'error',
-          message: 'Connection failed'
-        }
-      })
-
-      // Set up valid Facebook settings data - required for test to call API
-      controller.settings.integrations.facebook = {
-        appId: 'test-app-id',
-        appSecret: 'test-app-secret',
-        pageId: 'test-page-id',
-        pageToken: 'test-page-token',
-        status: 'disconnected'
-      }
-
-      await controller.testFacebookIntegration()
-
-      expect(controller.settings.integrations.facebook.status).toBe('error')
-    })
-  })
-
-  describe('Credentials Management', () => {
-    it('should clear LINE credentials with confirmation', async () => {
-      const { credentialsApi } = await import('@/api/system')
-      vi.mocked(credentialsApi.clearPlatformCredentials).mockResolvedValue({ success: true })
-
-      await controller.clearLineCredentials()
-
-      expect(credentialsApi.clearPlatformCredentials).toHaveBeenCalledWith('line')
-    })
-
-    it('should clear Facebook credentials with confirmation', async () => {
-      const { credentialsApi } = await import('@/api/system')
-      vi.mocked(credentialsApi.clearPlatformCredentials).mockResolvedValue({ success: true })
-
-      await controller.clearFacebookCredentials()
-
-      expect(credentialsApi.clearPlatformCredentials).toHaveBeenCalledWith('facebook')
-    })
-
-    it('should clear local state after clearing credentials', async () => {
-      const { credentialsApi } = await import('@/api/system')
-
-      vi.mocked(credentialsApi.clearPlatformCredentials).mockResolvedValue({ success: true })
-
-      // Set up some initial credentials data
-      controller.settings.integrations.line = {
-        channelId: 'test-channel',
-        channelSecret: 'test-secret',
-        accessToken: 'test-token',
-        status: 'connected'
-      }
-
-      await controller.clearLineCredentials()
-
-      // The implementation clears local state directly without reloading from API
-      expect(controller.settings.integrations.line.channelId).toBe('')
-      expect(controller.settings.integrations.line.channelSecret).toBe('')
-      expect(controller.settings.integrations.line.accessToken).toBe('')
-      expect(controller.settings.integrations.line.status).toBe('disconnected')
-    })
-
-    it('should not clear credentials if user cancels confirmation', async () => {
-      const { credentialsApi } = await import('@/api/system')
-
-      // Override showDanger to return false for this test
-      confirmMock.showDanger.mockResolvedValueOnce(false)
-
-      await controller.clearLineCredentials()
-
-      // Should not call API because confirmation was cancelled
-      expect(credentialsApi.clearPlatformCredentials).not.toHaveBeenCalled()
     })
   })
 

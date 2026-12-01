@@ -26,12 +26,7 @@ vi.mock('@/api/system', () => ({
   systemApi: {
     getSettings: vi.fn(),
     updateSettings: vi.fn(),
-    healthCheck: vi.fn(),
-    testIntegration: vi.fn()
-  },
-  credentialsApi: {
-    getAllCredentials: vi.fn(),
-    clearPlatformCredentials: vi.fn()
+    healthCheck: vi.fn()
   }
 }))
 
@@ -45,16 +40,6 @@ vi.mock('vue-i18n', () => ({
       t: (key: string) => key
     }
   }))
-}))
-
-// Mock confirm dialog with all confirmation types (new API: showDanger/showWarning)
-vi.mock('@/composables/useConfirmDialog', () => ({
-  useConfirmDialog: () => ({
-    showConfirm: vi.fn().mockResolvedValue(true),
-    showDanger: vi.fn().mockResolvedValue(true),
-    showWarning: vi.fn().mockResolvedValue(true),
-    showInfo: vi.fn().mockResolvedValue(true)
-  })
 }))
 
 /**
@@ -73,17 +58,6 @@ function createTestRouter(_initialRoute = '/settings/general') {
             path: 'general',
             name: 'SettingsGeneral',
             component: () => import('@/components/system-settings/pages/GeneralSettingsPage.vue')
-          },
-          { path: 'integrations', redirect: '/settings/integrations/line' },
-          {
-            path: 'integrations/line',
-            name: 'SettingsIntegrationsLine',
-            component: () => import('@/components/system-settings/pages/LineIntegrationPage.vue')
-          },
-          {
-            path: 'integrations/facebook',
-            name: 'SettingsIntegrationsFacebook',
-            component: () => import('@/components/system-settings/pages/FacebookIntegrationPage.vue')
           },
           {
             path: 'advanced',
@@ -110,21 +84,6 @@ describe('SystemSettings Integration Tests', () => {
       timezone: 'Asia/Taipei',
       language: 'zh-TW'
     },
-    integrations: {
-      line: {
-        channelId: 'test-channel',
-        channelSecret: 'test-secret',
-        accessToken: 'test-token',
-        status: 'connected'
-      },
-      facebook: {
-        appId: 'test-app',
-        appSecret: 'test-secret',
-        pageId: 'test-page',
-        pageToken: 'test-token',
-        status: 'disconnected'
-      }
-    },
     advanced: {
       messageQueueSize: 100,
       messageTimeout: 5000,
@@ -137,26 +96,14 @@ describe('SystemSettings Integration Tests', () => {
   }
 
   beforeEach(async () => {
-    const { systemApi, credentialsApi } = await import('@/api/system')
+    const { systemApi } = await import('@/api/system')
 
     vi.mocked(systemApi.getSettings).mockResolvedValue({
       success: true,
       data: mockSettings
     })
 
-    vi.mocked(credentialsApi.getAllCredentials).mockResolvedValue({
-      success: true,
-      data: {}
-    })
-
     vi.mocked(systemApi.updateSettings).mockResolvedValue({ success: true })
-    vi.mocked(systemApi.testIntegration).mockResolvedValue({
-      success: true,
-      data: {
-        status: 'connected',
-        message: 'OK'
-      }
-    })
   })
 
   it('should load and display settings on mount', async () => {
@@ -186,11 +133,10 @@ describe('SystemSettings Integration Tests', () => {
     // Initial route should show general page
     expect(wrapper.findComponent({ name: 'GeneralSettingsForm' }).exists()).toBe(true)
 
-    // Navigate to LINE integration
-    await router.push('/settings/integrations/line')
+    await router.push('/settings/advanced')
     await flushPromises()
 
-    expect(wrapper.findComponent({ name: 'LineIntegrationForm' }).exists()).toBe(true)
+    expect(wrapper.findComponent({ name: 'AdvancedSettingsForm' }).exists()).toBe(true)
   })
 
   it('should save general settings successfully', async () => {

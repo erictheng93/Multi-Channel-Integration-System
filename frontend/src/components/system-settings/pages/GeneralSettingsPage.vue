@@ -116,7 +116,6 @@ onMounted(async () => {
 })
 
 const HEALTH_PATH = SETTINGS_SECTIONS.find(s => s.key === 'health')?.path ?? '/settings/maintenance/health'
-const LINE_ICON = SETTINGS_SECTIONS.find(s => s.key === 'line')?.icon ?? ''
 const BACKUP_ICON = '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>'
 
 /** One line for "does anything need me?": the plain health verdict, with the on-demand LINE webhook called out */
@@ -171,17 +170,6 @@ const ribbonEvents = computed<RibbonEvent[]>(() => {
       what: '自動備份完成',
       icon: BACKUP_ICON,
       tone: 'green',
-    })
-  }
-  const test = controller.settings.integrations.line.lastTest
-  if (test) {
-    const ok = test.status === 'success'
-    out.push({
-      key: 'line-test',
-      at: new Date(test.testedAt).getTime(),
-      what: ok ? 'LINE 連線測試成功' : 'LINE 連線測試失敗',
-      icon: LINE_ICON,
-      tone: ok ? 'green' : 'red',
     })
   }
   if (schedule.value) {

@@ -11,7 +11,7 @@
       <!-- Step Indicator -->
       <div class="step-indicator">
         <div
-          v-for="step in steps"
+          v-for="step in visibleSteps"
           :key="step.id"
           class="step"
           :class="{
@@ -42,7 +42,7 @@
 
         <div class="platform-selector">
           <div
-            v-for="platform in platforms"
+            v-for="platform in pickerPlatforms"
             :key="platform.value"
             class="platform-card"
             :class="{ selected: formData.platform === platform.value }"
@@ -70,8 +70,32 @@
           配置頻道
         </h4>
         <p class="step-description">
-          請輸入 {{ selectedPlatformName }} 頻道的配置資訊
+          {{ formData.platform === 'shopee' ? '選擇團隊後前往蝦皮授權' : `請輸入 ${selectedPlatformName} 頻道的配置資訊` }}
         </p>
+
+        <!-- Shopee: no credential form (partner keys are server-side); pick the team, then authorize on Shopee -->
+        <div
+          v-if="formData.platform === 'shopee'"
+          class="config-form"
+        >
+          <div class="form-group">
+            <label for="shopee-team">團隊</label>
+            <select
+              id="shopee-team"
+              v-model.number="shopeeTeamId"
+              class="form-input"
+            >
+              <option
+                v-for="t in teamStore.teams"
+                :key="t.id"
+                :value="t.id"
+              >
+                {{ t.name }}
+              </option>
+            </select>
+            <span class="form-hint">選擇要接收這家商店訊息的團隊，接著會前往蝦皮完成授權。</span>
+          </div>
+        </div>
 
         <!-- LINE Configuration -->
         <div
@@ -322,7 +346,16 @@
       </button>
 
       <button
-        v-if="currentStep < 3"
+        v-if="isShopeeStep"
+        class="btn btn-primary"
+        :disabled="!shopeeTeamId || shopeeBusy"
+        @click="authorizeShopee"
+      >
+        前往蝦皮授權
+      </button>
+
+      <button
+        v-else-if="currentStep < 3"
         class="btn btn-primary"
         :disabled="!canProceed || isVerifying"
         @click="nextStep"
@@ -331,7 +364,7 @@
       </button>
 
       <button
-        v-if="currentStep === 3"
+        v-if="currentStep === 3 && !isShopeeStep"
         class="btn btn-primary"
         :disabled="isSubmitting || isVerifying"
         @click="handleSubmit"
@@ -355,6 +388,9 @@
 import { ref, computed, watch } from 'vue'
 import Modal from '@/components/ui/Modal.vue'
 import { channelsApi } from '@/api/channels'
+import { startShopeeAuthorization } from '@/composables/useShopeeChannel'
+import { useTeamStore } from '@/stores/team'
+import toast from '@/composables/useToast'
 import type { ChannelPlatform, CreateChannelRequest, ChannelIntegration } from '@/api/channels'
 
 interface Props {
@@ -415,8 +451,14 @@ const steps = [
   { id: 3, label: '驗證完成' }
 ]
 
-// Platform Options
+// Platform Options (all known platforms, for naming existing channels)
 const platforms = [
+  {
+    value: 'shopee' as ChannelPlatform,
+    name: '蝦皮',
+    icon: '',
+    description: '蝦皮購物商店（OAuth 授權）'
+  },
   {
     value: 'line' as ChannelPlatform,
     name: 'LINE',
@@ -437,7 +479,17 @@ const platforms = [
   }
 ]
 
+// Only Shopee works end to end for new channels: LINE runs on server secrets, Facebook/WhatsApp have no webhook route
+const pickerPlatforms = platforms.filter(p => p.value === 'shopee')
+
+const teamStore = useTeamStore()
+const shopeeTeamId = ref(0)
+const shopeeBusy = ref(false)
+
 // Computed
+const isShopeeStep = computed(() => currentStep.value === 2 && formData.value.platform === 'shopee' && !isEditMode.value)
+const visibleSteps = computed(() => formData.value.platform === 'shopee' ? steps.slice(0, 2) : steps)
+
 const isEditMode = computed(() => !!props.channel)
 
 const selectedPlatformName = computed(() => {
@@ -473,10 +525,24 @@ const selectPlatform = (platform: ChannelPlatform) => {
   formData.value.platform = platform
 }
 
-const nextStep = () => {
+const nextStep = async () => {
   if (currentStep.value < 3) {
     currentStep.value++
     errorMessage.value = ''
+    if (formData.value.platform === 'shopee' && !isEditMode.value) {
+      if (teamStore.teams.length === 0) { await teamStore.loadTeams() }
+      if (!shopeeTeamId.value) { shopeeTeamId.value = teamStore.teams[0]?.id ?? 0 }
+    }
+  }
+}
+
+const authorizeShopee = async () => {
+  shopeeBusy.value = true
+  try {
+    await startShopeeAuthorization(shopeeTeamId.value)
+  } catch (error) {
+    shopeeBusy.value = false
+    toast.error('無法前往蝦皮授權', error instanceof Error ? error.message : undefined)
   }
 }
 
@@ -624,6 +690,8 @@ const handleClose = () => {
 const resetForm = () => {
   currentStep.value = 1
   formData.value = { platform: null, description: '' }
+  shopeeTeamId.value = 0
+  shopeeBusy.value = false
   lineConfig.value = { channelId: '', channelAccessToken: '', channelSecret: '' }
   facebookConfig.value = { pageId: '', accessToken: '', appSecret: '' }
   whatsappConfig.value = { phoneNumber: '', businessAccountId: '', accessToken: '' }

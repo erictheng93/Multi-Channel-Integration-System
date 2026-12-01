@@ -8,21 +8,17 @@
  */
 
 import { ref, reactive, computed, onUnmounted, getCurrentInstance } from 'vue'
-import { systemApi, credentialsApi } from '@/api/system'
-import { SettingsIcon, IntegrationIcon, AdvancedIcon, SystemIcon } from '@/components/icons'
+import { systemApi } from '@/api/system'
+import { SettingsIcon, AdvancedIcon, SystemIcon } from '@/components/icons'
 import { useI18n } from '@/composables/useI18n'
-import { useConfirmDialog } from '@/composables/useConfirmDialog'
 import { createLogger } from '@/utils/logger'
 import type { systemApi as SystemApiType } from '@/api/system'
-import type { CredentialsStatus, MaskedCredential } from '@shared/api-contracts/system'
 import type {
-  IntegrationLastTest,
   SystemSettings,
   AdvancedSettings,
   SettingsTab,
   MessageType,
-  TabConfig,
-  StatusClasses
+  TabConfig
 } from '@/types/system-settings'
 
 type HealthData = NonNullable<Awaited<ReturnType<typeof SystemApiType.healthCheck>>['data']>
@@ -83,7 +79,6 @@ export function useSystemSettingsController() {
   // ============================================================================
 
   const { t } = useI18n()
-  const { showDanger } = useConfirmDialog()
 
   // ============================================================================
   // State Management
@@ -95,10 +90,6 @@ export function useSystemSettingsController() {
   /** Saving state for save operations */
   const saving = ref(false)
 
-  /** Testing state for integration tests */
-  const testing = ref(false)
-  // Server-reported state of stored credentials (configured / last4). Secrets themselves never reach the browser.
-  const credentialStatus = ref<CredentialsStatus | null>(null)
 
   /** Processing state for system operations */
   const processing = ref(false)
@@ -142,21 +133,6 @@ export function useSystemSettingsController() {
       timezone: 'Asia/Taipei',
       language: 'zh-TW'
     },
-    integrations: {
-      line: {
-        channelId: '',
-        channelSecret: '',
-        accessToken: '',
-        status: 'disconnected'
-      },
-      facebook: {
-        appId: '',
-        appSecret: '',
-        pageId: '',
-        pageToken: '',
-        status: 'disconnected'
-      }
-    },
     advanced: {
       messageQueueSize: 1000,
       messageTimeout: 30000,
@@ -178,34 +154,9 @@ export function useSystemSettingsController() {
    */
   const tabs = computed<TabConfig[]>(() => [
     { key: 'general', label: t('systemSettings.tabs.general'), icon: SettingsIcon },
-    { key: 'integrations', label: t('systemSettings.tabs.integrations'), icon: IntegrationIcon },
     { key: 'advanced', label: t('systemSettings.tabs.advanced'), icon: AdvancedIcon },
     { key: 'system', label: t('systemSettings.tabs.system'), icon: SystemIcon }
   ])
-
-  /**
-   * LINE integration status classes
-   */
-  const lineStatus = computed<StatusClasses>(() => {
-    const status = settings.integrations.line?.status
-    return {
-      'status-connected': status === 'connected',
-      'status-disconnected': status === 'disconnected',
-      'status-error': status === 'error'
-    }
-  })
-
-  /**
-   * Facebook integration status classes
-   */
-  const facebookStatus = computed<StatusClasses>(() => {
-    const status = settings.integrations.facebook?.status
-    return {
-      'status-connected': status === 'connected',
-      'status-disconnected': status === 'disconnected',
-      'status-error': status === 'error'
-    }
-  })
 
   /**
    * Development environment flag
@@ -236,38 +187,6 @@ export function useSystemSettingsController() {
             normalizeAdvancedSettings(settingsResponse.data.advanced)
           )
         }
-        // Only merge status, not entire structure
-        if (settingsResponse.data.integrations?.line?.status) {
-          settings.integrations.line.status = settingsResponse.data.integrations.line.status
-        }
-        if (settingsResponse.data.integrations?.facebook?.status) {
-          settings.integrations.facebook.status = settingsResponse.data.integrations.facebook.status
-        }
-        settings.integrations.line.lastTest = settingsResponse.data.integrations?.line?.lastTest ?? null
-        settings.integrations.facebook.lastTest = settingsResponse.data.integrations?.facebook?.lastTest ?? null
-      }
-
-      // Load credentials data
-      const credentialsResponse = await credentialsApi.getAllCredentials()
-      if (credentialsResponse.success && credentialsResponse.data) {
-        // Ensure structures exist
-        if (!settings.integrations) {
-          settings.integrations = {
-            line: { channelId: '', channelSecret: '', accessToken: '', status: 'disconnected' },
-            facebook: { appId: '', appSecret: '', pageId: '', pageToken: '', status: 'disconnected' }
-          }
-        }
-
-        if (!settings.integrations.line) {
-          settings.integrations.line = { channelId: '', channelSecret: '', accessToken: '', status: 'disconnected' }
-        }
-        if (!settings.integrations.facebook) {
-          settings.integrations.facebook = { appId: '', appSecret: '', pageId: '', pageToken: '', status: 'disconnected' }
-        }
-
-        // Secrets are never sent to the browser: the form fields stay empty and hold only values the
-        // user types. The server reports just configured/last4 per field.
-        credentialStatus.value = credentialsResponse.data
       }
 
       frontendLogger.debug('Loaded settings:', settings)
@@ -314,164 +233,6 @@ export function useSystemSettingsController() {
     }
   }
 
-  const LINE_FIELDS = ['channelId', 'channelSecret', 'accessToken'] as const
-  const FACEBOOK_FIELDS = ['appId', 'appSecret', 'pageId', 'pageToken'] as const
-
-  /** A value is only "replaced" when the user typed something that is not a masked placeholder. */
-  function isReplacement(value: string | undefined): value is string {
-    const trimmed = (value ?? '').trim()
-    return trimmed.length > 0 && !/^[•*]+/.test(trimmed)
-  }
-
-  /** Fields the user explicitly replaced, and fields that are neither replaced nor already stored. */
-  function collectCredentialEdits<K extends string>(
-    platform: 'line' | 'facebook',
-    fields: readonly K[],
-    values: Record<K, string>
-  ): { edits: Partial<Record<K, string>>; missing: K[] } {
-    const stored = credentialStatus.value?.[platform] as Record<string, MaskedCredential> | undefined
-    const edits: Partial<Record<K, string>> = {}
-    const missing: K[] = []
-    for (const field of fields) {
-      if (isReplacement(values[field])) {
-        edits[field] = values[field].trim()
-      } else if (!stored?.[field]?.configured) {
-        missing.push(field)
-      }
-    }
-    return { edits, missing }
-  }
-
-  /** Mirror the server-persisted result so the page can show "last tested ... N ms" without a reload. */
-  function recordLastTest(platform: 'line' | 'facebook', data: unknown): void {
-    const d = data as Partial<IntegrationLastTest> | undefined
-    if (!d || typeof d.latencyMs !== 'number' || typeof d.testedAt !== 'string') {
-      return
-    }
-    settings.integrations[platform].lastTest = {
-      status: d.status === 'success' ? 'success' : 'error',
-      message: d.message ?? '',
-      latencyMs: d.latencyMs,
-      testedAt: d.testedAt
-    }
-  }
-
-  /** Drops typed replacements: loadSettings() leaves the credential inputs alone, so 還原 must clear them */
-  function discardCredentialEdits(platform: 'line' | 'facebook'): void {
-    if (platform === 'line') {
-      LINE_FIELDS.forEach((field) => { settings.integrations.line[field] = '' })
-    } else {
-      FACEBOOK_FIELDS.forEach((field) => { settings.integrations.facebook[field] = '' })
-    }
-  }
-
-  async function refreshCredentialStatus(): Promise<void> {
-    const response = await credentialsApi.getAllCredentials()
-    if (response.success && response.data) {credentialStatus.value = response.data}
-  }
-
-  /**
-   * Save LINE integration settings
-   */
-  async function saveLineSettings(): Promise<void> {
-    try {
-      saving.value = true
-
-      // Ensure LINE settings structure exists
-      if (!settings.integrations?.line) {
-        showMessage('LINE 設定結構異常，請重新載入頁面', 'error')
-        return
-      }
-
-      const { edits, missing } = collectCredentialEdits('line', LINE_FIELDS, settings.integrations.line)
-
-      if (missing.length > 0) {
-        showMessage('請填寫完整的 LINE 設定資料', 'error')
-        return
-      }
-
-      // Only fields the user explicitly replaced are written; stored secrets are never echoed back.
-      const results = await Promise.all(
-        LINE_FIELDS.filter(f => edits[f] !== undefined).map(f =>
-          credentialsApi.storeCredential('line', f, edits[f] as string)
-        )
-      )
-
-      if (results.some(r => !r.success)) {
-        showMessage('部分 LINE 憑證儲存失敗', 'error')
-        return
-      }
-
-      for (const f of LINE_FIELDS) {settings.integrations.line[f] = ''}
-      await refreshCredentialStatus()
-
-      // Update integration status in system settings (no credentials)
-      await systemApi.updateSettings({
-        integrations: { line: { status: 'connected' } }
-      })
-      settings.integrations.line.status = 'connected'
-
-      showMessage('LINE 設定已儲存', 'success')
-    } catch (error) {
-      console.error('Failed to save LINE settings:', error)
-      const errorMessage = error instanceof Error ? error.message : '儲存 LINE 設定失敗'
-      showMessage(`儲存 LINE 設定失敗: ${errorMessage}`, 'error')
-    } finally {
-      saving.value = false
-    }
-  }
-
-  /**
-   * Save Facebook integration settings
-   */
-  async function saveFacebookSettings(): Promise<void> {
-    try {
-      saving.value = true
-
-      // Ensure Facebook settings structure exists
-      if (!settings.integrations?.facebook) {
-        showMessage('Facebook 設定結構異常，請重新載入頁面', 'error')
-        return
-      }
-
-      const { edits, missing } = collectCredentialEdits('facebook', FACEBOOK_FIELDS, settings.integrations.facebook)
-
-      if (missing.length > 0) {
-        showMessage('請填寫完整的 Facebook 設定資料', 'error')
-        return
-      }
-
-      // Only fields the user explicitly replaced are written; stored secrets are never echoed back.
-      const results = await Promise.all(
-        FACEBOOK_FIELDS.filter(f => edits[f] !== undefined).map(f =>
-          credentialsApi.storeCredential('facebook', f, edits[f] as string)
-        )
-      )
-
-      if (results.some(r => !r.success)) {
-        showMessage('部分 Facebook 憑證儲存失敗', 'error')
-        return
-      }
-
-      for (const f of FACEBOOK_FIELDS) {settings.integrations.facebook[f] = ''}
-      await refreshCredentialStatus()
-
-      // Update integration status in system settings (no credentials)
-      await systemApi.updateSettings({
-        integrations: { facebook: { status: 'connected' } }
-      })
-      settings.integrations.facebook.status = 'connected'
-
-      showMessage('Facebook 設定已儲存', 'success')
-    } catch (error) {
-      console.error('Failed to save Facebook settings:', error)
-      const errorMessage = error instanceof Error ? error.message : '儲存 Facebook 設定失敗'
-      showMessage(`儲存 Facebook 設定失敗: ${errorMessage}`, 'error')
-    } finally {
-      saving.value = false
-    }
-  }
-
   /**
    * Save advanced settings
    *
@@ -499,181 +260,6 @@ export function useSystemSettingsController() {
       console.error('Failed to save advanced settings:', error)
       const errorMessage = error instanceof Error ? error.message : t('systemSettings.messages.saveFailed')
       showMessage(`${t('systemSettings.messages.saveFailed')}: ${errorMessage}`, 'error')
-    } finally {
-      saving.value = false
-    }
-  }
-
-  // ============================================================================
-  // Integration Testing Methods
-  // ============================================================================
-
-  /**
-   * Test LINE integration connection
-   */
-  async function testLineIntegration(): Promise<void> {
-    try {
-      testing.value = true
-
-      if (!settings.integrations?.line) {
-        showMessage('LINE 設定結構異常', 'error')
-        return
-      }
-
-      const { edits, missing } = collectCredentialEdits('line', LINE_FIELDS, settings.integrations.line)
-
-      if (missing.length > 0) {
-        showMessage('請先填寫 LINE 設定資料', 'error')
-        return
-      }
-
-      // Unreplaced fields are omitted; the server falls back to the stored (encrypted) values.
-      const response = await systemApi.testIntegration('line', edits)
-
-      if (response.success) {
-        settings.integrations.line.status = 'connected'
-        recordLastTest('line', response.data)
-        showMessage('LINE 連線測試成功', 'success')
-      } else {
-        settings.integrations.line.status = 'error'
-        recordLastTest('line', response.data)
-        const errorMessage = response.error || response.message || 'LINE 連線測試失敗'
-        showMessage(errorMessage, 'error')
-      }
-    } catch (error) {
-      settings.integrations.line.status = 'error'
-      console.error('LINE integration test failed:', error)
-      const errorMessage = error instanceof Error ? error.message : 'LINE 連線測試失敗'
-      showMessage(`LINE 連線測試失敗: ${errorMessage}`, 'error')
-    } finally {
-      testing.value = false
-    }
-  }
-
-  /**
-   * Test Facebook integration connection
-   */
-  async function testFacebookIntegration(): Promise<void> {
-    try {
-      testing.value = true
-
-      if (!settings.integrations?.facebook) {
-        showMessage('Facebook 設定結構異常', 'error')
-        return
-      }
-
-      const { edits, missing } = collectCredentialEdits('facebook', FACEBOOK_FIELDS, settings.integrations.facebook)
-
-      if (missing.length > 0) {
-        showMessage('請先填寫 Facebook 設定資料', 'error')
-        return
-      }
-
-      // Unreplaced fields are omitted; the server falls back to the stored (encrypted) values.
-      const response = await systemApi.testIntegration('facebook', edits)
-
-      if (response.success) {
-        settings.integrations.facebook.status = 'connected'
-        recordLastTest('facebook', response.data)
-        showMessage('Facebook 連線測試成功', 'success')
-      } else {
-        settings.integrations.facebook.status = 'error'
-        recordLastTest('facebook', response.data)
-        const errorMessage = response.error || response.message || 'Facebook 連線測試失敗'
-        showMessage(errorMessage, 'error')
-      }
-    } catch (error) {
-      settings.integrations.facebook.status = 'error'
-      console.error('Facebook integration test failed:', error)
-      const errorMessage = error instanceof Error ? error.message : 'Facebook 連線測試失敗'
-      showMessage(`Facebook 連線測試失敗: ${errorMessage}`, 'error')
-    } finally {
-      testing.value = false
-    }
-  }
-
-  // ============================================================================
-  // Credentials Management Methods
-  // ============================================================================
-
-  /**
-   * Clear LINE credentials
-   */
-  async function clearLineCredentials(): Promise<void> {
-    try {
-      const confirmed = await showDanger('清除 LINE 憑證', '確定要清除 LINE 憑證嗎？此操作無法復原。', {
-        confirmText: '確定清除',
-        cancelText: '取消'
-      })
-
-      if (!confirmed) {
-        return
-      }
-
-      saving.value = true
-
-      const response = await credentialsApi.clearPlatformCredentials('line')
-
-      if (response.success) {
-        // Clear local state
-        settings.integrations.line = {
-          channelId: '',
-          channelSecret: '',
-          accessToken: '',
-          status: 'disconnected'
-        }
-        await refreshCredentialStatus().catch(() => undefined)
-        showMessage('LINE 憑證已清除', 'success')
-      } else {
-        const errorMessage = response.message || '清除 LINE 憑證失敗'
-        showMessage(errorMessage, 'error')
-      }
-    } catch (error) {
-      console.error('Failed to clear LINE credentials:', error)
-      const errorMessage = error instanceof Error ? error.message : '清除 LINE 憑證失敗'
-      showMessage(`清除 LINE 憑證失敗: ${errorMessage}`, 'error')
-    } finally {
-      saving.value = false
-    }
-  }
-
-  /**
-   * Clear Facebook credentials
-   */
-  async function clearFacebookCredentials(): Promise<void> {
-    try {
-      const confirmed = await showDanger('清除 Facebook 憑證', '確定要清除 Facebook 憑證嗎？此操作無法復原。', {
-        confirmText: '確定清除',
-        cancelText: '取消'
-      })
-
-      if (!confirmed) {
-        return
-      }
-
-      saving.value = true
-
-      const response = await credentialsApi.clearPlatformCredentials('facebook')
-
-      if (response.success) {
-        // Clear local state
-        settings.integrations.facebook = {
-          appId: '',
-          appSecret: '',
-          pageId: '',
-          pageToken: '',
-          status: 'disconnected'
-        }
-        await refreshCredentialStatus().catch(() => undefined)
-        showMessage('Facebook 憑證已清除', 'success')
-      } else {
-        const errorMessage = response.message || '清除 Facebook 憑證失敗'
-        showMessage(errorMessage, 'error')
-      }
-    } catch (error) {
-      console.error('Failed to clear Facebook credentials:', error)
-      const errorMessage = error instanceof Error ? error.message : '清除 Facebook 憑證失敗'
-      showMessage(`清除 Facebook 憑證失敗: ${errorMessage}`, 'error')
     } finally {
       saving.value = false
     }
@@ -834,37 +420,22 @@ export function useSystemSettingsController() {
     // State
     loading,
     saving,
-    testing,
     processing,
     activeTab,
     message,
     messageType,
     settings,
-    credentialStatus,
 
     // Computed
     tabs,
-    lineStatus,
-    facebookStatus,
     isDev,
 
     // Data Loading
     loadSettings,
-    discardCredentialEdits,
 
     // Save Settings
     saveGeneralSettings,
-    saveLineSettings,
-    saveFacebookSettings,
     saveAdvancedSettings,
-
-    // Integration Testing
-    testLineIntegration,
-    testFacebookIntegration,
-
-    // Credentials Management
-    clearLineCredentials,
-    clearFacebookCredentials,
 
     // System Maintenance
     healthCheck,

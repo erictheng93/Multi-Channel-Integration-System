@@ -26,14 +26,6 @@
           </button>
           <button
             type="button"
-            class="btn btn-secondary btn-sm"
-            :aria-expanded="showShopeeConnect"
-            @click="toggleShopeeConnect"
-          >
-            連結蝦皮商店
-          </button>
-          <button
-            type="button"
             class="btn btn-primary"
             @click="openAddChannelDialog"
           >
@@ -91,39 +83,55 @@
         </p>
       </div>
 
-      <!-- Shopee: no credential form (partner keys are server-side); pick the team, then authorize on Shopee -->
+      <!-- LINE runs on the server's Worker secrets: read-only status, changed by an engineer -->
       <section
-        v-if="showShopeeConnect"
-        class="ui-card shopee-connect"
-        aria-labelledby="shopee-connect-title"
+        class="ui-card sys-conn"
+        aria-labelledby="sys-line-title"
       >
-        <h3 id="shopee-connect-title">
-          連結蝦皮商店
-        </h3>
-        <p>選擇要接收這家商店訊息的團隊，接著會前往蝦皮完成授權。</p>
-        <div class="ui-field">
-          <label for="shopee-team">團隊</label>
-          <select
-            id="shopee-team"
-            v-model.number="shopeeTeamId"
-            class="field-select"
-          >
-            <option
-              v-for="t in teamStore.teams"
-              :key="t.id"
-              :value="t.id"
-            >
-              {{ t.name }}
-            </option>
-          </select>
+        <div class="sys-head">
+          <h3 id="sys-line-title">
+            LINE 官方帳號（系統預設）
+          </h3>
+          <span
+            class="ui-pill"
+            :class="lineStatusTone"
+          >{{ lineStatusLabel }}</span>
         </div>
+        <p class="sys-note">
+          使用伺服器設定（Worker secrets），由工程師調整，無法在此頁修改。
+        </p>
+        <p
+          v-if="runtimeStatus?.line.ok"
+          class="sys-detail"
+        >
+          {{ runtimeStatus.line.botName }}<template v-if="runtimeStatus.line.basicId">
+            · {{ runtimeStatus.line.basicId }}
+          </template>
+        </p>
+        <p
+          v-else-if="runtimeStatus?.line.configured && runtimeStatus.line.error"
+          class="sys-detail"
+          role="alert"
+        >
+          {{ runtimeStatus.line.error }}
+        </p>
+        <p
+          v-else-if="runtimeError"
+          class="sys-detail"
+          role="alert"
+        >
+          {{ runtimeError }}
+        </p>
+        <p class="sys-note">
+          Facebook：未設定
+        </p>
         <button
           type="button"
-          class="btn btn-primary"
-          :disabled="!shopeeTeamId || shopeeBusy"
-          @click="authorizeShopee(shopeeTeamId)"
+          class="btn btn-secondary btn-sm"
+          :disabled="runtimeLoading"
+          @click="loadRuntimeStatus"
         >
-          前往蝦皮授權
+          重新檢查
         </button>
       </section>
 
@@ -511,7 +519,7 @@ import { platformVolume24h } from '@/utils/channel-volume'
 import { useChannelManagement } from '@/composables/useChannelManagement'
 import { SHOPEE_AUTH_TONES, shopeeInfo, shopeeRedirectNotice, startShopeeAuthorization } from '@/composables/useShopeeChannel'
 import { channelGlyph } from '@/composables/conversation/useConversationRowMeta'
-import { useTeamStore } from '@/stores/team'
+import { getRuntimeIntegrationStatus, type RuntimeIntegrationStatus } from '@/api/channels'
 import toast from '@/composables/useToast'
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -565,16 +573,34 @@ const visiblePlatformFilters = computed(() =>
 
 const route = useRoute()
 const router = useRouter()
-const teamStore = useTeamStore()
-const showShopeeConnect = ref(false)
-const shopeeTeamId = ref<number>(0)
 const shopeeBusy = ref(false)
 
-async function toggleShopeeConnect(): Promise<void> {
-  showShopeeConnect.value = !showShopeeConnect.value
-  if (showShopeeConnect.value && teamStore.teams.length === 0) { await teamStore.loadTeams() }
-  if (!shopeeTeamId.value) { shopeeTeamId.value = teamStore.teams[0]?.id ?? 0 }
+const runtimeStatus = ref<RuntimeIntegrationStatus | null>(null)
+const runtimeLoading = ref(false)
+const runtimeError = ref('')
+async function loadRuntimeStatus(): Promise<void> {
+  runtimeLoading.value = true
+  runtimeError.value = ''
+  try {
+    runtimeStatus.value = await getRuntimeIntegrationStatus()
+  } catch (error) {
+    runtimeStatus.value = null
+    runtimeError.value = error instanceof Error ? error.message : '無法取得系統連線狀態'
+  } finally {
+    runtimeLoading.value = false
+  }
 }
+const lineStatusLabel = computed(() => {
+  const line = runtimeStatus.value?.line
+  if (!line) { return runtimeError.value ? '無法檢查' : '檢查中' }
+  if (!line.configured) { return '未設定' }
+  return line.ok ? '連線正常' : '連線異常'
+})
+const lineStatusTone = computed(() => {
+  const line = runtimeStatus.value?.line
+  if (line?.configured) { return line.ok ? 'ui-pill-green' : 'ui-pill-red' }
+  return 'ui-pill-orange'
+})
 
 async function authorizeShopee(teamId: number): Promise<void> {
   shopeeBusy.value = true
@@ -588,6 +614,7 @@ async function authorizeShopee(teamId: number): Promise<void> {
 
 // Shopee redirects back to /channels?shopee=connected|error&reason=...: tell the admin, then clean the URL
 onMounted(() => {
+  void loadRuntimeStatus()
   const notice = shopeeRedirectNotice(route.query)
   if (!notice) { return }
   if (notice.type === 'success') { toast.success(notice.title) } else { toast.error(notice.title, notice.description) }
@@ -763,6 +790,32 @@ const selectedPlatformLabel = computed(() =>
   font-weight: 600;
 }
 
+.sys-conn {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 20px;
+}
+.sys-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.sys-head h3,
+.sys-note,
+.sys-detail {
+  margin: 0;
+}
+.sys-note {
+  font-size: 13.5px;
+  color: var(--ui-ink-2);
+}
+.sys-detail {
+  font-size: 14px;
+  color: var(--ui-ink);
+}
+
 .scale-note {
   margin: 0 0 0 auto;
   font-size: 13px;
@@ -821,21 +874,6 @@ const selectedPlatformLabel = computed(() =>
 .tile svg.bag {
   fill-rule: evenodd;
 }
-.shopee-connect {
-  display: grid;
-  gap: 12px;
-  justify-items: start;
-  padding: 20px;
-}
-.shopee-connect h3,
-.shopee-connect p {
-  margin: 0;
-}
-.shopee-connect p {
-  color: var(--ui-ink-2);
-  font-size: 14px;
-}
-
 /* Every card has the same parts in the same order, so rows line up without any grid trickery */
 .chgrid {
   display: grid;

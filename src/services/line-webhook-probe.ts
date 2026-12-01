@@ -4,7 +4,6 @@
 
 import type { Bindings } from '@/types';
 import type { DeepHealth } from '@/types/health-check';
-import { getCredentialsFromKV } from '@modules/system/handlers/system-crypto-utils';
 import { nowISO, nowMs } from '@/utils/timestamp';
 
 const LINE_WEBHOOK_TEST_URL = 'https://api.line.me/v2/bot/channel/webhook/test';
@@ -20,8 +19,7 @@ interface LineWebhookTestResponse {
 
 export async function runLineWebhookProbe(env: Bindings): Promise<DeepHealth['lineWebhook']> {
   const testedAt = nowISO();
-  const credentials = await getCredentialsFromKV(env, 'line');
-  const accessToken = credentials?.accessToken || env.LINE_CHANNEL_ACCESS_TOKEN;
+  const accessToken = env.LINE_CHANNEL_ACCESS_TOKEN;
 
   if (!accessToken) {
     return { status: 'skipped', testedAt, message: 'LINE access token is not configured' };

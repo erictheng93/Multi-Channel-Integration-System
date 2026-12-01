@@ -107,21 +107,14 @@ const router = createRouter({
           component: () => import('@/components/system-settings/pages/GeneralSettingsPage.vue'),
           meta: { requiresAuth: true, requiresAdmin: true, title: '一般設定' }
         },
+        // Retired pages: channel connections live on /channels (admin-only, guarded there)
         {
           path: 'integrations',
-          redirect: '/settings/integrations/line'
+          redirect: '/channels'
         },
         {
-          path: 'integrations/line',
-          name: 'SettingsIntegrationsLine',
-          component: () => import('@/components/system-settings/pages/LineIntegrationPage.vue'),
-          meta: { requiresAuth: true, requiresAdmin: true, title: 'LINE 官方帳號' }
-        },
-        {
-          path: 'integrations/facebook',
-          name: 'SettingsIntegrationsFacebook',
-          component: () => import('@/components/system-settings/pages/FacebookIntegrationPage.vue'),
-          meta: { requiresAuth: true, requiresAdmin: true, title: 'Facebook' }
+          path: 'integrations/:platform(line|facebook)',
+          redirect: '/channels'
         },
         {
           path: 'advanced',

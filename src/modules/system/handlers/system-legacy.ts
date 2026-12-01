@@ -7,5 +7,5 @@
 // system-crypto-utils.ts — shared decrypt/encryption helpers
 
 export { getSystemInfo, getSettings, updateSettings, getMetrics } from './system-settings';
-export { testIntegration } from './system-integrations';
+export { testIntegration, getRuntimeIntegrationStatus } from './system-integrations';
 export { healthCheck, getApiStatus } from './system-health';

@@ -10,9 +10,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import GeneralSettingsForm from '@/components/system-settings/GeneralSettingsForm.vue'
-import LineIntegrationForm from '@/components/system-settings/LineIntegrationForm.vue'
-import LineDangerZone from '@/components/system-settings/LineDangerZone.vue'
-import FacebookIntegrationForm from '@/components/system-settings/FacebookIntegrationForm.vue'
 import AdvancedSettingsForm from '@/components/system-settings/AdvancedSettingsForm.vue'
 
 // Mock i18n
@@ -98,118 +95,6 @@ describe('System Settings Components', () => {
       await wrapper.find('form').trigger('submit.prevent')
 
       expect(wrapper.emitted('save')).toBeTruthy()
-    })
-  })
-
-  describe('LineIntegrationForm', () => {
-    const mockSettings = {
-      channelId: '',
-      channelSecret: '',
-      accessToken: '',
-      status: 'disconnected' as const
-    }
-    const unset = { configured: false, last4: null }
-    const stored = { configured: true, last4: '1234' }
-
-    it('should render empty inputs when nothing is stored', () => {
-      const wrapper = mount(LineIntegrationForm, {
-        props: {
-          settings: mockSettings,
-          credentials: { channelId: unset, channelSecret: unset, accessToken: unset },
-          saving: false,
-          testing: false
-        }
-      })
-
-      expect(wrapper.find('#lineChannelId').exists()).toBe(true)
-      expect(wrapper.find('#lineChannelSecret').exists()).toBe(true)
-      expect(wrapper.find('#lineAccessToken').exists()).toBe(true)
-      expect(wrapper.find('.btn-danger').exists()).toBe(false)
-    })
-
-    it('should show only the masked last four characters of stored credentials', () => {
-      const wrapper = mount(LineIntegrationForm, {
-        props: {
-          settings: mockSettings,
-          credentials: { channelId: stored, channelSecret: stored, accessToken: stored },
-          saving: false,
-          testing: false
-        }
-      })
-
-      // A stored value is the last four characters (the row tile carries the state), never an input
-      expect(wrapper.find('#lineChannelSecret').exists()).toBe(false)
-      const states = wrapper.findAll('.cred-state')
-      expect(states).toHaveLength(3)
-      expect(states[1]?.text()).toContain('••••1234')
-    })
-
-    it('should reveal an empty input when 更換 is clicked', async () => {
-      const wrapper = mount(LineIntegrationForm, {
-        props: {
-          settings: mockSettings,
-          credentials: { channelId: stored, channelSecret: stored, accessToken: stored },
-          saving: false,
-          testing: false
-        }
-      })
-
-      await wrapper.find('.btn-secondary').trigger('click')
-
-      const input = wrapper.find<HTMLInputElement>('#lineChannelId')
-      expect(input.element.readOnly).toBe(false)
-      expect(input.element.value).toBe('')
-    })
-
-    it('should emit clear event when the danger zone clear button is clicked', async () => {
-      const wrapper = mount(LineDangerZone)
-
-      await wrapper.find('.dz-btn').trigger('click')
-
-      expect(wrapper.emitted('clear')).toBeTruthy()
-    })
-  })
-
-  describe('FacebookIntegrationForm', () => {
-    const mockSettings = {
-      appId: '',
-      appSecret: '',
-      pageId: '',
-      pageToken: '',
-      status: 'disconnected' as const
-    }
-    const unset = { configured: false, last4: null }
-    const stored = { configured: true, last4: '9876' }
-
-    it('should render Facebook integration fields', () => {
-      const wrapper = mount(FacebookIntegrationForm, {
-        props: {
-          settings: mockSettings,
-          credentials: { appId: unset, appSecret: unset, pageId: unset, pageToken: unset },
-          saving: false,
-          testing: false
-        }
-      })
-
-      expect(wrapper.find('#facebookAppId').exists()).toBe(true)
-      expect(wrapper.find('#facebookAppSecret').exists()).toBe(true)
-      expect(wrapper.find('#facebookPageId').exists()).toBe(true)
-      expect(wrapper.find('#facebookPageToken').exists()).toBe(true)
-    })
-
-    it('should emit clear event when clear button clicked', async () => {
-      const wrapper = mount(FacebookIntegrationForm, {
-        props: {
-          settings: mockSettings,
-          credentials: { appId: stored, appSecret: stored, pageId: stored, pageToken: stored },
-          saving: false,
-          testing: false
-        }
-      })
-
-      await wrapper.find('.btn-danger').trigger('click')
-
-      expect(wrapper.emitted('clear')).toBeTruthy()
     })
   })
 

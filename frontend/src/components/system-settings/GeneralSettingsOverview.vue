@@ -1,8 +1,7 @@
 <!--
   GeneralSettingsOverview.vue
-  Connections and backup as an inset group of three rows (LINE, Facebook, backup), each linking to the
-  section that owns it. Values come from the integration `status` / `lastTest` in /system/settings and
-  the newest automatic backup, which the page loads once and shares with the day ribbon.
+  Channel pointer and backup as an inset group of two rows, each linking to the page that owns it. The
+  backup row shows the newest automatic backup, which the page loads once and shares with the day ribbon.
 -->
 <template>
   <ul
@@ -66,10 +65,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject } from 'vue'
-import { SETTINGS_CONTROLLER_KEY } from '@/types/system-settings'
-import type { IntegrationLastTest, IntegrationStatus } from '@/types/system-settings'
-import { SETTINGS_SECTIONS } from './settings-pages'
+import { computed } from 'vue'
 import type { BackupItem } from '@/api/backup'
 import { formatRelativeTime as relative } from '@/utils/monitor-helpers'
 
@@ -84,8 +80,6 @@ function formatRelativeTime(iso: string): string {
   return Date.now() - new Date(iso).getTime() < 10_000 ? '剛剛' : relative(iso)
 }
 
-const NBSP = ' '
-
 type Tone = 'green' | 'orange' | 'red' | 'muted' | 'ink'
 
 interface Tile {
@@ -96,35 +90,6 @@ interface Tile {
   tone: Tone
   icon: string
   to: string
-}
-
-const controller = inject(SETTINGS_CONTROLLER_KEY)
-if (!controller) {
-  throw new Error('SystemSettingsController not provided')
-}
-
-function section(key: string) {
-  const found = SETTINGS_SECTIONS.find(s => s.key === key)
-  return { icon: found?.icon ?? '', to: found?.path ?? '/settings/general' }
-}
-
-function integrationTile(
-  key: 'line' | 'facebook',
-  label: string,
-  status: IntegrationStatus,
-  lastTest: IntegrationLastTest | null | undefined,
-): Tile {
-  const failed = status !== 'connected' && !!lastTest && lastTest.status !== 'success'
-  const tone: Tone = status === 'connected' ? 'green' : (status === 'error' || failed ? 'red' : 'muted')
-  const state = status === 'connected' ? '已連線' : (status === 'error' ? '連線異常' : '未連線')
-  let sub = '尚未測試連線'
-  if (lastTest) {
-    sub = `${lastTest.status === 'success' ? '測試' : '測試失敗'} ${formatRelativeTime(lastTest.testedAt)}`
-    if (lastTest.status === 'success' && lastTest.latencyMs) {
-      sub += ` · ${lastTest.latencyMs}${NBSP}ms`
-    }
-  }
-  return { key, label, state, sub, tone, ...section(key) }
 }
 
 const backupTile = computed<Tile>(() => {
@@ -143,11 +108,17 @@ const backupTile = computed<Tile>(() => {
   }
 })
 
-const tiles = computed<Tile[]>(() => [
-  integrationTile('line', 'LINE 官方帳號', controller.settings.integrations.line.status, controller.settings.integrations.line.lastTest),
-  integrationTile('facebook', 'Facebook', controller.settings.integrations.facebook.status, controller.settings.integrations.facebook.lastTest),
-  backupTile.value,
-])
+const channelsTile: Tile = {
+  key: 'channels',
+  label: '通路連線',
+  state: '前往',
+  sub: '通路連線已移到「頻道」頁',
+  tone: 'ink',
+  icon: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+  to: '/channels',
+}
+
+const tiles = computed<Tile[]>(() => [channelsTile, backupTile.value])
 </script>
 
 <style scoped>

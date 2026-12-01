@@ -17,7 +17,6 @@ import {
 } from '@/utils/api-response'
 import { createDbClient } from '@/db/drizzle-factory'
 import { sql } from 'drizzle-orm'
-import { getCredentialsFromKV } from './system-crypto-utils'
 import { nowISO, nowMs } from '@/utils/timestamp'
 import { ROLES } from '@/constants/roles'
 import { getApiMetricsSummary } from '../services/api-metrics-service'
@@ -264,8 +263,7 @@ export const getApiStatus = async (c: Context<{ Bindings: Bindings }>) => {
 // Check LINE integration status (private helper)
 async function checkLineIntegration(env: Bindings): Promise<{ status: boolean; message: string }> {
   try {
-    const credentials = await getCredentialsFromKV(env, 'line')
-    const accessToken = credentials?.accessToken || env.LINE_CHANNEL_ACCESS_TOKEN
+    const accessToken = env.LINE_CHANNEL_ACCESS_TOKEN
 
     if (!accessToken) {
       return { status: false, message: 'LINE Access Token not configured' }
@@ -304,9 +302,7 @@ async function checkLineIntegration(env: Bindings): Promise<{ status: boolean; m
 // Check Facebook integration status (private helper)
 async function checkFacebookIntegration(env: Bindings): Promise<{ status: boolean; message: string }> {
   try {
-    // Try to get credentials from KV
-    const credentials = await getCredentialsFromKV(env, 'facebook')
-    const pageToken = credentials?.pageToken || env.FB_PAGE_ACCESS_TOKEN
+    const pageToken = env.FB_PAGE_ACCESS_TOKEN
 
     if (!pageToken) {
       return { status: false, message: 'Facebook Page Token not configured' }

@@ -173,3 +173,19 @@ export function parseStats(channel: ChannelIntegration): ChannelStatsJson {
 }
 
 export default channelsApi
+
+export interface RuntimeIntegrationStatus {
+  line: { configured: boolean; ok?: boolean; botName?: string; basicId?: string; error?: string }
+  facebook: { configured: boolean }
+}
+
+/** Live status of the server-side (Worker secret) LINE connection; admin only. */
+export async function getRuntimeIntegrationStatus(): Promise<RuntimeIntegrationStatus> {
+  const base = import.meta.env.DEV ? '' : getBackendUrl()
+  const response = await authenticatedFetch(`${base}/api/system/integrations/runtime-status`)
+  const body = (await response.json().catch(() => null)) as { success?: boolean; data?: RuntimeIntegrationStatus; error?: string } | null
+  if (!response.ok || !body?.success || !body.data) {
+    throw new Error(body?.error || '無法取得系統連線狀態')
+  }
+  return body.data
+}

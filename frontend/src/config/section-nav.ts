@@ -54,8 +54,6 @@ export const SECTION_NAV: Readonly<Record<SectionNavKey, SectionNavDef>> = {
     ariaLabel: '設定分類',
     items: [
       { path: '/settings/general', label: '一般設定' },
-      { path: '/settings/integrations/line', label: 'LINE 官方帳號' },
-      { path: '/settings/integrations/facebook', label: 'Facebook' },
       { path: '/settings/advanced', label: '進階設定' },
       { path: '/settings/maintenance/health', label: '健康檢查' },
     ],
