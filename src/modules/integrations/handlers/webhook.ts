@@ -287,7 +287,13 @@ export const webhookHandler = {
       return c.body(null, 413);
     }
 
-    if (!(await verifyShopeePush(callbackUrl, body, c.req.header('Authorization'), pushKey))) {
+    const auth = c.req.header('Authorization');
+    // Shopee signs with either key for a day after a Console key reset; drop the PREVIOUS secret after that.
+    const previousKey = c.env.SHOPEE_PUSH_PARTNER_KEY_PREVIOUS;
+    if (
+      !(await verifyShopeePush(callbackUrl, body, auth, pushKey)) &&
+      !(previousKey && (await verifyShopeePush(callbackUrl, body, auth, previousKey)))
+    ) {
       log.warn('Shopee Webhook: Signature verification failed', { bodyLength: body.length });
       c.executionCtx.waitUntil(recordWebhookSignatureFailure(c.env, 'shopee', 'Invalid signature'));
       return c.body(null, 401);

@@ -73,6 +73,7 @@ export interface Bindings {
   SHOPEE_PARTNER_ID?: string;
   SHOPEE_PARTNER_KEY?: string; // signs Open API calls
   SHOPEE_PUSH_PARTNER_KEY?: string; // verifies Push (webhook) Authorization header
+  SHOPEE_PUSH_PARTNER_KEY_PREVIOUS?: string; // also accepted during a key rotation (Shopee: 1 day), then deleted
   SHOPEE_PUSH_CALLBACK_URL?: string; // exact URL registered in Console; part of the push signature base string
   LINE_BOT_ID?: string; // LINE OA Basic ID for QR Code generation (e.g., @110xsqef)
   AUTO_CLOSE_IDLE_DAYS?: string; // nightly auto-close idle days (default 14, 0 disables); see auto-close-service.ts

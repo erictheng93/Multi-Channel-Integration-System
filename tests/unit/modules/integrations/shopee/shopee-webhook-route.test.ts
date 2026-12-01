@@ -66,6 +66,11 @@ describe('Shopee webhook route', () => {
     expect((await post(BODY, SIG, { SHOPEE_PUSH_CALLBACK_URL: '' }).res).status).toBe(503);
   });
 
+  it('accepts a push signed with the previous key during a rotation, and only then', async () => {
+    expect((await post(BODY, SIG, { SHOPEE_PUSH_PARTNER_KEY: 'new-key', SHOPEE_PUSH_PARTNER_KEY_PREVIOUS: KEY }).res).status).toBe(200);
+    expect((await post(BODY, SIG, { SHOPEE_PUSH_PARTNER_KEY: 'new-key' }).res).status).toBe(401);
+  });
+
   it('returns 500 when enqueue fails so Shopee retries', async () => {
     const send = vi.fn().mockRejectedValue(new Error('queue down'));
     const { res } = post(BODY, SIG, { LINE_MESSAGE_QUEUE: { send } });
