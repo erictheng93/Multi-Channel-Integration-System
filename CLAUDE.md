@@ -9,14 +9,14 @@ Multi-Channel Customer Support System (LINE OA + Facebook Messenger) built with 
 ## Architecture
 
 ```
-Backend:  src/index.ts → Hono routes → src/modules/{auth,conversations,messaging,teams,tags,websocket,customer,system,delayed-message}/
+Backend:  src/index.ts → Hono routes → src/modules/{auth,conversations,messaging,teams,tags,websocket,customer,system}/
 Frontend: frontend/src/main.ts → Vue 3 + Pinia stores + Vue Router
 ```
 
 - **Backend modules**: `src/modules/<domain>/handlers/` (routes) + `services/` (logic) + `types/`
 - **9 Durable Objects** (binding names per `wrangler.toml`):
   - In `src/durable-objects/`: `ConversationRoom`, `UserConnection`, `MessageBroadcaster`, `LatestMessageCacheCoordinator`, `CustomerConversationDO`, `CustomerMessageDO`, `RateLimiterDO`
-  - Aliased: `DelayedMessageBuffer` → exports `DelayedMessageScheduler` from `durable-objects/DelayedMessageScheduler.ts` (recall-window timer with deliver-by-ref + v2 scheduling; see `src/index.ts:846`)
+  - Aliased: `DelayedMessageBuffer` → exports `DelayedMessageScheduler` from `durable-objects/DelayedMessageScheduler.ts` (recall-window timer with deliver-by-ref + v2 scheduling; see the `DelayedMessageScheduler as DelayedMessageBuffer` export in `src/index.ts`)
   - Outside DO folder: `LockCoordinator` lives in `src/services/distributed-lock-service.ts`
 - **Frontend stores**: `frontend/src/stores/` (Pinia)
 - **Frontend services**: `frontend/src/services/` (WebSocket client, conversation sync)
@@ -92,7 +92,7 @@ See `docs/claude/ENVIRONMENT_CONFIG.md` for details.
 - No hard 1px borders — use shadow + background color difference
 - Buttons/tags: capsule shape (rounded-full)
 - Page background: `#F2F2F7` (iOS system gray), cards: `#FFFFFF`
-- Text: never pure black — primary `#1C1C1E`, secondary `#636366` (`--ui-muted`)
+- Text: never pure black — primary `#1C1C1E`, secondary `#58585D` (`--ui-muted`)
 - Accent colors: Blue `#0066CC` (`--ui-accent`), Green `#34C759`, Orange `#FF9500`, Red `#FF3B30` — green/orange are fills; text uses the darker `--ui-*-ink` tokens
 - **WCAG 2.2 AA is mandatory**: text ≥ 4.5:1. iOS `#8E8E93` / `#007AFF` fail as text on white, so text colours come only from the `--ui-*` tokens in `frontend/src/style.css`; verify pages with axe-core (0 violations)
 - Pastel accents for tags/categories (low saturation, high brightness)
@@ -216,7 +216,7 @@ CI (`validate` job: tsc, vue-tsc and eslint as separate steps), pre-commit (`.hu
 
 ### Database Operations
 - Use **Drizzle ORM** for all DB operations
-- **Soft Delete**: use `deletedAt` column instead of hard delete (teams, agents, customers, messages, tags)
+- **Soft Delete**: use `deletedAt` column instead of hard delete (teams, tags, auto-reply rules, reports). Exceptions in today's code: deleting a member (agent) is a hard delete (`hardDeleteMember` in `src/modules/teams/services/member-service.ts`), customers have no delete path, and message recall sets `isRecalled` rather than `deletedAt`
 - **Conversations are NOT soft-deletable** (issue #24) — there is no delete handler, bulk action or UI, so `conversations.deleted_at` is NULL for every row. The column still exists and many queries filter it defensively; do not read that as a working delete path. If conversation deletion is ever wanted, it is a new feature, not a missing filter.
 - **Channel Integrations**: JSON columns (`config`, `credentials`, `webhookConfig`, `stats`) — no schema changes for new platforms
 - **Credentials**: encrypted via AES-256-GCM in `encryption-service.ts`

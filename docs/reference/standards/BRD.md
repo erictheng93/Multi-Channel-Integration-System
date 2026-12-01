@@ -22,7 +22,6 @@ The Multi-Channel Customer Support System is a production-ready, enterprise-grad
 
 ### 1.3 Success Metrics
 - **99.9% System Availability** - Production-ready reliability
-- **100% Test Coverage** - Quality assurance with comprehensive testing
 - **Sub-2 Second Response Time** - Global edge computing performance
 - **50% Reduction in Response Time** - Through delayed messaging and automation
 - **Zero Downtime Deployments** - Continuous operations during updates
@@ -95,12 +94,12 @@ The global customer service software market is valued at $11.5 billion (2024) wi
 - **Status Tracking**: Conversation lifecycle (pending, in-progress, waiting, resolved)
 - **Transfer Capabilities**: Cross-team conversation transfer with full audit history (`conversationTransfers` table)
 
-#### 3.1.4 Delayed Messaging System
-**Requirement**: Advanced message scheduling and recall capabilities
-- **Flexible Scheduling**: 1-120 second delay range with real-time countdown
-- **Message Recall**: Cancel scheduled messages before delivery
-- **Queue Management**: Cloudflare Queue integration for reliable processing
-- **Status Tracking**: Real-time status updates for scheduled messages
+#### 3.1.4 Recall Window (Delayed Send)
+**Requirement**: Hold outbound agent messages for an admin-configured window so they can be recalled before reaching the customer
+- **Admin Setting**: `recallWindowSeconds` of 0 (off), 30, 60, 120 or 300 seconds, with a real-time countdown
+- **Message Recall**: Recall inside the window cancels delivery; the customer never receives the message
+- **Delivery**: A Durable Object alarm triggers the send (see `docs/adr/0003-recall-window-delivery-architecture.md`)
+- **Status Tracking**: Real-time status updates for buffered messages
 
 #### 3.1.5 File Management
 **Requirement**: Comprehensive file attachment handling
@@ -282,7 +281,6 @@ The global customer service software market is valued at $11.5 billion (2024) wi
 - **Concurrent Users**: Support 1000+ simultaneous users
 
 #### 7.1.2 Quality Metrics
-- **Test Coverage**: Maintain 100% test coverage
 - **Code Quality**: Zero critical security vulnerabilities
 - **Build Success**: 99%+ successful deployment rate
 - **Documentation Coverage**: 100% API endpoint documentation

@@ -18,15 +18,15 @@
 | 想在重大操作前先手動存一份快照 | 「立即備份到雲端」按鈕 → `POST /run` |
 | 想確認自動備份有沒有正常跑 | 頁面顯示 `lastAuto`(最近一次 `daily/` 備份) |
 | 想拿一份舊備份做本地檢查 | `GET /download?key=...` 直接下載 `.sql` |
-| 想知道目前雲端有哪些備份可用 | `GET /` 列出所有備份物件(依 tier 分類、依時間排序) |
+| 想知道目前雲端有哪些備份可用 | `GET /` 列出所有備份物件(依 tier 分類、依時間排序),並附排程與保留政策(`policy`) |
 
 ## 3. 主要功能
 
-- **全量 SQL dump**:`dumpDatabase()` 走 `sqlite_master` 抓所有 table 的 schema + 資料,逐表分頁(每頁 1000 列)避免超過 D1 回應限制
+- **全量 SQL dump**:`dumpStatements()` 走 `sqlite_master` 抓所有 table 的 schema + 資料,逐表分頁(每頁 1000 列)避免超過 D1 回應限制
 - **手動備份**:`POST /run` 產生 dump 並上傳至 R2 `manual/` 前綴,記錄觸發者(`triggeredBy`)與時間戳
-- **備份列表**:`GET /` 列出 R2 bucket 內所有物件,依 `key` 前綴分類 tier(`daily`/`monthly`/`manual`/...),依上傳時間新到舊排序,並抓出最近一次自動(`daily`)備份
+- **備份列表**:`GET /` 依前綴(`daily`/`monthly`/`manual`/`members`/`tags`/`assignments`,定義於 `services/backup-policy.ts`)列出 R2 物件,依上傳時間新到舊排序,並抓出最近一次自動(`daily`)備份
 - **下載**:`GET /download?key=...` 直接串流 R2 物件內容,設定 `Content-Disposition` 觸發瀏覽器下載
-- **自動化備份**(不在本模組內,由 GitHub Actions 執行):`.github/workflows/backup.yml` 每日 03:00(Asia/Taipei)跑 `wrangler d1 export`,詳見維運手冊
+- **自動化備份**(不在本模組內,由 GitHub Actions 執行):`.github/workflows/backup.yml` 排程 cron `17 15 * * *`(23:17 Asia/Taipei,GitHub 實際常延後數小時才啟動)跑 `wrangler d1 export`;保留天數以 R2 lifecycle 規則為準,`services/backup-policy.ts` 的 `BACKUP_POLICY` 是其鏡像常數
 
 ## 4. 操作介面入口
 

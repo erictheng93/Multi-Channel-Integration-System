@@ -55,22 +55,22 @@ Supervisor   — 督導
 
 ## 4. JWT Payload 設計
 
-登入時系統會將以下資料編入 JWT，避免每次請求都查 DB：
+登入時系統會將團隊資料編入 JWT，避免每次請求都查 DB（型別：`src/types/index.ts` 的 `JWTPayload`；團隊欄位由 `src/utils/auth.ts` 自 `agent_teams` 組出）：
 
 ```typescript
-interface JwtPayload {
-  userId: number;
-  email: string;
+interface JWTPayload {
+  userId: number | string;
+  displayName: string;
+  email?: string;
   role: 'admin' | 'agent';                     // 系統角色
-  primaryTeamId: number | null;                // 主要團隊（UI 預設視角）
+  primaryTeamId?: number;                      // 主要團隊（UI 預設視角）
   allowedTeamIds: number[];                    // 所有可存取的團隊 ID
   teamRoles: Record<number, 'member' | 'lead' | 'supervisor'>;  // {teamId: roleInTeam}
-  iat: number;
-  exp: number;
+  jti?: string; iat: number; exp: number;      // jti 供登出後撤銷
 }
 ```
 
-`refresh` 端點會**重新查 DB**，因此團隊歸屬異動可在下次刷新時生效。
+`POST /api/auth/refresh` 會**重新查 DB**，因此團隊歸屬異動可在下次刷新時生效。
 
 ---
 
@@ -78,76 +78,51 @@ interface JwtPayload {
 
 ### 對話權限
 
-| 操作 | Admin | Agent + Lead/Supervisor | Agent + Member | 訪客 |
-|------|:-----:|:-----------------------:|:--------------:|:----:|
-| 看所有對話 | ✓ | – | – | – |
-| 看團隊對話 | ✓ | ✓（自己的團隊） | – | – |
-| 看自己被指派的對話 | ✓ | ✓ | ✓ | – |
-| 指派對話給團隊成員 | ✓ | ✓ | – | – |
-| 跨團隊轉移對話 | ✓ | – | – | – |
-| 撤回訊息 | ✓ | ✓ | ✓（限自己發的） | – |
-| 匯出對話 | ✓ | ✓ | – | – |
+對話權限由系統角色決定（`src/services/permission-service.ts`），**不看團隊角色**：
 
-> **注意**：v4 移除「個人對話指派」，所有對話只能指派給「團隊」（`assignedTeamId`），由團隊內成員自行領取或由 Lead/Supervisor 分配。
+| 操作 | Admin | Agent（任何團隊角色） |
+|------|:-----:|:---------------------:|
+| 看對話 | 全部 | 指派給自己任一團隊的對話 + 未指派的共用池 |
+| 回覆 / 發送訊息 | ✓ | 同上範圍 |
+| 指派 / 取消指派 / 轉移對話 | ✓ | – |
+| 收回訊息 | ✓ | 限自己發的 |
+
+> **未指派對話（`assignedTeamId` 為 null）對所有 agent 可見**（`src/services/conversation-visibility.ts`）：指派是 admin 專屬動作，所有新進對話一開始都是未指派。另一個團隊的對話，詳情與訊息回 403；沒有任何團隊的 agent 只看得到共用池。對話只能指派給「團隊」（`assignedTeamId`），沒有個人指派。
 
 ### 團隊管理權限
 
-| 操作 | Admin | Lead/Supervisor | Member |
-|------|:-----:|:---------------:|:------:|
-| 建立團隊 | ✓ | – | – |
-| 刪除團隊 | ✓ | – | – |
-| 編輯自己的團隊資訊 | ✓ | ✓ | – |
-| 邀請成員 | ✓ | ✓ | – |
-| 移除成員 | ✓ | ✓（移自己團隊） | – |
-| 跨團隊轉移成員 | ✓ | – | – |
-| 看團隊統計 | ✓ | ✓ | – |
+團隊角色用在團隊端點（`requireTeamRole` / `TEAM_PERMISSIONS`，`src/utils/auth.ts`），階級 member < lead < supervisor，admin 一律通過：
+
+| 操作 | Admin | Supervisor | Lead | Member |
+|------|:-----:|:----------:|:----:|:------:|
+| 建立 / 刪除團隊 | ✓ | – | – | – |
+| 編輯團隊資訊（`PUT /api/teams/:id`） | ✓ | ✓ | – | – |
+| 看團隊成員、QR Code | ✓ | ✓ | ✓ | ✓ |
+| 批次加入 / 移出成員 | ✓ | ✓ | ✓ | – |
+| 變更成員團隊角色、設定主團隊 | ✓ | ✓ | ✓（僅階級低於自己者） | – |
+| 產生 / 重新產生 LIFF QR Code、將客服加入團隊 | ✓ | – | – | – |
+| 建立 / 停用 / 刪除客服帳號、重設密碼、變更系統角色 | ✓ | – | – | – |
+
+各端點的實際驗證方式以 `docs/reference/api/ROUTE_TABLE.md` 為準。
 
 ### 系統管理權限
 
 | 操作 | Admin | Agent |
 |------|:-----:|:-----:|
-| 改系統設定（延遲訊息預設等） | ✓ | – |
+| 改系統設定（含撤回窗口 `recallWindowSeconds`） | ✓ | – |
 | 渠道整合 CRUD | ✓ | – |
-| 看 / 操作斷路器 | ✓ | – |
-| 系統公告 | ✓ | – |
-| 看活動日誌（全部） | ✓ | – |
+| 看 / 還原 / 下載備份 | ✓ | – |
+| 看活動日誌（全部 / 統計概覽） | ✓ | – |
 | 看活動日誌（自己） | ✓ | ✓ |
-| 備份 / 還原 | ✓ | – |
 
 ---
 
 ## 6. Middleware 實作模式
 
-```typescript
-// src/middleware/auth.ts
+`src/middleware/auth.ts` 匯出 `jwtAuth`、`requireAdmin()`、`requireRole()`、`requireTeamAccess()`、`requireTeamRole(requiredRole, teamIdParam = 'id')`、`requireTeamPermission(operation)`。
 
-// 系統角色檢查
-export const requireAdmin = createMiddleware(async (c, next) => {
-  const user = c.get('user');
-  if (user.role !== 'admin') return c.json({ error: 'Admin only' }, 403);
-  await next();
-});
-
-// 團隊角色檢查（含階層）
-export const requireTeamRole = (minRole: 'member' | 'lead' | 'supervisor') =>
-  createMiddleware(async (c, next) => {
-    const user = c.get('user');
-    if (user.role === 'admin') return next();  // admin 直接過
-    const teamId = Number(c.req.param('teamId'));
-    const role = user.teamRoles[teamId];
-    if (!role) return c.json({ error: 'Not a team member' }, 403);
-    const order = { member: 1, lead: 2, supervisor: 3 };
-    if (order[role] < order[minRole]) return c.json({ error: 'Insufficient team role' }, 403);
-    await next();
-  });
-
-// 對話存取檢查
-export async function canAccessConversation(user: JwtPayload, conversation: Conversation) {
-  if (user.role === 'admin') return true;
-  if (!conversation.assignedTeamId) return false;
-  return user.allowedTeamIds.includes(conversation.assignedTeamId);
-}
-```
+- `requireTeamRole`：admin 直接通過；否則讀 JWT 的 `teamRoles[teamId]`，階級不足回 403 `Insufficient team permissions`。
+- 對話存取不走 middleware，而由 handler 呼叫 `PermissionService.checkPermission`（`conversation.view` 等）與 `getConversationVisibilityCondition`（列表查詢）。
 
 ---
 
@@ -155,10 +130,10 @@ export async function canAccessConversation(user: JwtPayload, conversation: Conv
 
 | 情境 | 行為 |
 |------|------|
-| Agent 被踢出唯一所屬團隊 | `allowedTeamIds=[]`，能登入但看不到任何對話；token refresh 後生效 |
+| Agent 被踢出唯一所屬團隊 | `allowedTeamIds=[]`，能登入、只看得到未指派的共用池；token refresh 後生效 |
 | Admin 被加進某團隊 | 不影響 admin 全域權限；`teamRoles[teamId]` 仍會被填入 |
 | 同一 Agent 在 A 是 Lead、在 B 是 Member | 兩個獨立判定，互不影響 |
-| 對話 `assignedTeamId` 為 null | 視為「未指派」，只有 admin 能看；典型情境是新訊息進來但尚未路由 |
+| 對話 `assignedTeamId` 為 null | 「未指派」共用池，所有 agent 與 admin 可見 |
 | Lead 試圖修改其他團隊 | 被 `requireTeamRole` 阻擋，回 403 |
 
 ---
@@ -178,7 +153,8 @@ export async function canAccessConversation(user: JwtPayload, conversation: Conv
 ## 9. 相關檔案
 
 - `src/middleware/auth.ts` — Middleware 實作
-- `src/utils/auth.ts` — JWT 簽發 / 驗證
+- `src/utils/auth.ts` — JWT 簽發 / 驗證、`TEAM_PERMISSIONS`
 - `src/services/permission-service.ts` — 高階權限判定
-- `src/db/schema.ts:42` — `roleInTeam` 欄位
+- `src/services/conversation-visibility.ts` — 對話可見範圍
+- `src/db/schema.ts` — `agent_teams.roleInTeam` 欄位
 - `docs/modules/auth.md` — Auth 模組使用者手冊

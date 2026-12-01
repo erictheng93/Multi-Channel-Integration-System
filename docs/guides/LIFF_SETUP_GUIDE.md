@@ -11,7 +11,7 @@ LINE 的標準 QR Code 加好友連結 (`https://line.me/R/ti/p/{botId}?ref={tok
 LIFF 方案通過中間頁面解決這個問題：
 
 ```
-用戶掃描 QR Code → 打開 LIFF 頁面（帶 token）→ LIFF 獲取用戶資訊 → 精確綁定到團隊
+用戶掃描 QR Code → 打開 LIFF 頁面（帶 team 參數）→ LIFF 取得 ID token → 後端驗證後精確綁定到團隊
 ```
 
 ## 設置步驟
@@ -32,11 +32,11 @@ LIFF 方案通過中間頁面解決這個問題：
 |------|-----|------|
 | LIFF app name | Multi-Channel QR Bind | 應用名稱 |
 | Size | Full | 全螢幕顯示 |
-| Endpoint URL | `https://your-frontend-domain.com/liff` | 前端 LIFF 頁面 URL |
+| Endpoint URL | `https://your-frontend-domain.com/liff/team-join.html` | 前端 LIFF 頁面 URL |
 | Scope | `profile`、`openid`（兩者都要勾選） | `profile` 取得用戶名稱與頭像；`openid` 讓 `liff.getIDToken()` 回傳 ID token |
 | Bot link feature | Aggressive | 自動提示加好友 |
 
-> **`openid` 是必要的。** `team-join.html` 會把 `liff.getIDToken()` 取得的 ID token 送給 `/api/liff/assign-team` 和 `/api/liff/welcome`，後端向 LINE 驗證後才採用其中的用戶 ID，不再信任前端傳來的 `lineUserId`。沒有勾選 `openid` 時 `getIDToken()` 會回傳 `null`，這兩個端點會回 401，QR Code 加入團隊的流程會失敗。
+> **`openid` 是必要的。** `frontend/public/liff/team-join.html` 會把 `liff.getIDToken()` 取得的 ID token 送給 `POST /api/liff/assign-team` 和 `POST /api/liff/welcome`，後端向 LINE 驗證後才採用其中的用戶 ID，不再信任前端傳來的 `lineUserId`。沒有勾選 `openid` 時 `getIDToken()` 會回傳 `null`，這兩個端點會回 401，QR Code 加入團隊的流程會失敗。
 >
 > 已建立的 LIFF 應用：到 LINE Developers Console → LINE Login channel → **LIFF** 分頁 → 點進該應用 → **Scopes**，確認 `openid` 已勾選後儲存。
 
@@ -46,74 +46,67 @@ LIFF 方案通過中間頁面解決這個問題：
 
 ### 4. 配置環境變數
 
-#### 後端 (wrangler.toml)
+後端在 `wrangler.toml` 的 `[vars]`（LIFF 前端頁面透過 `GET /api/liff/config` 取得 LIFF ID，前端不需要另外設定）：
 
 ```toml
 [vars]
-# 前端 URL（用於 QR Code 指向 LIFF 頁面）
+# LINE OA Basic ID（QR Code 與 /api/liff/config 使用）
+LINE_BOT_ID = "@your-bot-id"
+# 步驟 3 取得的 LIFF ID
+LINE_LIFF_ID = "1234567890-abcdefgh"
+# 前端網址
 FRONTEND_URL = "https://your-frontend-domain.com"
-```
-
-#### 前端 (.env.local)
-
-```bash
-# LIFF ID
-VITE_LIFF_ID=1234567890-abcdefgh
-
-# API URL
-VITE_API_URL=https://your-backend-domain.com
+# 後端網址（回傳給 LIFF 頁面作為 apiEndpoint）
+BACKEND_URL = "https://your-backend-domain.com"
 ```
 
 ### 5. 部署
 
 1. 部署後端：`bun run deploy`
-2. 部署前端：`cd frontend && bun run build && bun run deploy:pages`
+2. 部署前端：`bun run deploy:pages`
 
 ## 流程說明
 
 ### QR Code 生成
 
-當團隊生成 QR Code 時：
-1. 系統生成唯一的追蹤 token
-2. QR Code 指向 LIFF 頁面：`https://frontend-url/liff?token={token}`
+管理員在團隊頁面產生 QR Code（`POST /api/teams/:id/qr-code/liff`，admin）時，系統產生指向 LIFF 的網址並存入 `team_liff_qr_codes`：
+
+```
+https://liff.line.me/{LINE_LIFF_ID}?team={teamId}
+```
 
 ### 用戶掃描流程
 
-1. 用戶掃描 QR Code
-2. 在 LINE 內開啟 LIFF 頁面
-3. LIFF 頁面驗證 token 有效性
-4. 如果用戶未登入，自動跳轉 LINE 登入
-5. 獲取用戶 LINE Profile（userId, displayName, pictureUrl）
-6. 發送到後端 `/api/liff/bind-team` 完成綁定
-7. 顯示成功訊息並關閉 LIFF
+1. 用戶掃描 QR Code，在 LINE 內開啟 LIFF 頁面 `liff/team-join.html`
+2. 頁面呼叫 `GET /api/liff/config` 取得 LIFF ID，呼叫 `GET /api/liff/teams/:teamId` 顯示團隊資訊
+3. 用戶未登入時自動跳轉 LINE 登入，取得 LINE Profile
+4. 頁面送出 `POST /api/liff/assign-team`（帶 `idToken`），後端驗證 ID token 後寫入 `customer_team_assignments`
+5. 若用戶已是好友，頁面再呼叫 `POST /api/liff/welcome` 送出歡迎訊息；否則引導加好友，之後由 follow 事件依 `customer_team_assignments` 指派團隊
 
 ### API 端點
 
-| 端點 | 方法 | 說明 |
-|------|------|------|
-| `/api/liff/verify-token` | POST | 驗證 QR Code token |
-| `/api/liff/bind-team` | POST | 綁定用戶到團隊 |
+| 端點 | 方法 | 認證 | 說明 |
+|------|------|------|------|
+| `/api/liff/config` | GET | 公開 | LIFF 前端初始化設定（LIFF ID、Bot ID） |
+| `/api/liff/teams/:teamId` | GET | 公開 | LIFF 頁顯示的團隊資訊 |
+| `/api/liff/assign-team` | POST | 公開（LINE ID token 驗證） | 記錄團隊指派 |
+| `/api/liff/welcome` | POST | 公開（LINE ID token 驗證） | 對已是好友的使用者送歡迎訊息 |
+
+`assign-team` 與 `welcome` 對被拒絕的請求有 IP 封鎖（429）。
 
 ## 故障排除
 
 ### LIFF 初始化失敗
 
-- 確認 LIFF ID 正確
+- 確認 `LINE_LIFF_ID` 正確（`GET /api/liff/config` 未配置時回 500）
 - 確認 Endpoint URL 與實際部署 URL 一致
 - 確認在 LINE 應用內開啟（非外部瀏覽器）
 
-### Token 驗證失敗
+### assign-team / welcome 回 401
 
-- 確認 QR Code 未過期
-- 確認 QR Code 未達使用上限
-- 確認 QR Code 未被停用
+- 確認 LIFF 應用已勾選 `openid` scope
 
 ### 綁定失敗
 
-- 檢查後端日誌
-- 確認資料庫連接正常
-- 確認 CORS 設置允許前端域名
-
-## 回退機制
-
-如果 LIFF 方案無法使用（例如 LIFF ID 未配置），系統會回退到原有的 5 分鐘窗口匹配機制。但這種方式不可靠，建議正式環境務必配置 LIFF。
+- 檢查後端日誌（`bunx wrangler tail`）
+- 確認 CORS 設置允許前端域名（`src/config/cors.ts`）

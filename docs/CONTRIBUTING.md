@@ -2,7 +2,7 @@
 
 > 本指南說明如何為本專案文檔做出貢獻。文檔結構於 2026-05 重新整理，舊版分類（api/、enterprise/、components/、features/、implementation/、security/、templates/）已不存在，請以 [INDEX.md](./INDEX.md) 為準。
 
-**最後更新**: 2026-05-04
+**最後更新**: 2026-12-01
 
 ---
 
@@ -18,11 +18,14 @@ docs/
 ├── CONTRIBUTING.md       # 本文件
 ├── WORKSPACE_BOUNDARIES.md # Bun package 邊界
 ├── UIUX-Design-System.md # Apple-Native Soft Minimalism 設計系統
-├── modules/              # 24 份模組使用者手冊
-├── reference/            # API 參考、規格書（BRD/FRS/NFR/SRS）、編碼標準
-├── guides/               # 使用者指南、部署、CORS、KV、效能等
-├── architecture/         # 系統架構、WebSocket、資料庫、安全、效能
-├── development/          # 測試、組件、工具、前端開發指引
+├── MASTER_USER_FLOW.html # 一頁式角色流程圖（PROJECT_OVERVIEW.md 的衍生視圖）
+├── modules/              # 後端模組使用者手冊（一個 src/modules/ 模組一份）
+├── reference/            # API 路由總表（reference/api/ROUTE_TABLE.md）、規格書、編碼標準
+├── guides/               # 操作與設置指南
+├── operations/           # 維運：備份還原等
+├── architecture/         # 系統架構；SCHEMA.md 由正式環境產生，不可手改
+├── adr/                  # 架構決策紀錄
+├── development/          # 組件、工具、前端開發指引
 ├── claude/               # Claude Code 開發指引
 └── history/              # 歷史審計、實作報告、遷移記錄、廢棄方案
 ```
@@ -45,8 +48,8 @@ docs/
 
 ### 不准用 Emoji
 專案規範禁止 emoji 出現在所有原始碼與文檔。已有 emoji 的舊檔可用以下工具批次清除：
-```powershell
-bun run scripts/remove-emoji.py --root .
+```bash
+python3 scripts/remove-emoji.py --root .
 ```
 
 ### 中英文選擇
@@ -63,7 +66,7 @@ bun run scripts/remove-emoji.py --root .
 ### 連結規則
 - 內部連結使用相對路徑：`[模組索引](./modules/INDEX.md)`
 - **每次新增文檔請更新 [INDEX.md](./INDEX.md)** — 否則文檔會被孤立
-- 連到原始碼用 `path:line` 格式：`src/index.ts:846`
+- 連到原始碼用 `path:line` 格式：`src/routes/pre-registry-routes.ts:74`（行號會漂移，能只寫檔名就只寫檔名）
 
 ---
 
@@ -72,12 +75,12 @@ bun run scripts/remove-emoji.py --root .
 | 你要寫的東西 | 放在哪 |
 |---|---|
 | 「某模組怎麼用」使用者手冊 | `modules/<module>.md` |
-| API 端點規格、欄位定義 | `reference/api/` |
+| API 端點規格、欄位定義 | `reference/api/`（端點是否存在以 `ROUTE_TABLE.md` 為準） |
 | BRD / FRS / NFR / SRS | `reference/specifications/` |
 | 操作步驟、設置流程 | `guides/` |
-| 部署相關 | `guides/deployment/` |
+| 維運、備份還原 | `operations/` |
 | 系統設計、架構決策 | `architecture/` |
-| 測試方法、覆蓋率報告 | `development/testing/` |
+| 測試方法 | `claude/TESTING.md` |
 | 一次性審計、已完成計畫、遷移紀錄 | `history/` |
 | Claude Code 專用開發規範 | `claude/` |
 
@@ -95,7 +98,7 @@ bun run scripts/remove-emoji.py --root .
 # 3. 寫完後務必：
 #    a. 更新 docs/INDEX.md 加上連結
 #    b. 如果是模組手冊，更新 docs/modules/INDEX.md
-#    c. 跑 bun run check 確認沒打壞健康檢查
+#    c. 若改了 migration：跑 bun run db:doc:schema，與 migration 同一個 commit 提交 SCHEMA.md
 git add docs/
 git commit -m "docs: add <topic> guide"
 ```
@@ -104,13 +107,19 @@ git commit -m "docs: add <topic> guide"
 
 ## 文檔健康檢查
 
-```powershell
+```bash
 # 移除所有 emoji（dry-run 不會修改）
-bun run scripts/remove-emoji.py --root . --dry-run
+python3 scripts/remove-emoji.py --root . --dry-run
 
-# 文件格式檢查
-bun run scripts/check-docs.py --all
+# 文件格式檢查（不帶參數即檢查 docs/ 下全部）
+python3 scripts/check-docs.py --all
 ```
+
+Git hooks 對文檔的行為：
+
+- **pre-commit**（`.husky/pre-commit`）每個 commit 都會跑結構性檢查（import 路徑、路由衝突、`sql.raw`、gitleaks 秘密掃描、breakpoints、`.btn` 系統、page roots），與改了什麼檔無關
+- **pre-push**（`.husky/pre-push`）若推送範圍內全是文檔（`docs/**`、`*.md`、`*.txt`、`LICENSE`，且不在 `src/`、`shared/`、`frontend/` 之下）會略過 tsc / vue-tsc / eslint；`FULL_CHECK=1 git push` 強制全跑
+- `docs/architecture/SCHEMA.md` 有 CI 檢查（`bun run db:doc:schema:check`），手改會讓 CI 變紅
 
 ---
 
@@ -126,7 +135,7 @@ bun run scripts/check-docs.py --all
 - [ ] 已更新 [INDEX.md](./INDEX.md)
 - [ ] 程式碼範例語法正確、可執行
 - [ ] 內容反映現況（特別注意 v4.0.0 是 WebSocket+DO，不是 v3 的 SSE+KV）
-- [ ] 跑過 `bun run check` 通過
+- [ ] commit 訊息採 Conventional Commits：`docs: ...`、`docs(<scope>): ...`（與 `git log` 一致）
 
 ---
 
@@ -139,4 +148,5 @@ bun run scripts/check-docs.py --all
 | `npm run xxx` | `bun run xxx`（本專案 Bun only） |
 | 「個人對話指派」 | 「團隊對話指派」（v4 已移除個人指派） |
 | 連到 `docs/api/`、`docs/enterprise/` | 改連 `docs/reference/api/`、實際對應位置 |
-| 「8 個 Durable Objects」 | 「10 個 Durable Objects」（含 MetricsCollectorDO + LockCoordinator） |
+| 「8 個 / 10 個 Durable Objects」 | 「9 個 Durable Objects 綁定」（`wrangler.toml`；`MetricsCollectorDO` 已移除） |
+| 引用 2026-12-01 已刪除的端點（agents、sessions、analytics、realtime、delayed-message 等模組的 HTTP API） | 先查 `docs/reference/api/ROUTE_TABLE.md`，不在表內就是不存在 |

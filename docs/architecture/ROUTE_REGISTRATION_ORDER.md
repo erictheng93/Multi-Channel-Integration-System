@@ -10,8 +10,7 @@
 4. [Common Problems & Solutions](#common-problems--solutions)
 5. [Implementation Guide](#implementation-guide)
 6. [Testing & Validation](#testing--validation)
-7. [Case Study: CORS Monitoring Fix](#case-study-cors-monitoring-fix)
-8. [Best Practices](#best-practices)
+7. [Best Practices](#best-practices)
 
 ---
 
@@ -26,10 +25,10 @@ In the Hono web framework used by this application, **route registration order d
 ```typescript
 // PROBLEM: Later registration gets intercepted
 app.use('/api/*', someMiddleware); // Catch-all registered first
-app.route('/api/cors', corsHandler); // Never reached!
+app.route('/api/myendpoint', myHandler); // Never reached without someMiddleware!
 
 // SOLUTION: Register specific routes first
-app.route('/api/cors', corsHandler); // Registered first, has priority
+app.route('/api/myendpoint', myHandler); // Registered first, has priority
 app.use('/api/*', someMiddleware); // Catch-all registered later
 ```
 
@@ -41,19 +40,7 @@ app.use('/api/*', someMiddleware); // Catch-all registered later
 
 Our application uses a **Unified Route Registry System** (`src/core/route-registry.ts`) that batch-registers multiple route groups at once. This system may create catch-all routes that intercept requests meant for specific endpoints.
 
-### Real-World Impact
-
-**Before Fix** (Version < d51fc6c8):
-```bash
-$ curl https://your-api-domain.example.com/api/cors/health
-{"error":"Missing or invalid authorization header"} # 401 Error
-```
-
-**After Fix** (Version d51fc6c8+):
-```bash
-$ curl https://your-api-domain.example.com/api/cors/health
-{"status":"healthy","timestamp":"...","service":"cors-monitoring"} # 200 OK
-```
+A module router that declares `use('*', jwtAuth, ...)` (for example `src/modules/data/handlers/backup.ts`) applies that middleware to every path under its mount prefix, so a public endpoint under the same prefix that is registered afterwards returns 401.
 
 ---
 
@@ -63,85 +50,65 @@ Routes in `src/index.ts` MUST be registered in this specific order:
 
 ```
 
- Priority 1 (HIGHEST): Public Endpoints Without Auth
- Lines: ~156-267
+ Global middleware (before any route)
+ CORS middleware (src/config/cors.ts), apiMetricsMiddleware (Analytics Engine)
 
 
- WebSocket health endpoints
- /api/websocket/health
- /api/websocket/migration-status
- /api/websocket/readiness
- /api/websocket/liveness
+ Priority 1 + 2: Pre-registry routes (BEFORE unified route system)
+ app.route('/api/integrations/shopee', shopeeOAuthRouter)
+ registerPreRegistryRoutes(app)  // src/routes/pre-registry-routes.ts
 
- CORS monitoring endpoints
- /api/cors/health (Public)
- /api/cors/config (Public)
- /api/cors/stats (Admin - internal auth)
- /api/cors/events (Admin - internal auth)
- /api/cors/rejected-origins (Admin - internal auth)
- /api/cors/cleanup (Admin - internal auth)
+ Public:
+ /api/websocket/health, /readiness, /liveness
+ /api/monitoring/health
+ /api/files/public/*, /api/files/download/:attachmentId (file proxy)
+ /api/webhook (LINE, signature-verified), /api/webhooks/facebook
+ /api/liff/*
+ /api/integrations/shopee OAuth callback
 
- Analytics comparison API
- /api/analytics/comparison/*
-
- WHY:
- These endpoints need direct access without any middleware
- interception from the unified route system. Public health
- endpoints must be accessible for monitoring.
-
-
- Priority 2: Explicit Auth Middleware + Handler
- Lines: ~268-279
-
-
- WebSocket Dashboard (with explicit jwtAuth)
- app.use('/api/websocket/dashboard/*', jwtAuth)
- app.route('/api/websocket/dashboard', handler)
+ Explicit auth middleware + handler:
+ app.use('/api/websocket/metrics', jwtAuth, requireAdmin())  (also /metrics/history, /health-detail)
+ app.use('/api/websocket/migration-status', jwtAuth)
+ /api/websocket/connect (websocketAuth)
+ /api/team/presence (jwtAuth inside the handler)
+ /api/system/config-check (jwtAuth + requireAdmin)
+ /api/admin/migrations/*
+ /api/customer-ws, /api/customer-conversations/*
+ app.use('/api/channels', jwtAuth) + app.route('/api/channels', ...)
 
  WHY:
- Explicit middleware declaration ensures authentication is
- applied correctly and makes security requirements clear.
+ These endpoints need direct access without middleware
+ interception from the unified route system.
 
 
  Priority 3: Unified Route System
- Lines: ~280-286
-
 
  const routeRegistry = new RouteRegistry(app);
  routeGroups.forEach(group => {
  routeRegistry.registerGroup(group);
  });
 
- Registered Modules:
- Authentication (/api/auth/*)
- Conversations (/api/conversations/*)
- Messages (/api/messages/*)
- Delayed Messages (/api/delayed-messages/*)
- Teams (/api/teams/*)
- Customers (/api/customers/*)
- Sessions (/api/sessions/*)
- Agents (/api/agents/*)
- Notifications (/api/notifications/*)
- Analytics (/api/analytics/*) [May create catch-all]
- Reports (/api/reports/*)
- Activities (/api/activities/*)
- ... and more
+ Registered Modules (src/core/route-config.ts):
+ /api/auth, /api/system, /api/health
+ /api/conversations, /api/dashboard, /api/messages,
+ /api/customers, /api/tags, /api/files,
+ /api/auto-reply/{rules,schedules,logs,stats}
+ /api/teams, /api/notifications, /api/reports, /api/webhook
 
  WHY:
- Centralized route management for most endpoints. This
- system may create catch-all routes that intercept later
- registrations.
+ Centralized route management for most endpoints. Module
+ routers apply their own auth (per route or via use('*'))
+ and can intercept later registrations under the same prefix.
 
 
  Priority 4 (LOWEST): Fine-grained Individual Routes
- Lines: ~546+
 
-
- System settings endpoints
- Credentials management
- Team management endpoints
- Webhook handlers
- Queue monitoring
+ /api/system (system-settings-router)
+ /api/auth (change-password)
+ /api/activities
+ /api/data/backup
+ /api/broadcasts
+ /api/debug (only when securityConfig.debug.enabled)
 
  WHY:
  These are specific endpoints that don't conflict with
@@ -150,6 +117,8 @@ Routes in `src/index.ts` MUST be registered in this specific order:
 
 
 ```
+
+`scripts/route-priority-manifest.json` lists the pre-registry and post-registry registrations in source order; `bun run validate:routes` compares it against `src/index.ts` and `src/routes/pre-registry-routes.ts`.
 
 ---
 
@@ -244,26 +213,24 @@ Follow this checklist:
 
 ```typescript
 // For PUBLIC endpoints (Priority 1)
-// Location: Lines ~156-267 in src/index.ts
-
-// Add BEFORE unified route system initialization
+// Location: registerPreRegistryRoutes() in src/routes/pre-registry-routes.ts
+// (also add the entry to scripts/route-priority-manifest.json)
 app.route('/api/myendpoint', myHandler);
-console.log(' My endpoint registered (before unified system)');
 
 // For AUTHENTICATED endpoints (Priority 3 or 4)
-// Location: Either in route-config.ts or after line 546
+// Location: either src/core/route-config.ts or after the RouteRegistry block in src/index.ts
 
 // Option A: Add to unified route system (src/core/route-config.ts)
-{
+createRouteModule({
  name: 'mymodule',
- handler: myHandler,
- path: '/api/mymodule',
- requiresAuth: true,
- enabled: true
-}
+ path: '/mymodule', // group prefix '/api' is prepended
+ handler: myHandler, // the handler applies jwtAuth itself
+ description: 'My module',
+ dependencies: ['auth']
+})
 
 // Option B: Register individually after unified system
-app.route('/api/myendpoint', jwtAuth, myHandler);
+app.route('/api/myendpoint', myHandler); // myHandler applies jwtAuth itself
 ```
 
 #### Step 3: Add Documentation Comments
@@ -375,92 +342,18 @@ bun run validate:all
 
 ```bash
 # Test public endpoint (should NOT require auth)
-curl https://your-domain.com/api/cors/health
+curl https://your-domain.com/api/websocket/health
 # Expected: 200 OK with {"status":"healthy",...}
-# Not expected: 401 with {"error":"Missing or invalid authorization header"}
+# Not expected: 401
 
-# Test authenticated endpoint (should require auth)
-curl https://your-domain.com/api/cors/stats
-# Expected: 401 with {"error":"Unauthorized"}
+# Test admin endpoint (should require auth)
+curl https://your-domain.com/api/websocket/metrics
+# Expected: 401
 
-# Test with valid token
-curl -H "Authorization: Bearer $TOKEN" https://your-domain.com/api/cors/stats
-# Expected: 200 OK with stats data
+# Test with a valid admin token
+curl -H "Authorization: Bearer $TOKEN" https://your-domain.com/api/websocket/metrics
+# Expected: 200 OK with metrics data
 ```
-
----
-
-## Case Study: CORS Monitoring Fix
-
-### Background
-
-In October 2025, we implemented a unified CORS monitoring system with endpoints at `/api/cors/*`. These endpoints were designed to provide both public health checks and admin-only statistics.
-
-### The Problem
-
-After deployment, public endpoints returned 401 errors:
-
-```bash
-$ curl https://your-api-domain.example.com/api/cors/health
-{"error":"Missing or invalid authorization header"} # Should be public!
-```
-
-### Investigation Process
-
-1. **Verified handler code** - No authentication checks in handler
-2. **Searched for global middleware** - No `/api/*` auth middleware found
-3. **Added diagnostic route** - Registered same handler at `/test-cors/*`
-4. **Critical discovery**:
- ```bash
- $ curl .../test-cors/health # 200 OK
- $ curl .../api/cors/health # 401 Error
- ```
-
-This proved the handler was fine, but the route was being intercepted!
-
-### Root Cause
-
-The CORS handler was registered at line 425+, AFTER the unified route system initialization at line 252. The unified system created a catch-all route that intercepted `/api/cors/*` requests and applied authentication middleware.
-
-### The Fix
-
-**Commit**: d51fc6c8-02aa-4458-82af-af8e9c6d5d6a
-
-Moved CORS handler registration from line 425 to line 221 (BEFORE unified system):
-
-```typescript
-// BEFORE (Line 425+) - Wrong position
-const routeRegistry = new RouteRegistry(app);
-routeGroups.forEach(group => routeRegistry.registerGroup(group));
-// ... many lines ...
-app.route('/api/cors', corsMonitoringHandler); // TOO LATE!
-
-// AFTER (Line 221) - Correct position
-app.route('/api/cors', corsMonitoringHandler); // FIRST!
-// ...
-const routeRegistry = new RouteRegistry(app);
-routeGroups.forEach(group => routeRegistry.registerGroup(group));
-```
-
-### Verification
-
-```bash
-# After fix
-$ curl https://your-api-domain.example.com/api/cors/health
-{"status":"healthy","timestamp":"2025-10-14T07:54:49.695Z"} # 200 OK
-
-# E2E tests
-$ bun run test:cors
- 12/12 tests passing (100% success rate)
-```
-
-### Lessons Learned
-
-1. **Route registration order is CRITICAL** in Hono framework
-2. **Diagnostic routes are effective** for isolating route interception issues
-3. **Unified systems can create catch-all routes** that intercept later registrations
-4. **Documentation and comments are essential** to prevent regression
-5. **Automated validation tools** help catch issues early
 
 ---
 
@@ -476,14 +369,14 @@ Add detailed comments explaining WHY a route needs to be registered at a specifi
 
 ```typescript
 // GOOD: Clear explanation
-// ==================== CRITICAL: PRE-REGISTER CORS ====================
+// ==================== CRITICAL: PRE-REGISTER MY ENDPOINT ====================
 // MUST be registered BEFORE unified route system to prevent auth interception.
-// Public endpoints (/health, /config) need direct access for monitoring.
+// Public endpoint (/health) needs direct access for monitoring.
 // =================================================================================
-app.route('/api/cors', corsMonitoringHandler);
+app.route('/api/myendpoint', myHandler);
 
 // BAD: No explanation
-app.route('/api/cors', corsMonitoringHandler);
+app.route('/api/myendpoint', myHandler);
 ```
 
 ### 3. Test Both Positions
@@ -509,18 +402,7 @@ Always run the validation tool before committing:
 bun run validate:routes
 ```
 
-Add it to your pre-commit hook:
-
-```json
-// package.json
-{
- "husky": {
- "hooks": {
- "pre-commit": "bun run validate:routes && bun run lint:check"
- }
- }
-}
-```
+The pre-commit hook (`.husky/pre-commit`) runs `bun run check:routes:ci` (route conflict detector); `validate:routes` is not part of it, so run it yourself.
 
 ### 5. Remove Diagnostic Routes
 
@@ -528,7 +410,6 @@ Always remove test/diagnostic routes before production deployment:
 
 ```typescript
 // REMOVE before deployment
-// app.route('/test-cors', corsMonitoringHandler);
 // app.route('/debug-myendpoint', myHandler);
 ```
 
@@ -536,11 +417,12 @@ Always remove test/diagnostic routes before production deployment:
 
 When making route registration order changes, update:
 
-1. **Code comments** in `src/index.ts`
-2. **CLAUDE.md** Developer Best Practices section
-3. **This document** (ROUTE_REGISTRATION_ORDER.md)
-4. **Commit message** with clear explanation
-5. **PR description** with before/after examples
+1. **Code comments** in `src/index.ts` / `src/routes/pre-registry-routes.ts`
+2. **`scripts/route-priority-manifest.json`**
+3. **CLAUDE.md** Route Registration Order section
+4. **This document** (ROUTE_REGISTRATION_ORDER.md)
+5. **Commit message** with clear explanation
+6. **PR description** with before/after examples
 
 ### 7. Monitor Production
 
@@ -551,7 +433,6 @@ After deployment, verify endpoints work correctly:
 bun run health:check:all
 
 # Manual verification
-curl https://your-domain.com/api/cors/health
 curl https://your-domain.com/api/websocket/health
 ```
 
@@ -563,7 +444,7 @@ curl https://your-domain.com/api/websocket/health
 
 - [ ] Determine if endpoint needs public access
 - [ ] Choose correct priority level
-- [ ] Add to appropriate location in src/index.ts
+- [ ] Add to appropriate location (src/routes/pre-registry-routes.ts, src/core/route-config.ts or src/index.ts)
 - [ ] Add clear documentation comments
 - [ ] Test with diagnostic route first
 - [ ] Run validation tool: `bun run validate:routes`
@@ -582,9 +463,8 @@ bun run validate:routes
 # Validate all configuration
 bun run validate:all
 
-# Test CORS endpoints
-curl https://your-domain.com/api/cors/health
-curl https://your-domain.com/api/cors/config
+# Test a public endpoint
+curl https://your-domain.com/api/websocket/health
 
 # Run the backend test suite
 bun run test:backend:ci
@@ -593,6 +473,8 @@ bun run test:backend:ci
 ### Key Files
 
 - `src/index.ts` - Main route registration file
+- `src/routes/pre-registry-routes.ts` - Priority 1/2 registrations
+- `scripts/route-priority-manifest.json` - Source-order contract for the validation tool
 - `src/core/route-registry.ts` - Unified route system
 - `src/core/route-config.ts` - Route configuration
 - `scripts/validate-route-order.ts` - Validation tool
@@ -609,10 +491,9 @@ If you encounter route registration issues:
 2. **Check this document** for your specific problem
 3. **Review CLAUDE.md** "Route Registration Order ( Critical)" section
 4. **Use diagnostic routes** to isolate the issue
-5. **Check recent commits** for similar fixes (search for "route registration" or "d51fc6c8")
+5. **Check recent commits** for similar fixes (search for "route registration")
 
 ---
 
-**Last Updated**: 2025-10-14
-**Fix Version**: d51fc6c8-02aa-4458-82af-af8e9c6d5d6a
+**Last Updated**: 2026-12-01
 **Validation Tool**: scripts/validate-route-order.ts

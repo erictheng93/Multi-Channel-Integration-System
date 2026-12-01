@@ -1,59 +1,32 @@
 #  Guides
 
-> User guides, deployment instructions, and troubleshooting resources.
-
----
-
-## Deployment (`deployment/`)
-
-Production deployment and customer setup guides.
-
-- [DEPLOYMENT_GUIDE.md](deployment/DEPLOYMENT_GUIDE.md) - Production deployment guide
-- [CUSTOMER_DEPLOYMENT_GUIDE.md](deployment/CUSTOMER_DEPLOYMENT_GUIDE.md) - Customer deployment
-- [NEW_USER_DEPLOYMENT_GUIDE.md](deployment/NEW_USER_DEPLOYMENT_GUIDE.md) - New user setup
+> Deployment, feature guides, configuration guides and troubleshooting resources.
 
 ---
 
 ## Features (`features/`)
 
-Feature documentation and usage guides.
-
-- Feature-specific guides and tutorials
-- User manual and permissions
+- [DELAYED_MESSAGE_FEATURE.md](features/DELAYED_MESSAGE_FEATURE.md) - One-page overview of the recall window (formerly "delayed send")
 
 ---
 
 ## Troubleshooting (`troubleshooting/`)
 
-Problem resolution and debugging guides.
-
 - [debug-line-webhook.md](troubleshooting/debug-line-webhook.md) - LINE webhook debugging
-- Error resolution guides
+- [ROUTE_ERROR_VISUALIZATION_GUIDE.md](troubleshooting/ROUTE_ERROR_VISUALIZATION_GUIDE.md) - Locating route registration errors
 
 ---
 
 ## General Guides
 
-### Migration & Setup
-- [BUN_MIGRATION_GUIDE.md](BUN_MIGRATION_GUIDE.md) - Bun runtime migration
-- [BUN_API_MIGRATION_GUIDE.md](BUN_API_MIGRATION_GUIDE.md) - Bun API migration
-- [TAILWIND_MIGRATION_GUIDE.md](TAILWIND_MIGRATION_GUIDE.md) - Tailwind CSS migration
+- [DEPLOYMENT.md](DEPLOYMENT.md) - Worker and frontend deploys, migrations, post-deploy checks, rollback
+- [CUSTOMER_COLLECTION_GUIDE.md](CUSTOMER_COLLECTION_GUIDE.md) - How customer data is collected from LINE / Facebook
+- [DELAYED_MESSAGING_GUIDE.md](DELAYED_MESSAGING_GUIDE.md) - Recall window (delayed delivery) architecture
+- [KV_BEST_PRACTICES.md](KV_BEST_PRACTICES.md) - Cloudflare KV usage practices
+- [LIFF_SETUP_GUIDE.md](LIFF_SETUP_GUIDE.md) - LINE LIFF setup for team QR Code binding
+- [R2_CUSTOM_DOMAIN_SETUP.md](R2_CUSTOM_DOMAIN_SETUP.md) - R2 bucket and public URL configuration
 
-### Configuration
-- [CORS_CONFIGURATION_GUIDE.md](CORS_CONFIGURATION_GUIDE.md) - CORS configuration
-- [R2_CORS_CONFIGURATION_GUIDE.md](R2_CORS_CONFIGURATION_GUIDE.md) - R2 CORS setup
-- [CLOUDFLARE_ANALYTICS_SETUP.md](CLOUDFLARE_ANALYTICS_SETUP.md) - Analytics setup
-
-### Best Practices
-- [KV_BEST_PRACTICES.md](KV_BEST_PRACTICES.md) - Cloudflare KV optimization
-- [KV_OPTIMIZATION_P0_GUIDE.md](KV_OPTIMIZATION_P0_GUIDE.md) - KV optimization priorities
-- [URL_MANAGEMENT_GUIDE.md](URL_MANAGEMENT_GUIDE.md) - URL management
-
-### Features
-- [TEAM_MANAGEMENT_GUIDE.md](TEAM_MANAGEMENT_GUIDE.md) - Team management
-- [LIFF_SETUP_GUIDE.md](LIFF_SETUP_GUIDE.md) - LINE LIFF setup
-- [QR_CODE_SYNC_GUIDE.md](QR_CODE_SYNC_GUIDE.md) - QR code synchronization
-- [MONITORING_AND_CIRCUIT_BREAKER_GUIDE.md](MONITORING_AND_CIRCUIT_BREAKER_GUIDE.md) - Monitoring
+Retired guides (Bun/Tailwind migration, CORS, queue, monitoring, setup, team and tag guides, etc.) live in [`../history/guides/`](../history/guides/).
 
 ---
 

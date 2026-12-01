@@ -20,8 +20,8 @@
 - **API 文件** [ API 參考](docs/reference/api/API_REFERENCE.md) - 完整 API 端點文件
 
  **使用者入口**
-- **使用指南** [ 使用者指南](docs/guides/USER_GUIDE.md) - 完整使用與操作指南
-- **快速開始** [ 快速開始](docs/guides/QUICK_START.md) - 5 分鐘快速上手
+- **模組手冊** [ 模組手冊索引](docs/modules/INDEX.md) - 各模組功能、UI 入口與常見疑難
+- **文件總索引** [ docs/INDEX.md](docs/INDEX.md) - 所有現行文件
 
 ##  目錄
 
@@ -51,7 +51,7 @@
 ```
 ┌─────────────────┐ ┌──────────────────────┐ ┌─────────────┐
 │ Vue 3 前端 │◄──►│  Cloudflare Workers │◄──►│  外部 API │
-│  (TypeScript) │    │  (Hono + 26 模組) │    │  (LINE/FB)  │
+│  (TypeScript) │    │  (Hono + 21 模組) │    │  (LINE/FB)  │
 └─────────────────┘ └──────────┬───────────┘ └─────────────┘
            │
            ┌─────────┴──────────┐
@@ -60,7 +60,7 @@
            │  D1 KV R2 │
            │ (資料庫)(快取)(儲存) │
            ├────────────────────┤
-           │ Durable Objects ×12 │
+           │ Durable Objects ×9  │
            │ (即時通訊/狀態管理) │
            └────────────────────┘
 ```
@@ -105,14 +105,14 @@
 ### 前端環境變數
 配置檔案位置：`frontend/`
 - `.env.development` - 開發環境配置
-- `.env.production.example` - 生產環境變數範本；正式值由 CI / Cloudflare Pages 變數提供
+- `.env.production.example` - 生產環境變數範本；複製為 `frontend/.env.production`（gitignored）供本機正式建置使用，Cloudflare Pages 後台的變數不會進入建置
 - `.env.example` - 環境變數範本（含完整說明）
 
 **關鍵環境變數：**
 ```bash
 VITE_BACKEND_URL=https://your-api-domain.example.com
 VITE_FRONTEND_URL=http://localhost:5173
-VITE_WEBSOCKET_URL=wss://your-api-domain.example.com/ws
+VITE_WEBSOCKET_URL=wss://your-api-domain.example.com
 VITE_STORAGE_PUBLIC_URL=https://your-storage-domain.example.com
 VITE_ENV=development
 VITE_DEBUG=true
@@ -165,8 +165,8 @@ export default {
 3. 執行 `bun run dev`
 
 **切換到生產環境：**
-1. 以 `frontend/.env.production.example` 為參考，在 CI / Cloudflare Pages 設定正式環境變數
-2. 執行 `bun run build` 後部署
+1. 以 `frontend/.env.production.example` 為範本建立 `frontend/.env.production`
+2. 在專案根目錄執行 `bun run deploy:pages`（建置 + 檢查 `VITE_BACKEND_URL` 已寫入 bundle + 部署），詳見 [部署指南](docs/guides/DEPLOYMENT.md)
 
 ### 優勢
  **快速切換** - 5-10 秒完成環境切換（相較傳統 4-6 小時）
@@ -182,7 +182,7 @@ export default {
 ```bash
 # 1. 複製專案
 git clone <repository-url>
-cd Multi_Channel_Integration_System
+cd Multi-Channel-Integration-System
 
 # 2. 安裝依賴
 bun install
@@ -202,27 +202,26 @@ cd frontend
 bun run dev
 ```
 
->  **注意**：所有開發環境均連接遠端 Cloudflare 資源（D1、KV、R2、Durable Objects），無本地模擬環境。
+>  **注意**：`bun run dev` 連接遠端（正式）Cloudflare 資源（D1、KV、R2、Durable Objects）。`bun run dev:local` 改用本地 D1 鏡像（以 `bun run db:sync:local` 從遠端同步）；KV、R2、Durable Objects 沒有本地副本。
 
 ## 部署方式
 
 ### 後端部署 (Cloudflare Workers)
 ```bash
-# 部署後端
-bun run deploy
+# 部署後端（需明確確認正式環境操作）
+MCIS_CONFIRM_PRODUCTION=allow:predeploy,allow:deploy bun run deploy
 
-# 執行資料庫遷移
-bun run db:migrate
+# 執行資料庫遷移（之後執行 bun run db:doc:schema 並與遷移一起提交）
+MCIS_CONFIRM_PRODUCTION=allow:d1:migrate bun run db:migrate
 ```
 
 ### 前端部署 (Cloudflare Pages)
 ```bash
-cd frontend
-
-# 建置並部署
-bun run build
+# 在專案根目錄執行：建置、檢查 VITE_BACKEND_URL 已寫入 bundle、部署
 bun run deploy:pages
 ```
+
+完整流程、部署順序與回滾見 [部署指南](docs/guides/DEPLOYMENT.md)。
 
 ### 驗證部署
 - **後端 API**: https://your-api-domain.example.com
@@ -230,31 +229,12 @@ bun run deploy:pages
 - **API 健康檢查**: `bun run health:check:all`
 
 ## API 監控
-API 監控系統提供全面的服務監控能力：
-
 **監控功能：**
-- **健康檢查** - 主要 API 端點即時監控
-- **錯誤追蹤** - 自動記錄與分類錯誤
-- **效能指標** - 回應時間與吞吐量監控
-- **告警系統** - API 異常自動通知
-
-**狀態判定：**
-- **健康** - 回應時間 < 1 秒且狀態碼 200-299
-- **警告** - 回應時間 > 1 秒或認證問題 (401)
-- **錯誤** - 5xx 伺服器錯誤
-- **離線** - 無法連線到 API
-
-**監控流程：**
-1. 系統定期發送健康檢查請求
-2. 記錄 API 回應時間與狀態
-3. 檢測異常模式與趨勢
-4. 觸發告警通知
-5. 生成 API 狀態報告
+- **健康檢查** - `GET /api/system/health`、`GET /api/websocket/health`（`bun run health:check:all` 一次檢查兩者）
+- **API 監控頁**（admin，前端 `ApiMonitor.vue`）- `GET /api/system/api-status`：基礎設施探測、頻道檢查、各端點請求數 / P50 / P95 / 成功率（KV 快取 60 秒）
 
 **技術細節：**
-- **執行環境**: Cloudflare Workers
-- **監控範圍**: 所有 Worker 端點
-- **資料儲存**: 監控資料快取在 KV
+- **端點指標來源**: Workers Analytics Engine（`API_METRICS` 綁定，讀取需設定 secrets，見 [API_METRICS_SETUP.md](docs/operations/API_METRICS_SETUP.md)）
 - **健康端點**: `/api/system/health`
 
 ## 系統狀態
@@ -306,31 +286,29 @@ API 監控系統提供全面的服務監控能力：
 Multi_Channel_Integration_System/
 ├── src/ # 後端 (Cloudflare Workers)
 │ ├── index.ts # Worker 進入點
-│ ├── modules/ # 26 個領域模組（含 broadcast/、data/，未列於下方樹狀圖，數字以 docs/PROJECT_OVERVIEW.md 為準）
-│ │   ├── auth/handlers/ # 認證系統
-│ │   ├── auto-reply/ # 自動回覆
-│ │   ├── conversations/handlers/  # 對話管理
-│ │   ├── messaging/handlers/ # 訊息處理
-│ │   ├── teams/handlers/ # 團隊管理
-│ │   ├── customer/handlers/ # 客戶管理
-│ │   ├── system/handlers/ # 系統設定
-│ │   ├── tags/handlers/ # 標籤系統
-│ │   ├── websocket/handlers/ # WebSocket 管理
-│ │   ├── delayed-message/ # 延遲訊息
-│ │   ├── integrations/ # 渠道整合
-│ │   ├── reports/ # 報表系統
-│ │   ├── analytics/ # 數據分析
-│ │   ├── notifications/ # 通知系統
-│ │   ├── session/ # 會話管理
-│ │   ├── agents/ # 客服代理
-│ │   ├── file-management/ # 檔案管理
-│ │   ├── monitoring/ # 監控系統
-│ │   ├── realtime/ # 即時功能
-│ │   ├── queue/ # 佇列處理
+│ ├── modules/ # 21 個領域模組（各模組手冊見 docs/modules/INDEX.md）
 │ │   ├── activities/ # 活動紀錄
-│ │   ├── customer-conversations/  # 客戶對話
-│ │   └── liff/ # LINE LIFF
-│ ├── durable-objects/ # 12 個 DO 相關檔案（含 LockCoordinator 在 services/）
+│ │   ├── auth/ # 認證系統
+│ │   ├── auto-reply/ # 自動回覆
+│ │   ├── broadcast/ # 標籤群發
+│ │   ├── conversations/ # 對話管理（含撤回窗口）
+│ │   ├── customer/ # 客戶管理
+│ │   ├── customer-conversations/  # 客戶對話訊息
+│ │   ├── dashboard/ # 儀表板
+│ │   ├── data/ # 資料備份
+│ │   ├── file-management/ # 檔案管理
+│ │   ├── integrations/ # 渠道整合
+│ │   ├── liff/ # LINE LIFF
+│ │   ├── messaging/ # 訊息匯出與撤回服務
+│ │   ├── monitoring/ # 公開存活檢查
+│ │   ├── notifications/ # 通知系統
+│ │   ├── queue/ # 佇列處理
+│ │   ├── reports/ # 報表系統
+│ │   ├── system/ # 系統設定與健康檢查
+│ │   ├── tags/ # 標籤系統
+│ │   ├── teams/ # 團隊管理
+│ │   └── websocket/ # WebSocket 管理
+│ ├── durable-objects/ # 8 個 DO 類別（第 9 個 LockCoordinator 在 services/，見 docs/architecture/DURABLE_OBJECTS.md）
 │ │   ├── ConversationRoom.ts
 │ │   ├── UserConnection.ts
 │ │   ├── MessageBroadcaster.ts
@@ -342,23 +320,24 @@ Multi_Channel_Integration_System/
 │ │   ├── user-connection-security.ts
 │ │   ├── user-connection-state.ts
 │ │   ├── user-subscription-manager.ts
+│ │   ├── delayed-message/ services/ handlers/ # DO 內部拆分的模組
 │ │   └── (LockCoordinator → src/services/distributed-lock-service.ts)
-│ ├── services/ # 40+ 共用服務
+│ ├── services/ # 共用服務
 │ ├── middleware/ # Auth, CORS 等中介層
 │ ├── db/schema.ts # Drizzle ORM 資料庫綱要
 │ ├── config/ # 執行時配置
 │ └── constants/ # 常數定義
 ├── frontend/ # Vue 3 前端應用
 │ └── src/
-│ ├── views/ # 21 個頁面元件
+│ ├── views/ # 頁面元件
 │ ├── components/ # 可重用 UI 元件
-│ ├── stores/ # 11 個 Pinia stores
+│ ├── stores/ # Pinia stores
 │ ├── services/ # WebSocket 客戶端、同步
 │ ├── api/ # API 客戶端函數
 │ └── config/runtime.ts # 前端執行時配置
 ├── tests/ # 後端測試
 ├── frontend/tests/ # 前端測試
-├── scripts/ # 120+ 自動化腳本
+├── scripts/ # 自動化腳本
 ├── docs/ # 技術文件
 └── wrangler.toml # Cloudflare Workers 配置
 ```
@@ -371,19 +350,13 @@ Multi_Channel_Integration_System/
 - `POST /api/auth/login` - 用戶登入
 - `GET /api/conversations` - 對話列表
 - `GET /api/teams/members` - 團隊成員
-- `POST /api/delayed-messages/send` - 延遲訊息
-- `POST /api/delayed-messages-v2/send` - Durable Objects 延遲訊息
+- `GET /api/websocket/connect` - 客服端 WebSocket 連線
 
-### API 監控系統
-API 監控系統提供完整的服務監控能力：
-- **自動監控** - 主要 API 端點即時監控
-- **狀態追蹤** - 健康/警告/錯誤三級狀態
-- **效能分析** - 回應時間追蹤
-- **歷史資料** - 完整監控記錄
+完整端點清單（176 條路由，含驗證與呼叫者）見 [ROUTE_TABLE.md](docs/reference/api/ROUTE_TABLE.md)。
 
 ## 安全機制
 
-- **JWT Token** - 所有 API 請求需攜帶 JWT 認證令牌
+- **JWT（HttpOnly cookie）** - 受保護的 API 以 HttpOnly cookie 中的 access token 驗證，POST/PUT/PATCH/DELETE 另需 `X-CSRF-Token`
 - **雙重角色系統** - 系統角色 (Admin/Agent) + 團隊角色 (Member → Lead → Supervisor)
 - **資料加密** - 敏感資料 AES-256-GCM 加密儲存
 
@@ -408,9 +381,9 @@ VITE_DEV_MODE=false
 ```
 
 ### 資源需求
-- **D1 資料庫** - 自動建立
-- **KV 命名空間** - 自動建立
-- **R2 儲存桶** - 自動建立
+- **D1 資料庫** - 於 `wrangler.toml` 綁定
+- **KV 命名空間** - 於 `wrangler.toml` 綁定
+- **R2 儲存桶** - 於 `wrangler.toml` 綁定
 
 ### LINE OA 設定
 1. 在 LINE Developers Console 建立 Messaging API 頻道
@@ -422,8 +395,9 @@ VITE_DEV_MODE=false
 
 **Q: 如何部署系統？**
 A:
-- 後端部署：`bun run deploy`
-- 前端部署：`cd frontend && bun run deploy:pages`
+- 後端部署：`MCIS_CONFIRM_PRODUCTION=allow:predeploy,allow:deploy bun run deploy`
+- 前端部署：在專案根目錄執行 `bun run deploy:pages`
+- 詳見 [部署指南](docs/guides/DEPLOYMENT.md)
 
 **Q: 部署失敗怎麼辦？**
 A:
@@ -436,10 +410,10 @@ A:
 A:
 ```bash
 # 僅部署後端
-bun run deploy
+MCIS_CONFIRM_PRODUCTION=allow:predeploy,allow:deploy bun run deploy
 
-# 僅部署前端
-cd frontend && bun run deploy:pages
+# 僅部署前端（專案根目錄）
+bun run deploy:pages
 ```
 
 **Q: API 監控顯示異常？**
@@ -476,7 +450,7 @@ bash scripts/check.sh # 後端 + 前端
 A:
 1. 在 Cloudflare Dashboard 中進入 Workers & Pages 找到對應 Worker
 2. 點擊 Logs 查看即時日誌
-3. 使用 API 監控面板查看歷史記錄
+3. 或在本機執行 `wrangler tail` 即時追蹤
 
 ---
 
@@ -484,26 +458,24 @@ A:
 
 ### 基礎文件
 - [**專案總覽（功能單一事實來源）**](docs/PROJECT_OVERVIEW.md) - 14 大功能模組逐項標註 ✅/⚠️/❌ 完成度與程式碼佐證
-- [文件總索引](docs/reference/DOCUMENTATION_INDEX.md) - 完整文件檔案架構導覽
+- [文件總索引](docs/INDEX.md) - 所有現行文件的導覽
 - [Claude 開發指南](CLAUDE.md) - Claude Code 專用開發指引
-- [使用者指南](docs/guides/USER_GUIDE.md) - 完整使用與操作指南
-- [快速開始](docs/guides/QUICK_START.md) - 5 分鐘快速上手
+- [模組手冊索引](docs/modules/INDEX.md) - 各模組功能、UI 入口與常見疑難
 
 ### 系統架構
-- [WebSocket 最終架構](docs/architecture/websocket/WEBSOCKET_FINAL_ARCHITECTURE.md) - WebSocket 系統完整設計
+- [Durable Objects 與 WebSocket](docs/architecture/DURABLE_OBJECTS.md) - 9 個 Durable Object 與即時連線路徑
 - [路由註冊順序](docs/architecture/ROUTE_REGISTRATION_ORDER.md) - 關鍵路由配置指南
-- [模組依賴圖表](docs/architecture/MODULE_DEPENDENCY_DIAGRAM.md) - 系統模組依賴圖
+- [資料庫結構](docs/architecture/SCHEMA.md) - 由正式庫產生的 schema
 
 ### API 文件
 - [API 端點總覽](docs/reference/api/API_REFERENCE.md) - 所有 API 端點文件
-- [訊息 API](docs/reference/api/MESSAGING_API_REFERENCE.md) - 完整訊息系統 API
+- [HTTP 路由總表](docs/reference/api/ROUTE_TABLE.md) - 執行期路由表快照（含驗證與呼叫者）
 
 ### 部署指南
-- [部署指南](docs/guides/DEPLOYMENT_GUIDE.md) - 完整部署流程
-- [Cloudflare Pages 部署](docs/guides/CLOUDFLARE_PAGES_DEPLOYMENT.md) - 前端部署指南
+- [部署指南](docs/guides/DEPLOYMENT.md) - Worker / 前端部署、遷移、部署後檢查與回滾
+- [備份與還原](docs/operations/BACKUP_AND_RESTORE.md) - D1 備份與還原手冊
 
 ### 測試與優化
-- [測試指南](docs/development/testing/testing-guide.md) - 完整測試策略
-- [效能優化指南](docs/guides/PERFORMANCE_OPTIMIZATION_GUIDE.md) - 系統效能優化指南
+- [測試策略](docs/claude/TESTING.md) - 測試架構與執行方式
 
 **感謝使用本系統！如果覺得有幫助，請給個  Star**

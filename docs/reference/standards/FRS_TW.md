@@ -3,7 +3,7 @@
 > 多渠道客服整合系統 — 功能需求規範摘要（繁體中文版）  
 > **版本**: 2.0（對應 v4.0.0）  
 > **最後更新**: 2026-05-04  
-> **完整英文版**: [FRS.md](./FRS.md)（含每個 FR-ID 的詳細處理流程、邊界案例、業務規則）
+> **完整英文版**: [FRS.md](../../history/specs/FRS.md)（2025-08 的 v1.0 基準，已歸檔；其中的 handler 檔名與數字已不符現況，僅供歷史參考）
 
 ---
 
@@ -13,16 +13,16 @@
 
 ---
 
-## 2. 系統範圍（24 個後端模組）
+## 2. 系統範圍（21 個後端模組）
 
 | 類別 | 模組 |
 |------|------|
-| 對話與訊息 | conversations, messaging, delayed-message, customer-conversations, session |
+| 對話與訊息 | conversations, messaging, customer-conversations, broadcast |
 | 客戶與標籤 | customer, tags, auto-reply |
-| 認證與團隊 | auth, teams, agents, activities |
+| 認證與團隊 | auth, teams, activities |
 | 渠道整合 | integrations, liff |
-| 即時通訊 | websocket, realtime, notifications |
-| 系統與營運 | system, monitoring, analytics, reports, queue, file-management |
+| 即時通訊 | websocket, notifications |
+| 系統與營運 | system, data, dashboard, monitoring, reports, queue, file-management |
 
 詳見 [`docs/modules/INDEX.md`](../../modules/INDEX.md)。
 
@@ -34,8 +34,7 @@
 - Email + 密碼登入
 - JWT 雙令牌（access 2 小時、refresh 7 天）
 - Refresh 端點重查 DB（可感應團隊異動）
-- 5 次失敗鎖 15 分鐘
-- 多種雜湊相容（bcrypt / PBKDF2 / SHA256）
+- 登入限流：每 IP 與每帳號（跨 IP）上限（`src/middleware/rate-limiter.ts`）
 
 ### 3.2 角色與權限（FR-AUTH-004，v4 重大變更）
 
@@ -46,8 +45,8 @@
 - **Agent** — 須透過團隊角色取得對話存取
 
 **團隊角色（3 層，每團隊獨立）**：
-- **Supervisor** — 跨團隊監看與覆蓋
-- **Lead** — 團隊主管，組內派遣
+- **Supervisor** — 可編輯團隊資訊、管理成員角色
+- **Lead** — 團隊主管，成員管理
 - **Member** — 一般客服
 
 **JWT Payload 內含**：`role` / `primaryTeamId` / `allowedTeamIds[]` / `teamRoles{teamId: roleInTeam}`
@@ -58,39 +57,38 @@
 - 詳見 [`RBAC_DESIGN.md`](../specifications/RBAC_DESIGN.md)
 
 ### 3.3 工作階段管理（FR-AUTH-005）
-- KV 儲存，24 小時 TTL
-- 透過 `Session-ID` header 追蹤
-- 自動重新整理機制
+- JWT 存於 httpOnly cookie，搭配 CSRF cookie；工作階段記錄存於 KV（`SESSIONS`，24 小時 TTL）
+- 登出時撤銷 access token（以 `jti` 寫入 KV 撤銷清單）
+- 以 refresh cookie 呼叫 `POST /api/auth/refresh` 換發
 
 ---
 
 ## 4. 對話管理
 
-- **狀態**：`pending` / `in-progress` / `waiting` / `resolved`
+- **狀態**：`active` / `assigned` / `pending` / `in-progress` / `waiting`，結案後為 `closed`
 - **指派**：僅指派給「團隊」（`assignedTeamId`）
 - **轉移**：跨團隊轉移寫入 `conversationTransfers` 表
-- **批次操作**：≤ 100 筆 / 次
-- **轉發**：單則訊息可轉到 ≤ 20 個對話
+- **批次操作**：`POST /api/conversations/bulk`（assign、close、reopen、set_priority、add_tags、remove_tags）
 
 ---
 
 ## 5. 訊息核心
 
-- **撤回**：軟刪除 + deadline（預設 5 分鐘）
-- **全文搜尋**：可篩類型 / 寄件人 / 日期 / 撤回狀態
-- **匯出**：JSON / CSV
-- **附件**：R2 儲存、自動縮圖、EXIF 清理
+- **撤回**：寄件者（或 admin）可收回；撤回窗口內收回則客戶完全不會收到（見第 6 節）
+- **對話內搜尋**：`GET /api/conversations/:id/messages/search`
+- **匯出**：`GET /api/messages/export`
+- **附件**：R2 儲存
 - **回覆鏈**：`replyToMessageId` + `threadId`
 - **@mention**：自動觸發提及通知
 
 ---
 
-## 6. 延遲訊息
+## 6. 撤回窗口（延遲發送）
 
-- 1-120 秒可調延遲
-- DO Alarm 精準排程（取代 v3 的 KV 輪詢）
-- 即時撤回（< 100ms）
-- 重新排程（deadline 前）
+- 管理員設定 `advanced.recallWindowSeconds`：0（關閉）/ 30 / 60 / 120 / 300 秒
+- 窗口 > 0 時訊息先入庫為 `buffered`，由 `DelayedMessageScheduler` DO 的 Alarm 到期後才實際發送
+- 窗口內撤回即取消發送；已送達的 LINE 訊息不可撤回
+- 詳見 [ADR 0003](../../adr/0003-recall-window-delivery-architecture.md)
 
 ---
 
@@ -122,24 +120,21 @@
 
 ## 10. 通知系統
 
-- 多通道：WebSocket / Email / Push
-- 11 種通知類型
-- 三級優先級
-- 系統公告廣播（admin）
+- 多通道：WebSocket / Email / Push（`src/modules/notifications/adapters/`）
+- 使用者通知設定（`/api/notifications/settings`）
 
 ---
 
 ## 11. 報表與分析
 
-- Analytics 即時指標
-- Reports 20+ 報表類型
-- 排程 Email 寄送
+- Reports 多種報表類型（`ReportType`，見 `src/modules/reports/types/report-core-types.ts`）
+- 排程寄送（`report-scheduler-service.ts`）
 
 ---
 
-## 12. 稽核日誌
+## 12. 活動日誌
 
-- 所有動作自動寫入
+- 重要動作寫入活動紀錄（`/api/activities`）
 - 角色可見性（admin 看全部、agent 看自己）
 
 ---
@@ -157,9 +152,8 @@
 
 ## 14. 相關文件
 
-- [`FRS.md`](./FRS.md) — 完整英文版
-- [`SRS.md`](./SRS.md) / [`SRS_TW.md`](./SRS_TW.md) — 系統需求規範
+- [`FRS.md`](../../history/specs/FRS.md) — 英文版（歷史基準，已歸檔）
+- [`SRS_TW.md`](./SRS_TW.md) — 系統需求規範
 - [`BRD.md`](./BRD.md) / [`BRD_TW.md`](./BRD_TW.md) — 業務需求文件
-- [`NFR.md`](./NFR.md) / [`NFR_TW.md`](./NFR_TW.md) — 非功能需求
 - [`RBAC_DESIGN.md`](../specifications/RBAC_DESIGN.md) — 權限矩陣
-- [`docs/modules/INDEX.md`](../../modules/INDEX.md) — 24 模組使用者手冊
+- [`docs/modules/INDEX.md`](../../modules/INDEX.md) — 模組使用者手冊

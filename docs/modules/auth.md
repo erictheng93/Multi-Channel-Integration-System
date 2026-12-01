@@ -7,17 +7,15 @@
 
 ## 1. 這個模組是什麼？
 
-Auth 模組處理 Email + 密碼登入、JWT 簽發與更新、工作階段（session）管理。它支援多團隊歸屬、密碼策略、登入失敗鎖定，並把使用者的角色與所屬團隊資訊塞到 JWT 裡，讓後續所有 API 不必再查 DB。
+Auth 模組處理 Email + 密碼登入、JWT 簽發與更新、工作階段（session）管理。它支援多團隊歸屬、密碼策略、登入限流，並把使用者的角色與所屬團隊資訊塞到 JWT 裡，讓後續所有 API 不必再查 DB。
 
 ## 2. 解決什麼問題？
 
 | 場景 | Auth 模組做什麼 |
 |---|---|
-| 客服早上開電腦登入 | `POST /login` → 拿到 access + refresh token |
-| 在使用中 token 快過期 | 前端 interceptor 自動 `POST /refresh` 換新 |
-| 主管要新增同事帳號 | `POST /register`（管理員專用） |
-| 同事一直猜密碼 | 5 次失敗鎖 15 分鐘，記 IP 與 User-Agent |
-| 設定 LINE 渠道憑證 | `POST /credentials/store` 加密後存 DB |
+| 客服早上開電腦登入 | `POST /api/auth/login` → 以 cookie 拿到 access + refresh token |
+| 在使用中 token 快過期 | 前端自動 `POST /api/auth/refresh` 換新 |
+| 有人一直猜密碼 | `loginRateLimiter`（email + IP，5 分鐘 15 次）與 `loginAccountCeiling`（每帳號 15 分鐘 300 次，曾成功登入的 IP 略過）限流 |
 
 ## 3. 主要功能
 
@@ -27,8 +25,8 @@ Auth 模組處理 Email + 密碼登入、JWT 簽發與更新、工作階段（se
 - **密碼策略**：`changeable` / `unchangeable` / `must_change` 三種策略
 - **臨時密碼變更 token**：強制改密碼用，30 分鐘有效
 - **多種雜湊相容**：bcrypt（新）/ PBKDF2（過渡）/ SHA256（舊）— 漸進遷移
-- **session 管理**：KV 儲存，24 小時 TTL，靠 `Session-ID` header 追蹤
-- **失敗鎖定**：5 次失敗鎖 15 分鐘，含 IP / UA log
+- **session 管理**：KV（`SESSIONS`）儲存，24 小時 TTL，靠 `X-Session-ID` header 追蹤
+- **登入限流**：見上表，定義於 `src/middleware/rate-limiter.ts`
 
 ## 4. 操作介面入口
 
@@ -36,18 +34,20 @@ Auth 模組處理 Email + 密碼登入、JWT 簽發與更新、工作階段（se
 |---|---|
 | `Login.vue` | 登入畫面 |
 | 受保護頁面（全部） | 載入時呼叫 `/auth/me` 取使用者上下文 |
-| `frontend/src/api/auth.ts` interceptor | 自動換 token |
+| `frontend/src/api/base.ts` | 401 時自動 `POST /api/auth/refresh` 換 token |
 
 ## 5. 主要 API 端點
 
 | 方法 | 路徑 | 用途 |
 |---|---|---|
-| POST | `/api/auth/login` | Email + 密碼登入 |
-| POST | `/api/auth/refresh` | 換新 access token |
-| POST | `/api/auth/logout` | 登出（毀 server session） |
-| GET | `/api/auth/profile` `/me` | 取自己的資料 |
-| POST | `/api/auth/register` | （管理員）建立新帳號 |
-| POST | `/api/auth/credentials/store` `get` | （管理員）加密存放渠道憑證 |
+| POST | `/api/auth/login` | 公開（限流）：Email + 密碼登入 |
+| POST | `/api/auth/refresh` | 公開（需 refresh cookie；限流）：換新 access token |
+| POST | `/api/auth/logout` | JWT：登出（刪 session、撤銷 token） |
+| GET | `/api/auth/me` | JWT：取自己的資料 |
+| PUT | `/api/auth/me` | JWT：更新自己的資料 |
+| POST | `/api/auth/change-password` | JWT 或一次性 `temp_password_change` token：改密碼（handler 在 `src/modules/teams/handlers/password.ts`） |
+
+新增帳號走 teams 模組的 `POST /api/teams/members`（admin）。
 
 ## 6. 涉及的 Durable Objects
 
@@ -59,7 +59,7 @@ Auth 模組處理 Email + 密碼登入、JWT 簽發與更新、工作階段（se
   - 系統角色（`role`）：`admin` / `agent`（v4 簡化，移除 `team`）
   - 團隊角色（`roleInTeam`）：`member` / `lead` / `supervisor`
 - **JWT refresh 不只是換時效**：會重新查 `agent_teams` 表把最新團隊資訊重編
-- **dual `verifyPassword`**：`src/utils/auth.ts`（登入用）與 `src/modules/auth/services/auth.ts`（密碼變更用）兩支函式必須同步維護
+- **dual `verifyPassword`**：`src/utils/auth-password.ts`（登入用，經 `src/utils/auth.ts`）與 `src/modules/auth/services/auth.ts`（密碼變更用）兩支函式必須同步維護
 - **臨時 token 用 `type='temp_password_change'`**：別跟一般 access token 混用
 - **多分頁 session 同步**：靠前端事件，不在後端做
 
@@ -67,10 +67,10 @@ Auth 模組處理 Email + 密碼登入、JWT 簽發與更新、工作階段（se
 
 | 症狀 | 排查方向 |
 |---|---|
-| 登入卡住 | 看是否觸發鎖定（5 次失敗）；查 IP 是否被防火牆擋 |
+| 登入卡住 | 看是否觸發登入限流（429）；查 IP 是否被防火牆擋 |
 | token 一直 401 | 確認 refresh interceptor 有抓到 401 並換 token |
 | 改完團隊歸屬還是看不到對話 | refresh 一次 token，舊 JWT 快取了舊清單 |
 
 ---
 
-**相關模組**：[teams](./teams.md)（角色與成員）、[session](./session.md)（注意：session 模組是對話會話不是登入會話）
+**相關模組**：[teams](./teams.md)（角色與成員）

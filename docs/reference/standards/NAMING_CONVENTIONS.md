@@ -237,27 +237,9 @@ const results = await db.execute(sql`
 
 ##  工具支持
 
-### ESLint 規則配置
+### 自動檢查
 
-```javascript
-// .eslintrc.js
-module.exports = {
-  rules: {
-    // 強制 camelCase 命名
-    'camelcase': ['error', {
-      'properties': 'always',
-      'ignoreDestructuring': false,
-      'allow': [
-        '^UNSAFE_',
-        // 環境變量例外
-        'JWT_SECRET',
-        'LINE_CHANNEL_ACCESS_TOKEN',
-        'LINE_CHANNEL_SECRET',
-      ]
-    }]
-  }
-};
-```
+目前沒有任何 ESLint 規則（如 `camelcase`）強制命名，`frontend/eslint.config.js` 也未設定。命名不一致主要由 TypeScript 型別檢查發現（Drizzle 回傳型別為 camelCase，用 snake_case 存取會編譯失敗），其餘靠 Code Review。
 
 ### TypeScript 配置
 
@@ -292,15 +274,15 @@ module.exports = {
 ### Q3: 現有代碼如何遷移？
 **A**: 使用 TypeScript 編譯器快速發現所有不一致的地方：
 ```bash
-bun run lint:check
+bunx tsc --noEmit        # 後端
+cd frontend && bun run type-check
 ```
 
 ### Q4: 如何防止未來出現混亂？
 **A**:
 1. Code Review 時嚴格檢查
-2. 配置 ESLint 規則
-3. 使用 TypeScript strict mode
-4. 定期運行 `bun run lint:check`
+2. 使用 TypeScript strict mode
+3. pre-push 會跑完整 `tsc` / `vue-tsc` / ESLint
 
 ---
 

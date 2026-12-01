@@ -1,16 +1,15 @@
 # ADR 0002 - Message Lifecycle and Consistency Guarantees
 
+Status: Partly superseded on 2026-12-01 — failure drills 1-3 relied on the staging-only `/api/ops/drills/run` route, which was deleted because no staging environment exists; the guarantees and drill 4 still stand.
+
 - **Status:** Accepted
 - **Date:** 2026-06-10
 - **Deciders:** Eric (project owner)
-- **Related code:** `src/index.ts`, `src/services/queue-base-service.ts`,
+- **Related code:** `src/index.ts`,
   `src/durable-objects/DelayedMessageScheduler.ts`,
   `src/durable-objects/services/broadcaster-delivery-service.ts`,
   `src/durable-objects/services/broadcaster-helpers.ts`,
   `src/modules/websocket/services/durable-object-client.ts`,
-  `src/modules/delayed-message/services/MessageSchedulerService.ts`,
-  `src/modules/delayed-message/services/MessageProcessorService.ts`,
-  `src/routes/operational-drill-routes.ts`,
   `wrangler.toml`
 
 ## Context

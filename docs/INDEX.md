@@ -1,216 +1,127 @@
 #  Documentation Index
 
-> Multi-Channel Customer Support System - Documentation Navigation
+> Multi-Channel Customer Support System — the single top-level index of the living documentation in `docs/`.
+> Folder layout and the rule for where new docs go: [reference/DOCUMENTATION_STRUCTURE.md](reference/DOCUMENTATION_STRUCTURE.md).
+
+Last verified: 2026-12-01
+
+Ground truth is the code. For "does endpoint X exist", use [reference/api/ROUTE_TABLE.md](reference/api/ROUTE_TABLE.md); for the database, [architecture/SCHEMA.md](architecture/SCHEMA.md) (generated from production). Project rules for AI sessions are in the repo root [CLAUDE.md](../CLAUDE.md); the project front page is [README.md](../README.md).
 
 ---
 
-##  Directory Structure Overview
+## Top level (`docs/`)
 
-```
-docs/
-├── reference/ # API 參考文檔、規格書、編碼標準
-├── guides/ # 用戶指南、部署指南、故障排除
-├── architecture/ # 系統架構設計、WebSocket、資料庫
-├── development/ # 開發者文檔、測試、組件
-├── superpowers/ # 功能設計與實作計畫
-├── claude/ # Claude Code 專用參考文檔
-└── history/ # 歷史記錄、實現報告、遷移記錄
-```
-
----
-
-##  Reference (`reference/`)
-
-### API Reference (`reference/api/`)
-- [API Reference](reference/api/API_REFERENCE.md) - Complete API reference documentation
-- [Messaging API](reference/api/MESSAGING_API_REFERENCE.md) - Messaging endpoints (17 endpoints)
-- [Tag API](reference/api/TAG_API_REFERENCE.md) - Tag management API
-
-#### API Modules (`reference/api/modules/`)
-- [Analytics API](reference/api/modules/ANALYTICS_API.md) - Analytics and reporting
-- [WebSocket API](reference/api/modules/WEBSOCKET_API.md) - Real-time communication
-
-### Specifications (`reference/specifications/`)
-- [蝦皮聊聊 Phase 1](specs/shopee-chat-phase-1.md) - 呼叫查核、Console 現況、Chat API 申請路徑、準備度評估、驗收步驟
-- [蝦皮聊聊申請草稿](specs/shopee-chat-applications.md) - Go-Live 表單與 Chat API 工單草稿
-- [BRD](reference/specifications/BRD.md) - Business Requirements Document
-- [FRS](reference/specifications/FRS.md) - Functional Requirements Specification
-- [NFR](reference/specifications/NFR.md) - Non-Functional Requirements
-- [SRS](reference/specifications/SRS.md) - System Requirements Specification
-
-### Standards (`reference/standards/`)
-- Coding standards and best practices
-
----
-
-##  Guides (`guides/`)
-
-### Deployment (`guides/deployment/`)
-- [Deployment Guide](guides/deployment/DEPLOYMENT_GUIDE.md) - Production deployment
-- [Customer Deployment](guides/deployment/CUSTOMER_DEPLOYMENT_GUIDE.md) - Customer setup
-
-### Features (`guides/features/`)
-- Feature usage guides and tutorials
-
-### Troubleshooting (`guides/troubleshooting/`)
-- [Debug LINE Webhook](guides/troubleshooting/debug-line-webhook.md) - LINE webhook debugging
-- Problem resolution guides
-
-### General Guides
-- [BUN Migration Guide](guides/BUN_MIGRATION_GUIDE.md) - Bun runtime migration
-- [CORS Configuration](guides/CORS_CONFIGURATION_GUIDE.md) - CORS setup guide
-- [KV Best Practices](guides/KV_BEST_PRACTICES.md) - Cloudflare KV optimization
-- [Team Management Guide](guides/TEAM_MANAGEMENT_GUIDE.md) - Team management features
-
----
-
-##  Architecture (`architecture/`)
-
-### WebSocket (`architecture/websocket/`)
-- [WebSocket Final Architecture](architecture/websocket/WEBSOCKET_FINAL_ARCHITECTURE.md) - Complete WebSocket design
-- [Durable Objects Complete](architecture/websocket/DURABLE_OBJECTS_COMPLETE.md) - DO implementation
-
-### Database (`architecture/database/`)
-- Database design and migrations
-
-### Security (`architecture/security/`)
-- Security architecture and implementation
-
-### Performance (`architecture/performance/`)
-- Performance optimization guides
-
-### General Architecture
-- [Schema](architecture/SCHEMA.md) - Database schema reference
-- [Module Dependency](architecture/MODULE_DEPENDENCY_DIAGRAM.md) - Module relationships
-- [Hardcoding Best Practices](architecture/HARDCODING_BEST_PRACTICES.md) - Constants management
-
----
-
-##  Development (`development/`)
-
-### Testing (`development/testing/`)
-- [Testing Guide](development/testing/testing-guide.md) - Testing methodology
-- [Frontend Test Report](development/testing/FRONTEND_TEST_COMPLETION_REPORT.md) - Frontend test coverage
-
-### Components (`development/components/`)
-- Component documentation and usage
-
-### Tools (`development/tools/`)
-- Development tools and utilities
-
-### Frontend (`development/frontend/`)
-- Frontend-specific development guides
-
-### Analytics (`development/analytics/`)
-- Analytics implementation guides
-
-### Monitoring (`development/monitoring/`)
-- API monitoring and observability
-
----
-
-## 功能設計與實作計畫 (`superpowers/`)
-
-- [新訊息桌面提醒設計](superpowers/specs/2026-09-29-desktop-notifications-design.md) - 通知範圍、權限、資料流與驗收規格
-- [新訊息桌面提醒實作計畫](superpowers/plans/2026-09-29-desktop-notifications.md) - 前端實作步驟與測試計畫
-
----
-
-##  Claude Code (`claude/`)
-
-- [INDEX](claude/INDEX.md) - Claude Code documentation index
-- [Environment Config](claude/ENVIRONMENT_CONFIG.md) - Environment configuration guide
-- [Testing](claude/TESTING.md) - Testing strategy and infrastructure
-- [Route Registration](claude/ROUTE_REGISTRATION.md) - Route registration rules
-- [Team Management](claude/TEAM_MANAGEMENT.md) - Team management architecture
-
----
-
-##  History (`history/`)
-
-> Archived documentation including implementation reports, migration records, and historical references.
-
-### Implementation (`history/implementation/`)
-- Historical implementation reports
-
-### Migration (`history/migration/`)
-- Migration records and changelogs
-
-### Refactoring (`history/refactoring/`)
-- Refactoring plans and summaries
-
-### Reports (`history/reports/`)
-- Analysis reports, feature reports, security audits
-
-### Fixes (`history/fixes/`)
-- Bug fix documentation
-
----
-
-##  Quick Start
-
-### For New Developers
-1. Read [CLAUDE.md](../CLAUDE.md) - Project overview
-2. Review [Environment Config](claude/ENVIRONMENT_CONFIG.md) - Setup guide
-3. Check [Testing Guide](development/testing/testing-guide.md) - Testing methodology
-
-### For Deployment
-1. Review [Deployment Guide](guides/deployment/DEPLOYMENT_GUIDE.md)
-
-### For API Integration
-1. Start with [API Reference](reference/api/API_REFERENCE.md)
-2. Review specific module APIs in `reference/api/modules/`
-
----
-
-##  Documentation Statistics
-
-| Category | Files | Description |
-|----------|-------|-------------|
-| reference/ | 33 | API docs, specifications, standards |
-| guides/ | 104 | User guides, deployment, troubleshooting |
-| architecture/ | 40 | System design, WebSocket, database |
-| development/ | 83 | Testing, components, tools |
-| claude/ | 8 | Claude Code specific docs |
-| history/ | 186 | Archived reports and records |
-
-**Total: 458 documents**
-
----
-
-## Audits & Historical Snapshots (`history/`)
-
-歷史資料區，僅供查詢用，**請勿據此實作**。包含已完成計畫、過時報告、廢棄方案。
-
-- [`history/INDEX.md`](history/INDEX.md) — 歷史目錄索引
-- [`history/audits/`](history/audits/) — 技術債審計（含 `TECHNICAL_DEBT_AUDIT_2026-04-21.md`）
-- [`history/migration/`](history/migration/) — v3→v4 遷移紀錄與舊版遷移指南
-- [`history/reports/`](history/reports/) — 部署 / 驗證 / 完成報告（72+ 份）
-- [`history/refactoring/`](history/refactoring/) — 已完成的重構計畫
-- [`history/proposals/`](history/proposals/) — 推測性計畫（如 SHARDING_DESIGN）
-- [`history/implementation/`](history/implementation/) — v3 實作報告
-- [`history/fixes/`](history/fixes/) — 修復紀錄
-
-## Module User Manuals (`modules/`)
-
-24 份使用者導向模組手冊，每份含：模組定位、解決問題、主要功能、UI 入口、API 端點、DO 觸點、邊界案例、常見疑難。
-
-- **入口**: [`modules/INDEX.md`](modules/INDEX.md)
+- [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md) - 功能總覽，逐項標註完成度與程式碼佐證（功能的單一事實來源）
+- [CURRENT_STATUS.md](CURRENT_STATUS.md) - 系統現況快照：技術棧、模組架構、角色、已知缺口
+- [UIUX-Design-System.md](UIUX-Design-System.md) - Apple-Native Soft Minimalism 設計系統（所有前端 UI 必須遵循）
+- [WORKSPACE_BOUNDARIES.md](WORKSPACE_BOUNDARIES.md) - Root 與 `frontend/` 兩個 Bun package 的邊界
+- [CONTRIBUTING.md](CONTRIBUTING.md) - 文件貢獻指南
+- [MASTER_USER_FLOW.html](MASTER_USER_FLOW.html) - 四種角色（客戶 / 客服 / 團隊主管 / Admin）一頁式流程圖，瀏覽器直接開啟
 
 ## Architecture Decision Records (`adr/`)
 
-不可逆或有取捨的架構決策紀錄，含當時的脈絡、被否決的替代方案與後續追蹤項。
+- [0001-per-rule-push-fallback.md](adr/0001-per-rule-push-fallback.md) - 自動回覆的 Push API 逐規則選用性 fallback
+- [0002-message-lifecycle-consistency.md](adr/0002-message-lifecycle-consistency.md) - 訊息生命週期與一致性保證（drill 1-3 已隨 staging 路由移除）
+- [0003-recall-window-delivery-architecture.md](adr/0003-recall-window-delivery-architecture.md) - 撤回時間窗與投遞架構
+- [0004-per-agent-conversation-read-state.md](adr/0004-per-agent-conversation-read-state.md) - 每位客服獨立的已讀 / 未讀狀態
 
-- [`adr/0001-per-rule-push-fallback.md`](adr/0001-per-rule-push-fallback.md) — 自動回覆的 Push API 逐規則選用性 fallback
-- [`adr/0002-message-lifecycle-consistency.md`](adr/0002-message-lifecycle-consistency.md) — 訊息生命週期一致性
-- [`adr/0003-recall-window-delivery-architecture.md`](adr/0003-recall-window-delivery-architecture.md) — 撤回時間窗與投遞架構
-- [`adr/0004-per-agent-conversation-read-state.md`](adr/0004-per-agent-conversation-read-state.md) — 每位客服獨立的已讀 / 未讀狀態（決策 A-1）
+## Architecture (`architecture/`) — [folder index](architecture/INDEX.md)
 
-## Project Overview
+- [DURABLE_OBJECTS.md](architecture/DURABLE_OBJECTS.md) - 9 個 Durable Object：用途、呼叫者、alarm 停止條件、WebSocket 與客戶訊息路徑
+- [SCHEMA.md](architecture/SCHEMA.md) - 資料庫結構，由正式庫產生（`bun run db:doc:schema`），不可手改
+- [ROUTE_REGISTRATION_ORDER.md](architecture/ROUTE_REGISTRATION_ORDER.md) - Hono 路由註冊順序與優先級
+- [REALTIME_PRESENCE.md](architecture/REALTIME_PRESENCE.md) - 團隊線上狀態與 WebSocket 指標端點
+- [HARDCODING_BEST_PRACTICES.md](architecture/HARDCODING_BEST_PRACTICES.md) - 常數與硬編碼規範
+- [database/MIGRATION_CHANGELOG.md](architecture/database/MIGRATION_CHANGELOG.md) - 遷移紀錄與執行方式（另有 `docs/architecture/database/seeds/update-admin.sql` 範本）
 
-- [`PROJECT_OVERVIEW.md`](PROJECT_OVERVIEW.md) — 14 大功能模組對外完整描述（取代舊版 8 模組描述）
-- [`CURRENT_STATUS.md`](CURRENT_STATUS.md) — v4.0.0 系統現況、DO 對照、效能基準
+## Claude Code reference (`claude/`) — [folder index](claude/INDEX.md)
+
+- [ENVIRONMENT_CONFIG.md](claude/ENVIRONMENT_CONFIG.md) - 三層環境設定（env → runtime config → 程式）
+- [ROUTE_REGISTRATION.md](claude/ROUTE_REGISTRATION.md) - 新增端點時的路由註冊規則
+- [TEAM_MANAGEMENT.md](claude/TEAM_MANAGEMENT.md) - 雙層角色、多團隊與排序
+- [TESTING.md](claude/TESTING.md) - 測試策略與指令
+
+## Development (`development/`) — [folder index](development/INDEX.md)
+
+- [BROADCAST_PHASE2_MULTI_TAG_SPEC.md](development/BROADCAST_PHASE2_MULTI_TAG_SPEC.md) - 群發 Phase 2 多標籤受眾規格（尚未實作）
+- [components/EmptyState.md](development/components/EmptyState.md) - `EmptyState` 元件
+- [components/FileUpload.md](development/components/FileUpload.md) - `FileUpload` 元件
+- [components/LoadingSpinner.md](development/components/LoadingSpinner.md) - `LoadingSpinner` 元件
+- [components/Login.md](development/components/Login.md) - 登入頁行為與驗證
+- [frontend/OPTIMISTIC_UI_UPDATE_GUIDE.md](development/frontend/OPTIMISTIC_UI_UPDATE_GUIDE.md) - 樂觀 UI 更新模式
+- [tools/ROUTE_CONFLICT_DETECTOR.md](development/tools/ROUTE_CONFLICT_DETECTOR.md) - `bun run check:routes` 路由衝突偵測
+
+## Guides (`guides/`) — [folder index](guides/INDEX.md)
+
+- [DEPLOYMENT.md](guides/DEPLOYMENT.md) - Worker / 前端部署、正式環境防護、D1 遷移、部署後檢查、回滾
+- [CUSTOMER_COLLECTION_GUIDE.md](guides/CUSTOMER_COLLECTION_GUIDE.md) - LINE / Facebook 客戶資料收集
+- [DELAYED_MESSAGING_GUIDE.md](guides/DELAYED_MESSAGING_GUIDE.md) - 撤回窗口（延遲投遞）操作摘要
+- [KV_BEST_PRACTICES.md](guides/KV_BEST_PRACTICES.md) - Cloudflare KV 使用方式
+- [LIFF_SETUP_GUIDE.md](guides/LIFF_SETUP_GUIDE.md) - LINE LIFF 設定（團隊 QR Code 綁定）
+- [R2_CUSTOM_DOMAIN_SETUP.md](guides/R2_CUSTOM_DOMAIN_SETUP.md) - R2 bucket 與公開網址
+- [features/DELAYED_MESSAGE_FEATURE.md](guides/features/DELAYED_MESSAGE_FEATURE.md) - 撤回窗口一頁式功能總覽
+- [troubleshooting/debug-line-webhook.md](guides/troubleshooting/debug-line-webhook.md) - LINE webhook 除錯
+- [troubleshooting/ROUTE_ERROR_VISUALIZATION_GUIDE.md](guides/troubleshooting/ROUTE_ERROR_VISUALIZATION_GUIDE.md) - 路由錯誤定位
+
+## Module manuals (`modules/`) — [folder index](modules/INDEX.md)
+
+One manual per backend module in `src/modules/` (21):
+[activities](modules/activities.md) ·
+[auth](modules/auth.md) ·
+[auto-reply](modules/auto-reply.md) ·
+[broadcast](modules/broadcast.md) ·
+[conversations](modules/conversations.md) ·
+[customer](modules/customer.md) ·
+[customer-conversations](modules/customer-conversations.md) ·
+[dashboard](modules/dashboard.md) ·
+[data](modules/data.md) ·
+[file-management](modules/file-management.md) ·
+[integrations](modules/integrations.md) ·
+[liff](modules/liff.md) ·
+[messaging](modules/messaging.md) ·
+[monitoring](modules/monitoring.md) ·
+[notifications](modules/notifications.md) ·
+[queue](modules/queue.md) ·
+[reports](modules/reports.md) ·
+[system](modules/system.md) ·
+[tags](modules/tags.md) ·
+[teams](modules/teams.md) ·
+[websocket](modules/websocket.md)
+
+## Operations (`operations/`)
+
+- [BACKUP_AND_RESTORE.md](operations/BACKUP_AND_RESTORE.md) - D1 備份與還原手冊
+- [BACKUP_MECHANISM.md](operations/BACKUP_MECHANISM.md) - 備份了什麼、為什麼這樣設計、缺口
+- [API_METRICS_SETUP.md](operations/API_METRICS_SETUP.md) - API 監控頁的 Analytics Engine 設定
+
+## Reference (`reference/`) — [folder index](reference/INDEX.md)
+
+- [api/ROUTE_TABLE.md](reference/api/ROUTE_TABLE.md) - 執行期路由表快照（176 條，含驗證、呼叫者、handler 位置）
+- [api/API_REFERENCE.md](reference/api/API_REFERENCE.md) - 依模組整理的 API 參考
+- [api/TAG_API_REFERENCE.md](reference/api/TAG_API_REFERENCE.md) - 標籤 API
+- [FUNCTIONAL_SPEC.md](reference/FUNCTIONAL_SPEC.md) / [FUNCTIONAL_SPEC_TW.md](reference/FUNCTIONAL_SPEC_TW.md) - 功能規格（英文版另列端點）
+- [specifications/ENTERPRISE_ROLES_SYSTEM.md](reference/specifications/ENTERPRISE_ROLES_SYSTEM.md) - 角色權限規格
+- [specifications/RBAC_DESIGN.md](reference/specifications/RBAC_DESIGN.md) - RBAC 設計
+- [standards/BRD.md](reference/standards/BRD.md) / [BRD_TW.md](reference/standards/BRD_TW.md) - 業務需求文件
+- [standards/FRS_TW.md](reference/standards/FRS_TW.md) - 功能需求規範摘要
+- [standards/SRS_TW.md](reference/standards/SRS_TW.md) - 系統需求規範摘要
+- [standards/NAMING_CONVENTIONS.md](reference/standards/NAMING_CONVENTIONS.md) - 分層命名規範
+- [standards/PATH_ALIAS_GUIDE.md](reference/standards/PATH_ALIAS_GUIDE.md) - TypeScript 路徑別名
+- [standards/MODULE_EXPORT_STANDARD.md](reference/standards/MODULE_EXPORT_STANDARD.md) - 模組 `index.ts` 匯出結構
+- [DOCUMENTATION_STRUCTURE.md](reference/DOCUMENTATION_STRUCTURE.md) - `docs/` 目錄結構與文件歸檔規則
+
+## Specs in progress (`specs/`)
+
+- [shopee-chat-phase-1.md](specs/shopee-chat-phase-1.md) - 蝦皮聊聊接入 Phase 1：呼叫查核、準備度、驗收步驟
+- [shopee-chat-applications.md](specs/shopee-chat-applications.md) - 蝦皮 Go-Live 表單與 Chat API 申請草稿
 
 ---
 
-*Last updated: 2026-05-04*
+## Archives and working records (not kept current)
+
+These folders are records, not documentation of the current system. Do not implement from them.
+
+- [`history/`](history/INDEX.md) - Retired docs and point-in-time reports, moved here with `git mv`. Subfolders: `analytics/`, `api/`, `architecture/` (with `database/`, `performance/`, `security/`, `websocket/`), `audits/`, `claude/`, `deployment/`, `fixes/`, `frontend/`, `guides/`, `implementation/`, `message-search/`, `migration/`, `modules/`, `proposals/`, `reference/`, `refactoring/`, `reports/` (by topic), `specs/` (with `recall-window/`), `testing/` (with `validation/`), `tools/`.
+- [`audits/`](audits/) - One-off audits: Durable Object cost audit (2026-10-13), issue #62 fix audit, issue #86 read-visibility notes.
+- [`refactor/`](refactor/) - Rust backend rewrite: architecture decision and clean-room behavioural spec (drafts).
+- [`superpowers/`](superpowers/) - Feature design specs (`specs/`) and implementation plans (`plans/`) written while building features.

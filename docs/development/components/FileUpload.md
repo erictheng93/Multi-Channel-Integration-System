@@ -39,7 +39,7 @@ FileUpload
 | `acceptedTypes` | `string` | `''` | |
 | `disabled` | `boolean` | `false` | |
 | `showDropZone` | `boolean` | `true` | |
-| `buttonText` | `string` | `''` | |
+| `buttonText` | `string` | `'選擇檔案'` | |
 | `uploadFunction` | `Function` | `undefined` | |
 
 ## (Events)
@@ -116,7 +116,7 @@ const customUpload = async (file) => {
  const formData = new FormData()
  formData.append('file', file)
 
- const response = await fetch('/api/upload', {
+ const response = await fetch('/api/files/upload', {
  method: 'POST',
  body: formData
  })
@@ -195,17 +195,6 @@ const customUpload = async (file) => {
  --transition-fast: 150ms ease;
  --transition-normal: 300ms ease;
 }
-```
-
-
-- **39 **
-- **100% **
-- ****
-- ****
-
-
-```bash
-bun run test -- src/components/ui/FileUpload.test.ts
 ```
 
 

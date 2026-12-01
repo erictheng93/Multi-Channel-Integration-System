@@ -3,7 +3,7 @@
 > 多渠道客服整合系統 — 系統需求規範摘要（繁體中文版）  
 > **版本**: 2.0（對應 v4.0.0）  
 > **最後更新**: 2026-05-04  
-> **完整英文版**: [SRS.md](./SRS.md)（含完整規格、UML、ERD、部署架構圖）
+> **完整英文版**: [SRS.md](../../history/specs/SRS.md)（2025-08 的 v1.0 基準，已歸檔，僅供歷史參考）
 
 ---
 
@@ -36,7 +36,7 @@
 | 快取 | Cloudflare KV |
 | 物件儲存 | Cloudflare R2 |
 | 佇列 | Cloudflare Queues |
-| 即時通訊 | WebSocket + Durable Objects（10 個 DO） |
+| 即時通訊 | WebSocket + Durable Objects（9 個 DO） |
 | 認證 | JWT 雙令牌 |
 | 加密 | AES-256-GCM |
 | 語言 | TypeScript 5.9 strict |
@@ -56,7 +56,7 @@
 
 ## 4. 模組架構
 
-24 個後端模組（`src/modules/`）+ 10 個 Durable Objects + 25 個前端 Views。
+21 個後端模組（`src/modules/`）+ 9 個 Durable Objects 綁定（以 `wrangler.toml` 為準）。
 
 詳見 [`docs/CURRENT_STATUS.md`](../../CURRENT_STATUS.md) 與 [`docs/modules/INDEX.md`](../../modules/INDEX.md)。
 
@@ -64,7 +64,7 @@
 
 ## 5. 資料庫設計
 
-- 30+ tables，採 Drizzle ORM
+- 採 Drizzle ORM
 - 軟刪除使用 `deletedAt` 欄位
 - 渠道整合 4 個 JSON 欄位（`config` / `credentials` / `webhookConfig` / `stats`）
 - 角色：`agents.role` (system) + `agent_teams.role_in_team` (team)
@@ -105,9 +105,8 @@
 - 5 次登入失敗鎖 15 分鐘
 - CORS 統一管理（`src/config/cors.ts`）
 - Rate Limiting（`RateLimiterDO`）
-- 完整稽核日誌
+- 活動日誌
 
-詳見 [`docs/architecture/security/`](../../architecture/security/)。
 
 ---
 
@@ -115,9 +114,8 @@
 
 - API 健康檢查（`/api/system/health`）
 - 每端點 API 指標收集（`MetricsCollectorDO`）已移除（migration v7）
-- 斷路器（緊急斷流）
-- 警報歷史
-- 完整活動日誌
+- `GET /api/monitoring/health` 回報行程內 circuit breaker 狀態
+- 活動日誌（`/api/activities`）
 
 詳見 [`docs/modules/monitoring.md`](../../modules/monitoring.md)。
 
@@ -125,11 +123,11 @@
 
 ## 10. 測試策略
 
-| 層次 | 工具 | 規模 |
-|------|------|------|
-| 後端單元 | Vitest | 98 檔、2,466 通過 |
-| 前端單元 | Vitest + Vue Test Utils | 154 檔、3,624 通過 |
-| E2E | Playwright | 規劃中擴充 |
+| 層次 | 工具 |
+|------|------|
+| 後端單元 | Vitest |
+| 前端單元 | Vitest + Vue Test Utils |
+| E2E | Playwright（`frontend/tests/e2e/playwright/`） |
 
 ---
 
@@ -138,7 +136,7 @@
 | 面向 | v3 | v4 |
 |------|----|----|
 | 即時通訊 | SSE + KV 輪詢 | WebSocket + DO |
-| Durable Objects 數量 | 7 | 10（新增 RateLimiterDO + MetricsCollectorDO） |
+| Durable Objects 數量 | 7 | 9（新增 RateLimiterDO；`MetricsCollectorDO` 已移除） |
 | 系統角色 | 3 層 | 2 層 |
 | 對話指派 | 個人 + 團隊 | 僅團隊 |
 | 多團隊歸屬 | 受限 | 完整支援 |
@@ -148,9 +146,8 @@
 
 ## 12. 相關文件
 
-- [`SRS.md`](./SRS.md) — 完整英文版（含 UML / ERD / 部署圖）
-- [`FRS.md`](./FRS.md) / [`FRS_TW.md`](./FRS_TW.md) — 功能需求規範
+- [`SRS.md`](../../history/specs/SRS.md) — 英文版（歷史基準，已歸檔）
+- [`FRS_TW.md`](./FRS_TW.md) — 功能需求規範
 - [`BRD.md`](./BRD.md) / [`BRD_TW.md`](./BRD_TW.md) — 業務需求文件
-- [`NFR.md`](./NFR.md) / [`NFR_TW.md`](./NFR_TW.md) — 非功能需求
 - [`docs/CURRENT_STATUS.md`](../../CURRENT_STATUS.md) — 系統現況
 - [`docs/architecture/`](../../architecture/) — 架構設計

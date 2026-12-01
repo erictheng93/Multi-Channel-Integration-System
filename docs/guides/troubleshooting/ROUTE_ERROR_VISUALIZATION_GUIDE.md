@@ -137,7 +137,7 @@ Extracted 439 route definitions
 ###  方法 2: 監控模式（開發時持續監測）
 
 ```bash
-# 啟動文件監控模式
+# 啟動文件監控模式（腳本呼叫 nodemon，但 nodemon 不在專案依賴中，需自行全域安裝）
 bun run check:routes:watch
 ```
 
@@ -299,7 +299,7 @@ Response:
 | 錯誤訊息 | 可能原因 | 解決方向 |
 |---------|---------|---------|
 | "Invalid team ID" | 字符串被當作數字解析 | 檢查路由順序 |
-| "Invalid ID format" | 參數類型驗證失敗 | 檢查路由參數 |
+| "Invalid id: must be a positive integer" / "Parameter id has invalid format" | 參數類型驗證失敗（`src/middleware/param-validator.ts`） | 檢查路由參數 |
 | "Team not found" | 錯誤的 ID 值 | 檢查路由攔截 |
 | "Insufficient permissions" | 中間件順序問題 | 檢查中間件配置 |
 
@@ -372,24 +372,10 @@ Workers & Pages
 └─────────────────────────────────────────────────────┘
 ```
 
-####  日誌搜索技巧
+####  命令列即時日誌
 
-**常用篩選器**:
 ```bash
-# 篩選 400 錯誤
-status:400
-
-# 篩選特定路徑
-path:/api/teams/members
-
-# 篩選特定錯誤訊息
-error:"Invalid team ID"
-
-# 組合篩選
-status:400 AND path:/api/teams/*
-
-# 時間範圍篩選
-timestamp:[2025-01-20T14:00:00 TO 2025-01-20T15:00:00]
+wrangler tail mcis-worker --format pretty
 ```
 
 ---
@@ -660,8 +646,8 @@ bun run precheck:all
 |-----|------|------|
 | 路由衝突檢測工具 | 靜態分析工具 | `scripts/detect-route-conflicts.ts` |
 | 智能路由註冊器 | 自動排序系統 | `src/core/smart-route-registry.ts` |
-| 完整使用指南 | 詳細文檔 | `docs/ROUTE_MANAGEMENT_GUIDE.md` |
-| 視覺化方案 | 架構說明 | `docs/ROUTE_MANAGEMENT_SOLUTION.md` |
+| 路由註冊順序指南 | 詳細文檔 | `docs/claude/ROUTE_REGISTRATION.md` |
+| 路由註冊順序架構 | 架構說明 | `docs/architecture/ROUTE_REGISTRATION_ORDER.md` |
 
 ---
 
@@ -681,7 +667,7 @@ bun run precheck:all
    ↓
 ┌─────────────────────────────────┐
 │  Pre-commit Hook 自動檢測 │
-│ (如已配置) │
+│ (.husky/pre-commit 執行 check:routes:ci) │
 └─────────────────────────────────┘
    ↓
 本地測試

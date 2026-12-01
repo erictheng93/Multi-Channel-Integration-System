@@ -138,7 +138,8 @@ bunx wrangler r2 object put "mcis-backups/daily/mcis-db-$(date +%F)-manual-$(dat
 2. If the database no longer exists, recreate and re-point:
    ```bash
    bunx wrangler d1 create mcis-db          # copy the new database_id
-   # update database_id in wrangler.toml (line ~58), then redeploy the worker
+   # update database_id in wrangler.toml (line ~64), then redeploy the worker
+   # (MCIS_CONFIRM_PRODUCTION=allow:predeploy,allow:deploy bun run deploy)
    ```
 3. Import the dump:
    ```bash

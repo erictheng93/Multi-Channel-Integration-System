@@ -49,7 +49,7 @@
 ## 3. 功能需求（FR）摘要
 
 ### 3.1.1 多渠道整合
-- 支援 LINE OA、Facebook Messenger
+- 支援 LINE OA、Facebook Messenger；蝦皮聊聊（Shopee）已接上收訊與授權，發訊待 Chat API 開通（見 `docs/specs/shopee-chat-phase-1.md`）
 - 規劃中：Instagram、WhatsApp、Telegram
 - 渠道憑證 AES-256-GCM 加密儲存
 - 可擴展設計（JSON 設定欄位，加新平台不需改 schema）
@@ -62,8 +62,8 @@
   - **Admin**：全系統管理權；跨團隊存取
   - **Agent**：客服人員，須透過團隊角色取得對話存取
 - **團隊角色（3 種，每團隊獨立）**：
-  - **Supervisor**：跨團隊監看、覆蓋指派
-  - **Lead**：團隊主管，組內派遣與成員管理
+  - **Supervisor**：編輯團隊資訊、管理成員角色
+  - **Lead**：團隊主管，成員管理
   - **Member**：一般客服，處理被指派的對話
 - **多團隊歸屬**：一位 Agent 可同時屬多團隊，每團隊角色可不同
 - **JWT 內嵌**：`primaryTeamId`、`allowedTeamIds[]`、`teamRoles{}` 都在 token 裡，避免每次查 DB
@@ -73,29 +73,26 @@
 ### 3.1.3 對話管理
 
 - **統一收件匣**：所有渠道對話於單一介面
-- **僅團隊指派**：對話只指派給「團隊」（v4 移除個人指派），由 Lead/Supervisor 派發或成員自行領取
-- **狀態追蹤**：pending → in-progress → waiting → resolved
+- **僅團隊指派**：對話只指派給「團隊」（v4 移除個人指派），指派與轉移僅 Admin 可執行；未指派對話屬所有 agent 可見的共用池
+- **狀態追蹤**：pending / in-progress / waiting，結案為 closed
 - **跨團隊轉移**：完整歷史紀錄（`conversationTransfers` 表）
 
-### 3.1.4 延遲訊息系統
+### 3.1.4 撤回窗口（延遲發送）
 
-- 1-120 秒可調延遲
-- 即時撤回（< 100ms，DO Alarm 排程，非 KV 輪詢）
-- 完整稽核日誌
+- 管理員設定 0 / 30 / 60 / 120 / 300 秒撤回窗口（0 = 關閉）
+- 窗口內撤回，客戶不會收到訊息（DO Alarm 排程，非 KV 輪詢）
 
 ### 3.1.5 檔案管理
 
 - 多格式支援（圖、影音、PDF、DOC）
-- Cloudflare R2 全球 CDN
-- Presigned URL（預設 1 小時）
-- 自動縮圖、EXIF 隱私清理
+- Cloudflare R2 儲存
 
 ### 3.1.6 即時通訊
 
 - WebSocket + Durable Objects（v4 取代 v3 的 SSE）
 - 1000+ 併發連線
 - 多分頁同步、自動重連
-- 即時打字 / 線上狀態廣播
+- 團隊成員線上狀態
 
 ### 3.1.7 自動回覆
 
@@ -105,13 +102,12 @@
 
 ### 3.1.8 報表與分析
 
-- Analytics 即時指標
-- Reports 20+ 報表類型（CSV / Excel / PDF / HTML）
-- 排程 Email 寄送
+- Reports 多種報表類型
+- 排程寄送
 
-### 3.1.9 稽核日誌
+### 3.1.9 活動日誌
 
-- 所有動作（建立 / 更新 / 刪除 / 登入）自動寫入
+- 重要動作寫入活動紀錄
 - 角色可見性（admin 看全部、agent 看自己）
 
 ---
@@ -124,8 +120,8 @@
 | 規模 | 1000+ 併發 WebSocket 連線；100+ 訊息 / 秒 |
 | 可用性 | 99.9% SLA |
 | 安全 | JWT 雙令牌、AES-256-GCM 加密、HMAC 簽章驗證 |
-| 合規 | 完整稽核日誌、軟刪除保留歷史 |
-| 部署 | 零停機部署、自動回滾 |
+| 合規 | 活動日誌、軟刪除保留歷史 |
+| 部署 | 手動部署（`bun run deploy` / `bun run deploy:pages`） |
 
 ---
 
@@ -135,7 +131,7 @@
 |------|-----------|---------|
 | 客服團隊 | Agent + Member | UI 易用度、訊息延遲 |
 | 客服主管 | Agent + Lead | 派遣效率、團隊統計 |
-| 副主管 / 督導 | Agent + Supervisor | 跨組監看、覆蓋指派 |
+| 副主管 / 督導 | Agent + Supervisor | 團隊管理、成員角色 |
 | IT 主管 / 客服中心總監 | Admin | 系統穩定、整合擴展、合規 |
 | 業務決策者 | （查報表） | ROI、效能指標、商業洞察 |
 
@@ -156,9 +152,7 @@
 ## 7. 相關文件
 
 - [`BRD.md`](./BRD.md) — 完整英文版（含市場分析、ROI、路線圖）
-- [`FRS.md`](./FRS.md) / [`FRS_TW.md`](./FRS_TW.md) — 功能需求規範
-- [`SRS.md`](./SRS.md) / [`SRS_TW.md`](./SRS_TW.md) — 系統需求規範
-- [`NFR.md`](./NFR.md) / [`NFR_TW.md`](./NFR_TW.md) — 非功能需求
+- [`FRS_TW.md`](./FRS_TW.md) — 功能需求規範
+- [`SRS_TW.md`](./SRS_TW.md) — 系統需求規範
 - [`RBAC_DESIGN.md`](../specifications/RBAC_DESIGN.md) — 權限矩陣
-- [`ENTERPRISE_FEATURES_GUIDE.md`](../specifications/ENTERPRISE_FEATURES_GUIDE.md) — 企業功能總覽
 - [`PROJECT_OVERVIEW.md`](../../PROJECT_OVERVIEW.md) — 對外完整描述

@@ -60,7 +60,7 @@ Snapshot date: 2026-12-01
 | 方法 | 路徑 | 驗證 | 用途 | 呼叫者 | 30 天請求數 | Handler |
 |------|------|------|------|--------|------------:|---------|
 | POST | `/api/auth/login` | 公開（`loginRateLimiter` + `loginAccountCeiling` 限流） | 帳密登入，建立工作階段並設定 auth cookie | `authContracts.login`（frontend/src/api/auth.ts）；scripts/admin/login-and-test.ts | 181 | src/modules/auth/handlers/auth-main.ts:249 |
-| POST | `/api/auth/logout` | JWT（使用 cookie 時另需 CSRF） | 登出：刪除工作階段並撤銷 access token | `authContracts.logout`（frontend/src/api/auth.ts） | 2 | src/modules/auth/handlers/auth-main.ts:458 |
+| POST | `/api/auth/logout` | JWT（`jwtAuth` 只讀 HttpOnly cookie，並對 POST 檢查 CSRF） | 登出：刪除工作階段並撤銷 access token | `authContracts.logout`（frontend/src/api/auth.ts） | 2 | src/modules/auth/handlers/auth-main.ts:458 |
 | POST | `/api/auth/refresh` | 公開（需 refresh cookie；`authRateLimiter` 限流） | 以 refresh cookie 換發 access token | frontend/src/api/base.ts | 440 | src/modules/auth/handlers/auth-main.ts:758 |
 | GET | `/api/auth/me` | JWT | 目前使用者資料與所屬團隊（讀 `agent_teams`） | `authContracts.me`（frontend/src/api/auth.ts） | 1352 | src/modules/auth/handlers/auth-main.ts:574 |
 | PUT | `/api/auth/me` | JWT | 客服自助修改個人資料（白名單：僅 `displayName`） | frontend/src/views/ProfileView.vue | 0 | src/modules/auth/handlers/auth-main.ts:623 |
@@ -73,7 +73,7 @@ Snapshot date: 2026-12-01
 | GET | `/api/teams` | JWT | 團隊列表（agent 只回主團隊） | `teamContracts.getTeams`（frontend/src/api/team.ts） | 3464 | src/modules/teams/handlers/team-crud.ts:211 |
 | POST | `/api/teams` | admin | 建立團隊 | `teamContracts.createTeam`（frontend/src/api/team.ts） | 1 | src/modules/teams/handlers/team-crud.ts:260 |
 | PUT | `/api/teams/:id` | team role supervisor | 更新團隊 | `teamContracts.updateTeam`（frontend/src/api/team.ts） | 0 | src/modules/teams/handlers/team-crud.ts:100 |
-| DELETE | `/api/teams/:id` | admin | 刪除團隊（硬刪除） | `teamContracts.deleteTeam`（frontend/src/api/team.ts） | 0 | src/modules/teams/handlers/team-crud.ts:152 |
+| DELETE | `/api/teams/:id` | admin | 刪除團隊（軟刪除：設定 `deleted_at`，並寫入可還原的活動紀錄） | `teamContracts.deleteTeam`（frontend/src/api/team.ts） | 0 | src/modules/teams/handlers/team-crud.ts:152 |
 | GET | `/api/teams/:id/members` | JWT + 團隊成員 | 指定團隊的成員 | `teamContracts.getTeamMembersByTeam`、`teamContracts.getTeamMembers`（frontend/src/api/team.ts） | 124 | src/modules/teams/handlers/team-members.ts:198 |
 | POST | `/api/teams/:id/members/batch` | team role lead | 批次加入成員（已在團隊者略過） | `teamContracts.batchAddMembersToTeam`（frontend/src/api/team.ts） | 1 | src/modules/teams/handlers/team-members.ts:81 |
 | POST | `/api/teams/:id/members/bulk-remove` | team role lead | 批次移出成員 | `teamContracts.bulkRemoveMembersFromTeam`（frontend/src/api/team.ts；TeamMemberSection.vue） | 0 | src/modules/teams/handlers/team-members.ts:38 |

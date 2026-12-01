@@ -479,7 +479,7 @@ const updateItem = async (item: Team) => {
 - **總體性能提升**：28.4 倍
 
 #### 實施代碼
-參見 `frontend/src/views/TeamManagement.vue:1271-1309`
+參見 `frontend/src/composables/useTeam.ts`
 
 ---
 
@@ -600,8 +600,8 @@ describe('Optimistic Update', () => {
 ## 相關資源
 
 ### 內部文檔
-- [團隊管理優化實施 (TeamManagement.vue)](../../frontend/src/views/TeamManagement.vue)
-- [API 客戶端設計 (api/team.ts)](../../frontend/src/api/team.ts)
+- [團隊管理優化實施 (useTeam.ts)](../../../frontend/src/composables/useTeam.ts)
+- [API 客戶端設計 (api/team.ts)](../../../frontend/src/api/team.ts)
 
 ### 外部參考
 - [React 樂觀更新指南](https://react.dev/reference/react-dom/hooks/useOptimistic)

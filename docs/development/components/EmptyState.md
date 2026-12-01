@@ -30,11 +30,11 @@
 
 | | | | |
 |------|------|--------|------|
-| `title` | `string` | `undefined` | |
-| `description` | `string` | `undefined` | |
-| `actionText` | `string` | `undefined` | |
+| `title` | `string` | `''` | |
+| `description` | `string` | `''` | |
+| `actionText` | `string` | `''` | |
 | `loading` | `boolean` | `false` | true |
-| `loadingText` | `string` | `undefined` | |
+| `loadingText` | `string` | `'載入中...'` | |
 | `size` | `'small' \| 'medium' \| 'large'` | `'medium'` | |
 
 ## (Events)
@@ -174,7 +174,7 @@
 
 
 ```bash
-npm test -- src/components/ui/EmptyState.test.ts
+cd frontend && bun run test src/components/ui/EmptyState.test.ts
 ```
 
 

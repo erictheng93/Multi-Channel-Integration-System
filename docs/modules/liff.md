@@ -22,11 +22,12 @@ LIFF（LINE Front-end Framework）讓你可以做一個跑在 LINE 內的迷你�
 
 - **LIFF 設定端點**：給前端 LIFF app bootstrap 用
 - **團隊資訊端點**：給 LIFF UI 顯示組名 / 描述
-- **QR Code 綁定**：紀錄到 `customerTeamAssignments` 表
-- **WebSocket 預通知**：客服在客戶實際發訊前就看到「準備中」對話（延遲從 2-8s 降到 < 500ms）
+- **身分驗證**：`assign-team` / `welcome` 以 LINE ID token 驗證身分（`handlers/line-id-token.ts`），並做 IP 封鎖檢查
+- **QR Code 綁定**：紀錄到 `customer_team_assignments` 表
+- **WebSocket 預通知**：客服在客戶實際發訊前就看到「準備中」對話
 - **Welcome 訊息**：完成加好友後自動發
 - **重新綁定**：已存在客戶掃新 QR 會更新團隊
-- **掃描計數**：累計到 `teamLiffQrCodes.scanCount`
+- **掃描計數**：累計到 `team_liff_qr_codes.scan_count`
 
 ## 4. 操作介面入口
 
@@ -34,18 +35,19 @@ LIFF（LINE Front-end Framework）讓你可以做一個跑在 LINE 內的迷你�
 
 ## 5. 主要 API 端點
 
-| 方法 | 路徑 | 用途 |
-|---|---|---|
-| GET | `/api/liff/config` | LIFF 啟動設定（liffId, lineBotId, apiEndpoint） |
-| GET | `/api/liff/health` | 健康檢查 |
-| GET | `/api/liff/teams/:teamId` | 取團隊顯示資訊 |
-| POST | `/api/liff/assign-team` | 紀錄掃描指派 |
-| POST | `/api/liff/welcome` | 寄歡迎訊息 + 同步指派 |
+全部公開（無 JWT）。
+
+| 方法 | 路徑 | 驗證 | 用途 |
+|---|---|---|---|
+| GET | `/api/liff/config` | 公開 | LIFF 啟動設定（liffId, lineBotId, apiEndpoint） |
+| GET | `/api/liff/teams/:teamId` | 公開 | 取團隊顯示資訊 |
+| POST | `/api/liff/assign-team` | LINE ID token + IP 封鎖檢查 | 紀錄掃描指派 |
+| POST | `/api/liff/welcome` | LINE ID token + IP 封鎖檢查 | 寄歡迎訊息 + 同步指派 |
 
 ## 6. 涉及的 Durable Objects
 
-- **`MessageBroadcaster`**（透過 `WebSocketBroadcastService.broadcastConversationTransferred`）— 預通知 / 轉移事件廣播
-- 可能間接觸發 `CustomerConversationDO` / `CustomerMessageDO`
+- **`RateLimiterDO`**（綁定 `RATE_LIMITER`）— 歡迎訊息每位 LINE 使用者限一次（`welcomeLimiter`）
+- 預通知 / 轉移事件經 `WebSocketBroadcastService.broadcastConversationTransferred` 廣播
 
 ## 7. 邊界案例與小細節
 
@@ -60,7 +62,7 @@ LIFF（LINE Front-end Framework）讓你可以做一個跑在 LINE 內的迷你�
 | 症狀 | 排查方向 |
 |---|---|
 | 客戶掃描沒反應 | 確認 LIFF ID 設定正確、HTTPS 證書有效 |
-| 預通知不出現 | WebSocket 連線是否在線；查 `MessageBroadcaster` log |
+| 預通知不出現 | WebSocket 連線是否在線 |
 | 客戶被指派到舊團隊 | 確認最近一次掃描是否成功更新 |
 
 ---

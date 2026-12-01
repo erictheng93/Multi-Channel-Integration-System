@@ -209,7 +209,7 @@ const results = await Promise.all(promises)  // 並行執行
 | 數據類型 | 推薦 TTL | 原因 |
 |---------|---------|------|
 | **用戶 Session** | 30 天 | 長期登入狀態 |
-| **WebSocket 連接** | 5 分鐘 | 連接通常短暫 |
+| **WebSocket 連接** | 30 分鐘 | 支援長時間閒置後重連 |
 | **API 響應快取** | 5-60 分鐘 | 平衡新鮮度與性能 |
 | **聚合統計** | 1 小時 | 可容忍延遲 |
 | **即時數據** | 30-60 秒 | 需要及時更新 |
@@ -220,7 +220,7 @@ const results = await Promise.all(promises)  // 並行執行
 // src/config/kv-config.ts
 export const KV_TTL = {
   SESSION: 30 * 24 * 60 * 60, // 30 天
-  WEBSOCKET_CONNECTION: 5 * 60, // 5 分鐘
+  WEBSOCKET_CONNECTION: 30 * 60, // 30 分鐘
   CACHE_MESSAGE: 24 * 60 * 60, // 24 小時
   CACHE_ANALYTICS: 60 * 60, // 1 小時
   CACHE_HTTP: 5 * 60, // 5 分鐘
@@ -358,12 +358,7 @@ setInterval(checkKVQuota, 60 * 60 * 1000)
 - 每日寫入 = 100 ÷ 4 × 24 = 600 writes/day 
 ```
 
-**檢查方法**：
-```bash
-# 使用監控端點
-curl -H "Authorization: Bearer $TOKEN" \
-  https://YOUR_DOMAIN/api/monitoring/kv/savings | jq '.data.projectedDaily'
-```
+**檢查方法**: 在 Cloudflare Dashboard → Workers & Pages → KV 查看各 namespace 的讀寫用量。
 
 ---
 
@@ -402,6 +397,4 @@ curl -H "Authorization: Bearer $TOKEN" \
 ---
 
 **相關文檔**：
-- [KV Optimization P0 Guide](./KV_OPTIMIZATION_P0_GUIDE.md)
-- [Frontend Analysis Report](./KV_OPTIMIZATION_FRONTEND_ANALYSIS.md)
 - [Cloudflare KV Docs](https://developers.cloudflare.com/kv/)
