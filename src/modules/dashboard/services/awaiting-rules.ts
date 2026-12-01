@@ -14,6 +14,8 @@
 // (0072, then 0076 with the current rule; generated from them and verified by tests), the
 // nightly heal (awaiting-service.ts) and the tests. Changing the rule needs a new migration.
 
+import { sql, type SQL } from 'drizzle-orm'
+import { SQLiteAsyncDialect } from 'drizzle-orm/sqlite-core'
 import { SIGN_OFF_IGNORED_CHARS, SIGN_OFF_PHRASES } from '@shared/api-contracts';
 
 export { SIGN_OFF_IGNORED_CHARS, SIGN_OFF_PHRASES };
@@ -24,13 +26,18 @@ function normalizedContentSql(alias: string): string {
 }
 
 /** The accepted-human-reply predicate for a message alias (same definition as migration 0070). */
-export function humanReplySql(alias: string): string {
-  return `${alias}.sender_type = 'agent'
+function humanReplyPredicate(alias: SQL): SQL {
+  return sql`${alias}.sender_type = 'agent'
     AND ${alias}.deleted_at IS NULL
     AND COALESCE(${alias}.is_recalled, 0) = 0
     AND COALESCE(${alias}.is_sent, 1) = 1
     AND (${alias}.metadata IS NULL OR ${alias}.metadata NOT LIKE '%"broadcastId"%')`;
 }
+
+// The raw D1 maintenance queries and the Drizzle list query use the same predicate.
+const dialect = new SQLiteAsyncDialect()
+const priorHumanReply = dialect.sqlToQuery(humanReplyPredicate(sql`hr`)).sql
+const latestHumanReply = dialect.sqlToQuery(humanReplyPredicate(sql`am`)).sql
 
 /** True when the customer message `alias` is, by itself, a sign-off (sticker or thanks text). */
 export function signOffSql(alias: string): string {
@@ -49,19 +56,21 @@ export function startsWaitSql(alias: string): string {
     AND EXISTS (
       SELECT 1 FROM messages hr
       WHERE hr.conversation_id = ${alias}.conversation_id
-        AND ${humanReplySql('hr')}
+        AND ${priorHumanReply}
         AND hr.created_at < ${alias}.created_at
     ))`;
 }
 
 /** "No human agent ever replied" for the conversation row aliased `convAlias` (an id column reference). */
-export function neverRepliedSql(convIdRef: string): string {
-  return `NOT EXISTS (
+export function neverRepliedPredicate(convIdRef: SQL): SQL {
+  return sql`NOT EXISTS (
     SELECT 1 FROM messages nr
     WHERE nr.conversation_id = ${convIdRef}
-      AND ${humanReplySql('nr')}
+      AND ${humanReplyPredicate(sql`nr`)}
   )`;
 }
+
+export const neverRepliedForC = dialect.sqlToQuery(neverRepliedPredicate(sql`c.id`)).sql
 
 /**
  * The wait marker for a conversation: the EARLIEST non-deleted customer message after the last accepted
@@ -70,10 +79,10 @@ export function neverRepliedSql(convIdRef: string): string {
  * waits from the reopening message, not from months-old ones). NULL when nothing is unanswered.
  * `convIdRef` is the SQL reference to the conversation id (a column or NEW.conversation_id).
  */
-export function awaitingExpression(convIdRef: string): string {
+export function awaitingExpression(convIdRef: string, useConversationIndex = false): string {
   return `(
   SELECT MIN(cm.created_at)
-  FROM messages cm
+  FROM messages cm${useConversationIndex ? ' INDEXED BY idx_messages_conv_sender_deleted_created' : ''}
   WHERE cm.conversation_id = ${convIdRef}
     AND cm.sender_type = 'customer'
     AND cm.deleted_at IS NULL
@@ -81,7 +90,7 @@ export function awaitingExpression(convIdRef: string): string {
       SELECT MAX(am.created_at)
       FROM messages am
       WHERE am.conversation_id = ${convIdRef}
-        AND ${humanReplySql('am')}
+        AND ${latestHumanReply}
     ), '')
     AND cm.created_at > COALESCE((
       SELECT fc.unread_floor_at FROM conversations fc WHERE fc.id = ${convIdRef}

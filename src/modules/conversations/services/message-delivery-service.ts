@@ -11,6 +11,7 @@ import { and, eq, gt, isNotNull, inArray } from 'drizzle-orm';
 import { messages, conversations, customers, fileAttachments } from '@/db/schema';
 import type { Bindings } from '@/types';
 import { sendShopeeReply } from '@/modules/integrations/services/shopee/shopee-chat-sender';
+import { FacebookIntegrationService } from '@/modules/integrations/services/facebook-integration-service'
 import type { LineReplyMessage } from '@/types';
 import { WebSocketBroadcastService } from '@/services/websocket-broadcast-service';
 import { nowISO, nowMs } from '@/utils/timestamp';
@@ -145,6 +146,10 @@ export class MessageDeliveryService {
         : [];
 
       const content = msg.content;
+      const isFileOnlyContent = !!content && (
+        /^Sent a file:\s*.+$/i.test(content) || /^Sent \d+ files$/i.test(content) ||
+        /^\[(?:檔案|圖片)\]\s*.+$/.test(content) || /^📎\s*.+$/.test(content)
+      )
 
       let isSent = false;
       let deliveryStatus: 'sent' | 'failed' | 'partial' = 'failed';
@@ -160,12 +165,6 @@ export class MessageDeliveryService {
           const lineMessages: LineReplyMessage[] = [];
 
           const hasAttachments = attachmentIds.length > 0;
-          const isFileOnlyContent = content && (
-            /^Sent a file:\s*.+$/i.test(content) ||
-            /^Sent \d+ files$/i.test(content) ||
-            /^\[(?:檔案|圖片)\]\s*.+$/.test(content) ||
-            /^📎\s*.+$/.test(content)
-          );
 
           // 詳細日誌：追蹤附件處理
           log.debug('Attachment check', {
@@ -373,16 +372,47 @@ export class MessageDeliveryService {
           errorMessage = lineError instanceof Error ? lineError.message : 'LINE API error';
           log.error('LINE API error', {}, lineError instanceof Error ? lineError : String(lineError));
         }
+      } else if (customer.platform === 'facebook' && customer.platformUserId) {
+        const recipient = customer.platformUserId
+        const facebook = new FacebookIntegrationService(
+          this.bindings.FACEBOOK_PAGE_ACCESS_TOKEN || this.bindings.FB_PAGE_ACCESS_TOKEN
+        )
+        try {
+          if (content?.trim() && !(attachmentIds.length && isFileOnlyContent)) {
+            platformMessageId = (await facebook.sendMessage(recipient, content)).messageId
+          }
+          if (attachmentIds.length) {
+            const files = await this.db.select().from(fileAttachments)
+              .where(eq(fileAttachments.messageId, messageId))
+            const byId = new Map(files.map(file => [file.id, file]))
+            for (const id of attachmentIds) {
+              const file = byId.get(id)
+              const url = file?.r2Key ? await getSignedFileUrl(this.bindings, file.r2Key) : file?.fileUrl
+              if (!file || !url) {
+                errorMessage = 'Facebook 附件未找到或缺少可用連結'
+                continue
+              }
+              const media = file.mimeType?.split('/')[0]
+              const type = media === 'image' || media === 'audio' || media === 'video' ? media : 'file'
+              const result = await facebook.sendMessage(recipient, {
+                recipient: { id: recipient },
+                message: { attachment: { type, payload: { url } } },
+              })
+              platformMessageId ??= result.messageId
+            }
+          }
+        } catch (error) {
+          errorMessage = error instanceof Error ? error.message : 'Facebook Send API failed'
+        }
+        isSent = platformMessageId !== null
+        deliveryStatus = !isSent ? 'failed' : errorMessage ? 'partial' : 'sent'
+        if (!isSent) errorMessage ??= 'Facebook 訊息沒有可傳送的內容'
       } else if (customer.platform === 'shopee' && customer.platformUserId) {
         // Until the Chat API is granted Shopee answers with a permission error, shown as SHOPEE_SEND_NOT_ENABLED_ERROR.
         const attachmentsData = attachmentIds.length > 0
           ? await this.db.select().from(fileAttachments).where(inArray(fileAttachments.id, attachmentIds))
           : [];
         // Same "file-only caption" rule as LINE: a caption that only names the attachment is not sent as text.
-        const isFileOnlyContent = !!content && (
-          /^Sent a file:\s*.+$/i.test(content) || /^Sent \d+ files$/i.test(content) ||
-          /^\[(?:檔案|圖片)\]\s*.+$/.test(content) || /^📎\s*.+$/.test(content)
-        );
         const result = await sendShopeeReply(this.bindings, customer.platformUserId, {
           text: isFileOnlyContent && attachmentsData.length > 0 ? undefined : content ?? undefined,
           images: attachmentsData
@@ -401,7 +431,6 @@ export class MessageDeliveryService {
         // request_id is what Shopee support asks for; log it on success too.
         log.info('Shopee send result', { messageId, sent: result.sent, total: result.total, errorMessage, requestIds: shopeeRequestIds });
       } else {
-        // ponytail: LINE is the only outbound sender; add a branch here when Facebook sending lands.
         errorMessage = `尚未支援發送到此平台（${customer.platform}）`;
         log.warn('No outbound sender for platform', { messageId, platform: customer.platform });
       }

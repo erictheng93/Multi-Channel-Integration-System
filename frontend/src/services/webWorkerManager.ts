@@ -44,7 +44,7 @@ interface WorkerPoolConfig {
 }
 
 const DEFAULT_CONFIG: WorkerPoolConfig = {
-  maxWorkers: Math.max(1, Math.floor(navigator.hardwareConcurrency / 2)),
+  maxWorkers: Math.max(1, Math.floor((navigator.hardwareConcurrency || 1) / 2)),
   taskTimeout: 30000, // 30 seconds
   enablePerformanceMonitoring: true,
   autoScaling: true
@@ -186,8 +186,6 @@ export class WebWorkerManager {
     if (!task) {return}
     
     this.activeTasks.set(task.id, task)
-    this.queueSize.value = this.workerQueue.length + this.activeTasks.size
-
     // 設置超時
     if (this.config.taskTimeout > 0) {
       task.timeout = setTimeout(() => {
@@ -202,7 +200,11 @@ export class WebWorkerManager {
       payload: task.payload
     }
     
-    availableWorker.postMessage(message)
+    try {
+      availableWorker.postMessage(message)
+    } catch (error) {
+      globalThis.queueMicrotask(() => this.handleWorkerResponse(task.id, undefined, String(error)))
+    }
   }
 
   // 獲取可用的 Worker
@@ -239,13 +241,10 @@ export class WebWorkerManager {
 
       this.stats.value.totalTasks++
       
-      // 如果有可用 Worker，立即處理；否則加入隊列
+      this.workerQueue.push(task)
+      this.queueSize.value = this.workerQueue.length + this.activeTasks.size
       if (this.activeTasks.size < this.workers.length) {
-        this.activeTasks.set(task.id, task)
         this.processQueue()
-      } else {
-        this.workerQueue.push(task)
-        this.queueSize.value = this.workerQueue.length + this.activeTasks.size
       }
     })
   }
@@ -310,7 +309,9 @@ export class WebWorkerManager {
   // 取消所有任務
   cancelAllTasks(): void {
     // 清除隊列
-    this.workerQueue.length = 0
+    for (const task of this.workerQueue.splice(0)) {
+      task.reject(new Error('Task cancelled'))
+    }
     
     // 取消活動任務
     for (const [_taskId, task] of this.activeTasks) {
@@ -324,45 +325,6 @@ export class WebWorkerManager {
     this.queueSize.value = 0
     
     frontendLogger.debug('[WebWorkerManager] All tasks cancelled')
-  }
-
-  // 擴展 Worker 池
-  // @ts-expect-error - 將來可能會使用
-  private async scaleUp(): Promise<void> {
-    if (!this.config.autoScaling || this.workers.length >= navigator.hardwareConcurrency) {
-      return
-    }
-    
-    try {
-      const worker = new globalThis.Worker(
-        new URL('../workers/dataProcessor.worker.ts', import.meta.url),
-        { type: 'module' }
-      )
-      
-      await this.initializeWorker(worker, this.workers.length)
-      this.workers.push(worker)
-      this.activeWorkers.value = this.workers.length
-      
-      frontendLogger.debug(`[WebWorkerManager] Scaled up to ${this.workers.length} workers`)
-    } catch (error) {
-      console.error('[WebWorkerManager] Failed to scale up:', error)
-    }
-  }
-
-  // 縮減 Worker 池
-  // @ts-expect-error - 將來可能會使用
-  private scaleDown(): void {
-    if (!this.config.autoScaling || this.workers.length <= 1) {
-      return
-    }
-    
-    const worker = this.workers.pop()
-    if (worker) {
-      worker.terminate()
-      this.activeWorkers.value = this.workers.length
-      
-      frontendLogger.debug(`[WebWorkerManager] Scaled down to ${this.workers.length} workers`)
-    }
   }
 
   // 獲取性能統計

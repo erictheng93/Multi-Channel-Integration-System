@@ -20,6 +20,7 @@
         >尚未套用</span>
       </span>
       <div
+        v-if="!readOnly"
         class="tag-checkbox"
         @click.stop
       >
@@ -72,7 +73,10 @@
       >
         <ChevronRightIcon />
       </span>
-      <div class="tag-actions">
+      <div
+        v-if="!readOnly"
+        class="tag-actions"
+      >
         <button
           class="action-btn action-btn-primary"
           title="編輯標籤"
@@ -100,6 +104,7 @@ import { ChevronRightIcon, EditIcon, TrashIcon } from '@/components/icons'
 import type { Tag } from '@/types/tag'
 
 const props = defineProps<{
+  readOnly?: boolean
   tag: Tag
   isSelected: boolean
   /** Tag whose conversations are open in the side panel */

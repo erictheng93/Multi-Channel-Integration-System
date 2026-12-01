@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Bindings } from '@/types';
 
 type SelectResult = unknown[] | Record<string, unknown> | null | undefined;
@@ -130,6 +130,7 @@ function makeConversationData() {
 }
 
 describe('MessageDeliveryService.deliver', () => {
+  afterEach(() => vi.unstubAllGlobals())
   beforeEach(() => {
     vi.clearAllMocks();
     dbMocks.selectResults = [];
@@ -188,7 +189,7 @@ describe('MessageDeliveryService.deliver', () => {
   it('marks a reply to a platform it cannot send to as failed, never sent (#223)', async () => {
     dbMocks.selectResults = [
       makeMessage({ deliveryStatus: 'pending' }),
-      [{ conversation: { id: 'conv-1', customerId: 'customer-1' }, customer: { id: 'customer-1', platform: 'facebook', platformUserId: 'fb-user-1' } }],
+      [{ conversation: { id: 'conv-1', customerId: 'customer-1' }, customer: { id: 'customer-1', platform: 'whatsapp', platformUserId: 'wa-user-1' } }],
     ];
 
     await new MessageDeliveryService(makeEnv()).deliver('msg-1');
@@ -197,9 +198,58 @@ describe('MessageDeliveryService.deliver', () => {
     expect(dbMocks.updateSet).toHaveBeenCalledWith(expect.objectContaining({
       isSent: false,
       deliveryStatus: 'failed',
-      metadata: expect.stringContaining('facebook'),
+      metadata: expect.stringContaining('whatsapp'),
     }));
   });
+
+  const facebookConversation = [{ conversation: {}, customer: { platform: 'facebook', platformUserId: 'psid-1' } }]
+
+  it('sends a Facebook reply to the customer PSID and persists the Messenger receipt', async () => {
+    const send = vi.fn().mockResolvedValue(Response.json({ message_id: 'mid.text' }))
+    vi.stubGlobal('fetch', send)
+    dbMocks.selectResults = [makeMessage(), facebookConversation]
+    await new MessageDeliveryService({ ...makeEnv(), FACEBOOK_PAGE_ACCESS_TOKEN: 'page-token' }).deliver('msg-1')
+    expect(send).toHaveBeenCalledWith('https://graph.facebook.com/v25.0/me/messages', expect.objectContaining({
+      method: 'POST', headers: expect.objectContaining({ Authorization: 'Bearer page-token' }),
+      body: JSON.stringify({ messaging_type: 'RESPONSE', recipient: { id: 'psid-1' }, message: { text: 'hello' } }),
+    }))
+    expect(dbMocks.updateSet).toHaveBeenCalledWith(expect.objectContaining({
+      isSent: true, deliveryStatus: 'sent', platformMessageId: 'mid.text',
+    }))
+  })
+
+  it('sends Facebook attachments in requested order and retains a partial delivery when Meta rejects a later part', async () => {
+    const send = vi.fn().mockResolvedValueOnce(Response.json({ message_id: 'mid.image' }))
+      .mockResolvedValueOnce(Response.json({ error: { message: 'permission denied' } }, { status: 403 }))
+    vi.stubGlobal('fetch', send)
+    dbMocks.selectResults = [
+      makeMessage({ content: 'Sent 2 files', metadata: JSON.stringify({ attachmentIds: ['i', 'p'] }) }),
+      facebookConversation,
+      [{ id: 'p', mimeType: 'application/pdf', r2Key: 'file.pdf' }, { id: 'i', mimeType: 'image/png', r2Key: 'image.png' }],
+    ]
+    await new MessageDeliveryService({ ...makeEnv(), FB_PAGE_ACCESS_TOKEN: 'alias-token' }).deliver('msg-1')
+    expect(send.mock.calls.map(([, request]) => JSON.parse(request.body).message)).toEqual([
+      { attachment: { type: 'image', payload: { url: 'https://files.test/image.png' } } },
+      { attachment: { type: 'file', payload: { url: 'https://files.test/file.pdf' } } },
+    ])
+    expect(dbMocks.updateSet).toHaveBeenCalledWith(expect.objectContaining({
+      isSent: true, deliveryStatus: 'partial', platformMessageId: 'mid.image',
+      metadata: expect.stringContaining('permission denied'),
+    }))
+  })
+
+  it('fails a Facebook reply without a Page token or an acknowledged message id', async () => {
+    const send = vi.fn().mockResolvedValue(Response.json({}))
+    vi.stubGlobal('fetch', send)
+    for (const token of ['', 'page-token']) {
+      dbMocks.selectResults = [makeMessage(), facebookConversation]
+      await new MessageDeliveryService({ ...makeEnv(), FB_PAGE_ACCESS_TOKEN: token }).deliver('msg-1')
+      expect(dbMocks.updateSet).toHaveBeenLastCalledWith(expect.objectContaining({
+        isSent: false, deliveryStatus: 'failed', platformMessageId: null,
+      }))
+    }
+    expect(send).toHaveBeenCalledTimes(1)
+  })
 
   const shopeeConversation = () => [{
     conversation: { id: 'conv-1', customerId: 'customer-1' },

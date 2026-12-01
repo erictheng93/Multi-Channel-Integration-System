@@ -127,6 +127,17 @@ type FacebookEntry = FacebookWebhookEvent['entry'][number];
 type FacebookMessaging = FacebookEntry['messaging'][number];
 type FacebookQuickReply = NonNullable<NonNullable<FacebookMessage['message']>['quick_replies']>[number];
 
+/** Messenger identifies the sending Page from its Page access token. */
+export function postFacebookMessage(pageAccessToken: string, message: FacebookMessage, signal = AbortSignal.timeout(10_000)) {
+  if (!pageAccessToken) throw new Error('Facebook Page access token is not configured')
+  return fetch('https://graph.facebook.com/v25.0/me/messages', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${pageAccessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(message),
+    signal,
+  })
+}
+
 /**
  * Facebook Messenger 整合服務實作
  */
@@ -148,10 +159,10 @@ export class FacebookIntegrationService implements IPlatformAdapter {
 
   constructor(
     pageAccessToken: string,
-    _appSecret: string,
-    pageId: string,
-    _config: FacebookIntegrationConfig,
-    _env: Bindings
+    _appSecret?: string,
+    pageId = 'me',
+    _config?: FacebookIntegrationConfig,
+    _env?: Bindings
   ) {
     this.pageAccessToken = pageAccessToken;
     this.pageId = pageId;
@@ -225,10 +236,13 @@ export class FacebookIntegrationService implements IPlatformAdapter {
       const facebookMessage = this.formatMessage(recipient, message);
 
       // 發送訊息
-      const response = await this.makeApiCall('POST', '/me/messages', facebookMessage);
+      const response = await postFacebookMessage(this.pageAccessToken, facebookMessage)
 
       if (response.ok) {
         const result = await response.json() as FacebookSendResponse;
+        if (facebookMessage.message && !result.message_id) {
+          throw new Error('Facebook Send API returned no message_id')
+        }
         this.stats.messages!.sent++;
         this.stats.messages!.pending--;
         this.stats.apiCalls!.successful++;
@@ -244,10 +258,6 @@ export class FacebookIntegrationService implements IPlatformAdapter {
 
       // 處理失敗
       const errorData = await response.json() as FacebookApiError;
-      this.stats.messages!.failed++;
-      this.stats.messages!.pending--;
-      this.stats.apiCalls!.failed++;
-
       // 檢查是否為速率限制
       if (response.status === 429 || errorData.error?.code === 613) {
         this.stats.apiCalls!.rateLimited++;

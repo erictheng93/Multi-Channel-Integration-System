@@ -88,11 +88,12 @@ describe('DelayedMessageScheduler platform delivery', () => {
 
     expect(result).toBe(true);
     expect(mockFetch).toHaveBeenCalledWith(
-      'https://graph.facebook.com/v18.0/me/messages?access_token=facebook-token',
+      'https://graph.facebook.com/v25.0/me/messages',
       expect.objectContaining({
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { Authorization: 'Bearer facebook-token', 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          messaging_type: 'RESPONSE',
           recipient: { id: 'FB123' },
           message: { text: 'Facebook delayed message' },
         }),

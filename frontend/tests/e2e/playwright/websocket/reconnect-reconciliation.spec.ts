@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page, type WebSocketRoute } from '@playwright/test'
 
 const adminAgent = {
   id: 'admin-1',
@@ -67,106 +67,10 @@ const missedConversation = {
   updatedAt: '2026-06-10T11:00:00.000Z',
 }
 
-declare global {
-  interface Window {
-    __mockSockets: Array<{
-      __serverOpen: () => void
-      __serverDrop: () => void
-    }>
-    __wsSent: unknown[]
-  }
-}
-
-async function installMockWebSocket(page: Page) {
-  await page.addInitScript(() => {
-    localStorage.clear()
-
-    window.__mockSockets = []
-    window.__wsSent = []
-
-    class MockWebSocket extends EventTarget {
-      static readonly CONNECTING = 0
-      static readonly OPEN = 1
-      static readonly CLOSING = 2
-      static readonly CLOSED = 3
-
-      readonly url: string
-      readonly protocol = ''
-      readonly extensions = ''
-      readonly bufferedAmount = 0
-      binaryType: globalThis.BinaryType = 'blob'
-      readyState = MockWebSocket.CONNECTING
-      onopen: ((_event: globalThis.Event) => void) | null = null
-      onmessage: ((_event: globalThis.MessageEvent) => void) | null = null
-      onerror: ((_event: globalThis.Event) => void) | null = null
-      onclose: ((_event: globalThis.CloseEvent) => void) | null = null
-
-      constructor(url: string | URL) {
-        super()
-        this.url = String(url)
-        window.__mockSockets.push(this)
-        setTimeout(() => this.__serverOpen(), 0)
-      }
-
-      send(data: string | ArrayBufferLike | Blob | ArrayBufferView) {
-        try {
-          window.__wsSent.push(typeof data === 'string' ? JSON.parse(data) : data)
-        } catch {
-          window.__wsSent.push(data)
-        }
-      }
-
-      close(code = 1000, reason = 'Client disconnect') {
-        if (this.readyState === MockWebSocket.CLOSED) {
-          return
-        }
-        this.readyState = MockWebSocket.CLOSED
-        const event = new globalThis.CloseEvent('close', { code, reason, wasClean: code === 1000 })
-        this.onclose?.(event)
-        this.dispatchEvent(event)
-      }
-
-      __serverOpen() {
-        if (this.readyState !== MockWebSocket.CONNECTING) {
-          return
-        }
-        this.readyState = MockWebSocket.OPEN
-        const event = new Event('open')
-        this.onopen?.(event)
-        this.dispatchEvent(event)
-      }
-
-      __serverDrop() {
-        if (this.readyState === MockWebSocket.CLOSED) {
-          return
-        }
-        this.readyState = MockWebSocket.CLOSED
-        const errorEvent = new Event('error')
-        this.onerror?.(errorEvent)
-        this.dispatchEvent(errorEvent)
-
-        const closeEvent = new globalThis.CloseEvent('close', {
-          code: 1006,
-          reason: 'network drop',
-          wasClean: false,
-        })
-        this.onclose?.(closeEvent)
-        this.dispatchEvent(closeEvent)
-      }
-    }
-
-    Object.defineProperty(MockWebSocket, 'CONNECTING', { value: 0 })
-    Object.defineProperty(MockWebSocket, 'OPEN', { value: 1 })
-    Object.defineProperty(MockWebSocket, 'CLOSING', { value: 2 })
-    Object.defineProperty(MockWebSocket, 'CLOSED', { value: 3 })
-
-    window.WebSocket = MockWebSocket as unknown as typeof globalThis.WebSocket
-  })
-}
-
 async function installApiMocks(
   page: Page,
-  getConversations: () => Array<typeof existingConversation>
+  getConversations: () => Array<typeof existingConversation>,
+  onListRequest: () => void
 ) {
   let loggedIn = false
 
@@ -215,18 +119,8 @@ async function installApiMocks(
       return
     }
 
-    if (url.pathname === '/api/websocket/health') {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({
-          success: true,
-          configuration: { websocketEnabled: true },
-        }),
-      })
-      return
-    }
-
     if (url.pathname === '/api/conversations') {
+      onListRequest()
       const items = getConversations()
       await route.fulfill({
         contentType: 'application/json',
@@ -244,6 +138,12 @@ async function installApiMocks(
       return
     }
 
+    if (url.pathname === '/api/conversations/waiting') {
+      return route.fulfill({ json: {
+        success: true, data: { items: [], total: 0, generatedAt: new Date().toISOString() },
+      } })
+    }
+
     if (url.pathname === '/api/conversations/stats') {
       const items = getConversations()
       await route.fulfill({
@@ -253,6 +153,11 @@ async function installApiMocks(
           data: {
             total: items.length,
             active: items.length,
+            open: items.length,
+            closed: 0,
+            byTeam: [{ teamId: 1, open: items.length, closed: 0 }],
+            unreadConversations: items.filter(item => item.unreadCount > 0).length,
+            oldestUnreadAt: null,
             assigned: 0,
             pending: 0,
             unreadCount: items.reduce((sum, item) => sum + (item.unreadCount ?? 0), 0),
@@ -284,7 +189,8 @@ async function installApiMocks(
 
     await route.fulfill({
       contentType: 'application/json',
-      body: JSON.stringify({ success: true, data: {} }),
+      status: 404,
+      body: JSON.stringify({ success: false, error: 'Unmocked endpoint' }),
     })
   })
 }
@@ -313,31 +219,29 @@ test.describe('ADR 0002 reconnect reconciliation', () => {
     let includeMissedConversation = false
     let conversationListCalls = 0
 
-    await installMockWebSocket(page)
+    const sockets: WebSocketRoute[] = []
+    await page.routeWebSocket('**/api/websocket/connect*', socket => { sockets.push(socket) })
     await installApiMocks(page, () => {
-      conversationListCalls++
       return includeMissedConversation
         ? [missedConversation, existingConversation]
         : [existingConversation]
-    })
+    }, () => { conversationListCalls++ })
 
     await login(page)
     await page.goto('/conversations')
 
     await expect(page.getByText('Existing Customer').first()).toBeVisible()
     await expect(page.getByText('Missed During Reconnect').first()).toBeHidden()
-    await page.waitForFunction(() => window.__mockSockets.length > 0)
+    await expect(page.getByRole('status', { name: '即時連線正常' })).toBeVisible()
 
-    const socketsBeforeReconnect = await page.evaluate(() => window.__mockSockets.length)
+    const socketsBeforeReconnect = sockets.length
     const callsBeforeReconnect = conversationListCalls
     includeMissedConversation = true
 
-    await page.evaluate(() => {
-      window.__mockSockets.at(-1)?.__serverDrop()
-    })
+    await sockets.at(-1)!.close({ code: 1006, reason: 'network drop' })
 
     await expect
-      .poll(() => page.evaluate(() => window.__mockSockets.length), { timeout: 12000 })
+      .poll(() => sockets.length, { timeout: 12000 })
       .toBeGreaterThan(socketsBeforeReconnect)
     await expect
       .poll(() => conversationListCalls, { timeout: 12000 })

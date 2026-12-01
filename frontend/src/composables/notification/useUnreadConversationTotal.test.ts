@@ -4,8 +4,9 @@ import { diffUnreadTransitions, useUnreadConversationTotal } from './useUnreadCo
 
 const store = vi.hoisted(() => ({ conversations: [] as Array<{ id: string; unreadCount: number }> }))
 const getStats = vi.hoisted(() => vi.fn())
+const auth = vi.hoisted(() => ({ isAuthenticated: true, currentAgent: { id: 1 } }))
 vi.mock('@/stores/conversations', () => ({ useConversationsStore: () => reactive(store) }))
-vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ isAuthenticated: true }) }))
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => reactive(auth) }))
 vi.mock('@/api/conversations', () => ({ conversationApi: { getStats } }))
 
 const m = (entries: Array<[string, boolean]>) => new Map(entries)
@@ -49,6 +50,32 @@ describe('diffUnreadTransitions', () => {
 })
 
 describe('reconcile', () => {
+  it('切換帳號時另開廣播頻道，忽略前一帳號遲到的回應', async () => {
+    const channels: string[] = []
+    vi.stubGlobal('BroadcastChannel', class {
+      constructor(name: string) { channels.push(name) }
+      postMessage() {}
+      close() {}
+    })
+    let resolveOld!: (_value: unknown) => void
+    getStats.mockReturnValueOnce(new Promise((resolve) => { resolveOld = resolve }))
+      .mockResolvedValueOnce({ success: true, data: { unreadConversations: 2 } })
+    const scope = effectScope()
+    try {
+      const unread = scope.run(() => useUnreadConversationTotal())!
+      reactive(auth).currentAgent.id = 2
+      await nextTick()
+      resolveOld({ success: true, data: { unreadConversations: 99 } })
+      await Promise.resolve()
+      expect(unread.total.value).toBe(2)
+      expect(new Set(channels).size).toBe(2)
+    } finally {
+      scope.stop()
+      reactive(auth).currentAgent.id = 1
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('保留請求期間發生的已讀/未讀轉換', async () => {
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1_000_000) // 兩次校正同毫秒發出,後者仍採用
     const state = reactive(store)

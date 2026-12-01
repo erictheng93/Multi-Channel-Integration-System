@@ -33,7 +33,6 @@ describe('apiClient refresh resilience', () => {
     })
     // Reset singleton guards between tests (private fields).
     ;(apiClient as unknown as { isRedirecting: boolean }).isRedirecting = false
-    ;(apiClient as unknown as { isRefreshing: boolean }).isRefreshing = false
   })
 
   afterEach(() => {
@@ -48,6 +47,18 @@ describe('apiClient refresh resilience', () => {
       json: vi.fn().mockResolvedValue(body),
     } as unknown as Response
   }
+
+  it('settles all callers on malformed refresh JSON and allows the next refresh', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response('{', { status: 200 }))
+      .mockResolvedValueOnce(jsonResponse(200, { success: true, data: {} }))
+
+    const results = await Promise.all([apiClient.refreshAuthToken(), apiClient.refreshAuthToken()])
+    expect(results).toEqual([null, null])
+    expect(hrefSetTo).toBe('')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(await apiClient.refreshAuthToken()).toBe('cookie-refreshed')
+  })
 
   it('does NOT redirect to /login when the refresh call fails transiently (500)', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch')

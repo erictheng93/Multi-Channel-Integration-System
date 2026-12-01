@@ -17,8 +17,8 @@ import { awaitingExpression } from './awaiting-rules';
 /** Conversations with messages newer than this many days are re-checked by the nightly heal. */
 export const AWAITING_HEAL_WINDOW_DAYS = 2;
 
-/** Correlated expression: the marker for the conversation row aliased `conversations`. */
-export const AWAITING_EXPRESSION = awaitingExpression('conversations.id');
+/** Use the conversation index for MIN(created_at) to avoid scanning customer messages across all teams. */
+export const AWAITING_EXPRESSION = awaitingExpression('conversations.id', true)
 
 export interface AwaitingHealResult {
   /** Rows whose stored marker disagreed with the messages and were rewritten. */

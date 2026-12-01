@@ -98,7 +98,7 @@
 
           <!-- 快速創建新標籤 -->
           <div
-            v-if="allowCreate && searchQuery && !filteredTags.some(t => t.name.toLowerCase() === searchQuery.toLowerCase())"
+            v-if="canCreate && searchQuery && !filteredTags.some(t => t.name.toLowerCase() === searchQuery.toLowerCase())"
             class="quick-create glass-light"
           >
             <button
@@ -236,6 +236,7 @@ const frontendLogger = createLogger('TagSelector')
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { createTag, type Tag } from '@/api/tags'
 import { tagCacheService } from '@/services/tagCacheService'
+import { useAuthStore } from '@/stores/auth'
 import { debounce } from 'lodash-es'
 
 interface Props {
@@ -252,6 +253,8 @@ interface Emits {
   (_e: 'change', _value: Tag[]): void
 }
 
+const auth = useAuthStore()
+const canCreate = computed(() => props.allowCreate && auth.isAdmin)
 const isOpen = ref(false)
 const searchQuery = ref('')
 const selectedTags = ref<number[]>([...props.modelValue])
@@ -356,6 +359,7 @@ const toggleTag = (tag: Tag) => {
 
 // 优化：快速创建标籤并更新缓存
 const quickCreateTag = async () => {
+  if (!canCreate.value) { return }
   try {
     const colors = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899']
     const randomColor = colors[Math.floor(Math.random() * colors.length)]

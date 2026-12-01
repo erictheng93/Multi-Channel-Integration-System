@@ -52,6 +52,29 @@ describe('LatestMessageCacheCoordinator alarm', () => {
     expect(t.alarm()).toBeNull()
   })
 
+  it.each([true, false])('preserves a replacement scheduled during a batch (success=%s)', async (success) => {
+    let finish!: () => void
+    let attempts = 0
+    const t = await setup(async () => {
+      if (++attempts === 1) {
+        await new Promise<void>(resolve => { finish = resolve })
+        if (!success) throw new Error('old request failed')
+      }
+    })
+    await t.schedule('a')
+    const running = t.fire()
+    await t.schedule('a')
+    const freshAlarm = t.alarm()
+    finish()
+    await running
+    expect(t.alarm()).toBe(freshAlarm)
+    const queue = await (await t.coordinator.fetch(new Request('http://c/queue'))).json()
+    expect(queue).toMatchObject({ queue: [{ conversationId: 'a', retryCount: 0 }] })
+    await t.fire()
+    expect(attempts).toBe(2)
+    expect(t.alarm()).toBeNull()
+  })
+
   it('pulls a pending 60s retry alarm forward when a fresh update arrives', async () => {
     const t = await setup(async () => { throw new Error('update failed') })
     await t.schedule('a')

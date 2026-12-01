@@ -3,7 +3,8 @@ import { Hono } from 'hono'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Fake auth: caller is injected through the x-test-user header (D1-reloaded user shape).
-vi.mock('@/middleware/auth', () => ({
+vi.mock('@/middleware/auth', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/middleware/auth')>(),
   jwtAuth: async (c: any, next: any) => {
     const user = JSON.parse(c.req.header('x-test-user') ?? 'null')
     if (!user) return c.json({ error: 'unauthorized' }, 401)

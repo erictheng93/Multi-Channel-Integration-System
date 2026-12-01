@@ -23,7 +23,7 @@ import { RowsReadMeter } from '@/utils/d1-rows-read';
 import { getUnreadAggregate } from '@/modules/conversations/services/unread-stats-service';
 import { clampWaitingLimit, getWaitingConversations, waitingWindowStartIso } from '@/modules/dashboard/services/waiting-service';
 import { getNeverRepliedIds, getStaleWaitingSummary } from '@/modules/dashboard/services/stale-waiting-service';
-import { neverRepliedSql } from '@/modules/dashboard/services/awaiting-rules';
+import { neverRepliedPredicate } from '@/modules/dashboard/services/awaiting-rules';
 import { visibilityScopeKey } from '@/modules/dashboard/services/dashboard-service';
 import { conversationContracts, type ConversationStats } from '@shared/api-contracts/conversations';
 import { getRecallWindowSeconds } from '@/services/recall-window-config';
@@ -182,8 +182,7 @@ export function staleViewConditions(now: number): SQL[] {
 
 // Stale review order: conversations no human ever answered first, then the oldest wait.
 export function staleReviewOrderBy(): SQL[] {
-  // eslint-disable-next-line no-unsafe-sql-raw -- the argument is a compile-time constant column reference, never request input
-  const neverReplied = sql.raw(neverRepliedSql('conversations.id'));
+  const neverReplied = neverRepliedPredicate(sql`${conversations.id}`)
   return [sql`CASE WHEN ${neverReplied} THEN 0 ELSE 1 END`, asc(conversations.awaitingSince), asc(conversations.id)];
 }
 

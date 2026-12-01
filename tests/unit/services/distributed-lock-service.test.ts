@@ -28,7 +28,7 @@ describe('LockCoordinator fallthrough error bodies', () => {
   function coordinator(): LockCoordinator {
     const state = {
       blockConcurrencyWhile: (fn: () => Promise<void>) => fn(),
-      storage: { get: vi.fn().mockResolvedValue(undefined), put: vi.fn().mockResolvedValue(undefined) }
+      storage: { get: vi.fn().mockResolvedValue(new Map()), put: vi.fn().mockResolvedValue(undefined) }
     };
     return new LockCoordinator(state as unknown as DurableObjectState, {});
   }
@@ -58,7 +58,7 @@ describe('DistributedLockService ownership through a real LockCoordinator', () =
   function realCoordinator(): LockCoordinator {
     const state = {
       blockConcurrencyWhile: (fn: () => Promise<void>) => fn(),
-      storage: { get: vi.fn().mockResolvedValue(undefined), put: vi.fn().mockResolvedValue(undefined) }
+      storage: { get: vi.fn().mockResolvedValue(new Map()), put: vi.fn().mockResolvedValue(undefined) }
     };
     return new LockCoordinator(state as unknown as DurableObjectState, {});
   }
@@ -86,6 +86,16 @@ describe('DistributedLockService ownership through a real LockCoordinator', () =
     await expect(service.withLock('res', async () => { throw new Error('boom'); }, fast)).rejects.toThrow('boom');
     expect(await service.isLocked('res')).toBe(false);
   });
+
+  it('keeps the lease when a timed-out callback is still running', async () => {
+    const service = serviceFor(realCoordinator())
+    let finish!: () => void
+    const pending = new Promise<void>(resolve => { finish = resolve })
+    await expect(service.withLockTimeout('res', () => pending, 5, fast)).rejects.toThrow('execution timeout')
+    expect(await service.tryLock('res')).toBeNull()
+    finish()
+    await vi.waitFor(async () => expect(await service.isLocked('res')).toBe(false))
+  })
 
   it('lets the holder extend its lock', async () => {
     const service = serviceFor(realCoordinator());
@@ -122,8 +132,10 @@ describe('LockCoordinator TTL expiry and restart (issue #277)', () => {
     const state = {
       blockConcurrencyWhile: (fn: () => Promise<unknown>) => { ready = fn(); return ready; },
       storage: {
-        get: vi.fn(async (key: string) => structuredClone(storage.get(key))),
-        put: vi.fn(async (key: string, value: unknown) => { storage.set(key, structuredClone(value)); })
+        get: vi.fn(async (keys: string[]) => new Map(keys.map(key => [key, structuredClone(storage.get(key))]))),
+        put: vi.fn(async (entries: Record<string, unknown>) => {
+          for (const [key, value] of Object.entries(entries)) storage.set(key, structuredClone(value))
+        })
       }
     };
     const coord = new LockCoordinator(state as unknown as DurableObjectState, {});
@@ -151,6 +163,22 @@ describe('LockCoordinator TTL expiry and restart (issue #277)', () => {
   });
 
   describe('TTL expiry', () => {
+    it('grants only one simultaneous takeover at the expiry boundary', async () => {
+      const current = { coord: coordinatorOn(new Map()) };
+      const a = serviceVia(current);
+      const b = serviceVia(current);
+      await a.acquireLock('res', opts);
+      vi.setSystemTime(T0 + opts.ttl);
+      const outcomes = await Promise.allSettled([
+        a.acquireLock('res', opts),
+        b.tryLock('res', opts.ttl)
+      ]);
+      const granted = outcomes.flatMap(result =>
+        result.status === 'fulfilled' && result.value ? [result.value] : [])
+      expect(granted).toHaveLength(1)
+      expect((await a.getActiveLocks()).map(lock => lock.lockId)).toEqual(granted)
+    });
+
     it('treats an expired lock as free: another holder acquires it on the first attempt', async () => {
       const current = { coord: coordinatorOn(new Map()) };
       const holderA = serviceVia(current);
@@ -365,6 +393,19 @@ describe('LockCoordinator TTL expiry and restart (issue #277)', () => {
       expect(await holderB.isLocked('res')).toBe(false);
       await expect(holderB.acquireLock('res', opts)).resolves.toEqual(expect.any(String));
     });
+
+    it('ignores stale duplicate grants in a legacy snapshot', async () => {
+      const storage: Storage = new Map()
+      const current = { coord: coordinatorOn(storage) }
+      const service = serviceVia(current)
+      const id = await service.acquireLock('res', opts)
+      const [[, lock]] = storage.get('activeLocks') as [string, Record<string, unknown>][]
+      storage.set('activeLocks', [[id, lock], ['old', { ...lock, lockId: 'old' }]])
+      current.coord = coordinatorOn(storage)
+      await service.releaseLock('old')
+      expect(await service.tryLock('res')).toBeNull()
+      expect((await service.getActiveLocks()).map(lock => lock.lockId)).toEqual([id])
+    })
 
     it('keeps the TTL across a restart: a restored lock still expires at its original deadline', async () => {
       const storage: Storage = new Map();

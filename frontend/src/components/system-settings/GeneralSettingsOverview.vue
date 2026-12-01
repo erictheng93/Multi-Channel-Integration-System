@@ -21,17 +21,12 @@
           :class="tile.tone"
           aria-hidden="true"
         >
-          <!-- eslint-disable vue/no-v-html -->
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
+          <SendIcon
+            v-if="tile.key === 'channels'"
             stroke-linecap="round"
             stroke-linejoin="round"
-            v-html="tile.icon"
           />
-          <!-- eslint-enable vue/no-v-html -->
+          <BackupIcon v-else />
         </span>
         <span class="ov-text">
           <span class="ov-label">{{ tile.label }}</span>
@@ -66,6 +61,8 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import SendIcon from '@/components/icons/SendIcon.vue'
+import BackupIcon from '@/components/icons/BackupIcon.vue'
 import type { BackupItem } from '@/api/backup'
 import { formatRelativeTime as relative } from '@/utils/monitor-helpers'
 
@@ -88,7 +85,6 @@ interface Tile {
   state: string
   sub: string
   tone: Tone
-  icon: string
   to: string
 }
 
@@ -103,7 +99,6 @@ const backupTile = computed<Tile>(() => {
     state,
     sub,
     tone,
-    icon: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
     to: '/data/backup',
   }
 })
@@ -114,7 +109,6 @@ const channelsTile: Tile = {
   state: '前往',
   sub: '通路連線已移到「頻道」頁',
   tone: 'ink',
-  icon: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
   to: '/channels',
 }
 

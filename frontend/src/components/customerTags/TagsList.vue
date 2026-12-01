@@ -5,7 +5,7 @@
       v-if="tags.length === 0 && !loading"
       class="ui-card"
       :title="isSearching ? '找不到符合的標籤' : '暫無標籤'"
-      :description="isSearching ? '換個關鍵字，或直接新增這個標籤。' : '點擊「新增標籤」開始創建您的第一個標籤'"
+      :description="readOnly ? '' : isSearching ? '換個關鍵字，或直接新增這個標籤。' : '點擊「新增標籤」開始創建您的第一個標籤'"
     >
       <template #icon>
         <TagIcon />
@@ -39,6 +39,7 @@
           v-for="tag in paginatedTags"
           :key="tag.id"
           :tag="tag"
+          :read-only="readOnly"
           :is-selected="isSelected(tag.id)"
           :is-active="activeTagId === tag.id"
           :max-count="maxCount"
@@ -71,6 +72,7 @@ import { usePagination } from '@/composables/usePagination'
 import type { Tag } from '@/types/tag'
 
 const props = defineProps<{
+  readOnly?: boolean
   tags: Tag[]
   loading: boolean
   isSelected: (_id: number) => boolean

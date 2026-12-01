@@ -100,9 +100,6 @@ autoReplySchedulesHandler.post('/', async (c) => {
     const now = nowISO();
     const timezone = body.timezone || 'Asia/Taipei';
 
-    // Delete existing schedules for this team, then insert new ones
-    await drizzleDb.delete(autoReplySchedules).where(eq(autoReplySchedules.teamId, teamId));
-
     const values = body.schedules.map((sched) => ({
       teamId,
       dayOfWeek: sched.dayOfWeek,
@@ -114,10 +111,10 @@ autoReplySchedulesHandler.post('/', async (c) => {
       updatedAt: now,
     }));
 
-    const inserted = await drizzleDb
-      .insert(autoReplySchedules)
-      .values(values)
-      .returning();
+    const [, inserted] = await drizzleDb.batch([
+      drizzleDb.delete(autoReplySchedules).where(eq(autoReplySchedules.teamId, teamId)),
+      drizzleDb.insert(autoReplySchedules).values(values).returning(),
+    ])
 
     // Invalidate KV cache
     await invalidateScheduleCache(teamId, c.env);

@@ -7,6 +7,7 @@
  * @module composables/customerTags/useTagKeyboard
  */
 
+import { useAuthStore } from '@/stores/auth'
 import { onMounted, onUnmounted, type Ref } from 'vue'
 
 /**
@@ -37,6 +38,7 @@ export function useTagKeyboard(
   cancelDeleteCallback: () => void,
   cancelBulkDeleteCallback: () => void
 ) {
+  const auth = useAuthStore()
   // ==================== Keyboard Handler ====================
 
   /**
@@ -44,7 +46,7 @@ export function useTagKeyboard(
    */
   const handleKeyboardShortcuts = (event: KeyboardEvent) => {
     // Ctrl+N or Cmd+N: Create new tag
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'n') {
+    if (auth.isAdmin && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'n') {
       event.preventDefault()
       showCreateModal.value = true
       return

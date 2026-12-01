@@ -12,11 +12,11 @@
  * 本地轉換帶時間戳記錄;採用快照時只捨棄邊界前的轉換,跨分頁快照亦同。
  */
 
-import { computed, ref, watch, getCurrentScope, onScopeDispose } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useConversationsStore } from '@/stores/conversations'
 import { useAuthStore } from '@/stores/auth'
 import { conversationApi } from '@/api/conversations'
-import { createVisibleInterval, type VisibleInterval } from '@/utils/visibleInterval'
+import { createVisibleInterval } from '@/utils/visibleInterval'
 
 const CHANNEL_NAME = 'mcis-unread-conversation-total'
 const FOCUS_MAX_AGE_MS = 30_000
@@ -66,11 +66,9 @@ export function useUnreadConversationTotal() {
   const delta = computed(() => transitions.value.reduce((sum, t) => sum + t.delta, 0))
   // 目前快照的邊界(其請求發出時間)
   let fetchedAt = 0
-  let inFlight = false
+  let inFlight: symbol | null = null
   let pendingTimer: ReturnType<typeof setTimeout> | null = null
-  // 定時校正只在前景存在:分頁隱藏時清除計時器,回到前景時校正一次後重啟(取代原本的 setInterval,非第二個輪詢)
-  let poller: VisibleInterval | null = null
-  const channel = typeof window.BroadcastChannel === 'undefined' ? null : new window.BroadcastChannel(CHANNEL_NAME)
+  let channel: globalThis.BroadcastChannel | null = null
 
   const unreadMap = computed(() => {
     const map = new Map<string, boolean>()
@@ -118,12 +116,14 @@ export function useUnreadConversationTotal() {
     const age = Date.now() - fetchedAt
     // 負值表示時鐘往回調過,視為過期而照常校正
     if (maxAgeMs > 0 && age >= 0 && age < maxAgeMs) { return }
-    inFlight = true
+    const request = Symbol()
+    inFlight = request
     // 請求期間發生的轉換不在伺服器快照內,adopt 以發出時間為邊界而保留之
     const at = Date.now()
     const seq = transitionSeq
     try {
       const response = await conversationApi.getStats()
+      if (inFlight !== request) { return }
       const value = response.success ? response.data?.unreadConversations : undefined
       if (typeof value === 'number' && adopt(value, at, seq)) {
         channel?.postMessage({ total: value, at })
@@ -131,7 +131,7 @@ export function useUnreadConversationTotal() {
     } catch {
       // 失敗時保留現值,下次觸發再校正
     } finally {
-      inFlight = false
+      if (inFlight === request) { inFlight = null }
     }
   }
 
@@ -152,48 +152,41 @@ export function useUnreadConversationTotal() {
     if (result.appearedUnread) { scheduleReconcile() }
   })
 
-  if (channel) {
-    channel.onmessage = (event: MessageEvent<{ total?: unknown; at?: unknown }>) => {
-      const { total: value, at } = event.data ?? {}
-      if (typeof value === 'number' && typeof at === 'number') { adopt(value, at) }
-    }
-  }
+  watch(
+    () => authStore.isAuthenticated ? authStore.currentAgent?.id : undefined,
+    (agentId, _, onCleanup) => {
+      if (agentId === undefined) { return }
+      if (typeof window.BroadcastChannel !== 'undefined') {
+        channel = new window.BroadcastChannel(`${CHANNEL_NAME}-${agentId}`)
+        channel.onmessage = (event: MessageEvent<{ total?: unknown; at?: unknown }>) => {
+          const { total: value, at } = event.data ?? {}
+          if (typeof value === 'number' && typeof at === 'number') { adopt(value, at) }
+        }
+      }
+      const onOnline = (): void => { void reconcile() }
+      window.addEventListener('online', onOnline)
+      const poller = createVisibleInterval(
+        () => { void reconcile(POLL_MAX_AGE_MS) },
+        POLL_INTERVAL_MS,
+        { onVisible: () => { void reconcile(FOCUS_MAX_AGE_MS) } }
+      )
+      poller.start()
+      void reconcile()
 
-  const onOnline = (): void => { void reconcile() }
-
-  const start = (): void => {
-    void reconcile()
-    window.addEventListener('online', onOnline)
-    poller = createVisibleInterval(
-      () => { void reconcile(POLL_MAX_AGE_MS) },
-      POLL_INTERVAL_MS,
-      { onVisible: () => { void reconcile(FOCUS_MAX_AGE_MS) } }
-    )
-    poller.start()
-  }
-
-  const stop = (): void => {
-    window.removeEventListener('online', onOnline)
-    if (poller) { poller.stop(); poller = null }
-    if (pendingTimer) { clearTimeout(pendingTimer); pendingTimer = null }
-    serverTotal.value = null
-    transitions.value = []
-    fetchedAt = 0
-  }
-
-  const stopAuthWatch = watch(
-    () => authStore.isAuthenticated,
-    (authenticated) => { authenticated ? start() : stop() },
+      onCleanup(() => {
+        inFlight = null
+        channel?.close()
+        channel = null
+        window.removeEventListener('online', onOnline)
+        poller.stop()
+        if (pendingTimer) { clearTimeout(pendingTimer); pendingTimer = null }
+        serverTotal.value = null
+        transitions.value = []
+        fetchedAt = 0
+      })
+    },
     { immediate: true }
   )
-
-  if (getCurrentScope()) {
-    onScopeDispose(() => {
-      stopAuthWatch()
-      stop()
-      channel?.close()
-    })
-  }
 
   return { total, reconcile }
 }

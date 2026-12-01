@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { login } from '../helpers/auth'
 
 const adminAgent = {
   id: 'admin-1',
@@ -8,22 +9,6 @@ const adminAgent = {
   role: 'admin',
   isActive: true,
   createdAt: Date.now(),
-}
-
-function base64(value: unknown): string {
-  return Buffer.from(JSON.stringify(value)).toString('base64')
-}
-
-function makeJwt(): string {
-  return [
-    base64({ alg: 'HS256', typ: 'JWT' }),
-    base64({
-      userId: adminAgent.id,
-      role: adminAgent.role,
-      exp: Math.floor(Date.now() / 1000) + 60 * 60,
-    }),
-    base64('test-signature'),
-  ].join('.')
 }
 
 function activity(overrides: Record<string, unknown>) {
@@ -52,65 +37,28 @@ function activity(overrides: Record<string, unknown>) {
 }
 
 async function seedAuthenticatedAdmin(page: Page) {
-  await page.addInitScript(() => {
-    localStorage.clear()
+  let loggedIn = false
+  await page.route('**/api/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (!path.startsWith('/api/')) {
+      return route.fallback()
+    }
+    if (path === '/api/auth/login') {
+      loggedIn = true
+      return route.fulfill({ json: { success: true, data: {
+        agent: adminAgent, sessionId: 'mock-session', expiresIn: 3600,
+      } } })
+    }
+    if (path === '/api/auth/me' && loggedIn) {
+      return route.fulfill({ json: { success: true, data: adminAgent } })
+    }
+    if (path === '/api/auth/me' || path === '/api/auth/refresh') {
+      return route.fulfill({ status: 401, json: { success: false, error: 'Unauthorized' } })
+    }
+    return route.fulfill({ status: 404, json: { success: false, error: 'Unmocked endpoint' } })
   })
-
-  await page.route(/\/api\//, async (route) => {
-    const url = new URL(route.request().url())
-    if (!url.pathname.startsWith('/api/')) {
-      await route.fallback()
-      return
-    }
-
-
-    if (url.pathname === '/api/auth/login') {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({
-          success: true,
-          data: {
-            token: makeJwt(),
-            refreshToken: 'refresh-token',
-            agent: adminAgent,
-          },
-        }),
-      })
-      return
-    }
-
-    if (url.pathname === '/api/auth/refresh') {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({
-          success: true,
-          data: {
-            token: makeJwt(),
-            refreshToken: 'refresh-token',
-          },
-        }),
-      })
-      return
-    }
-
-    if (url.pathname === '/api/auth/me') {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ success: true, data: adminAgent }),
-      })
-      return
-    }
-
-    await route.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify({ success: true, data: {} }),
-    })
-  })
-
-  await page.goto('/login', { waitUntil: 'domcontentloaded' })
-  await page.locator('#email').fill('admin@example.test')
-  await page.locator('#password').fill('Password1')
-  await page.locator('button[type="submit"]').click()
+  await page.routeWebSocket('**/api/websocket/connect*', () => {})
+  await login(page, { email: adminAgent.email, password: 'Password1' })
   await expect(page).toHaveURL(/\/dashboard/)
 }
 
@@ -215,6 +163,8 @@ test.describe('Activity restore phase 3 smoke', () => {
     ])
 
     await page.route('**/api/activities/5/restore', async (route) => {
+      expect(route.request().method()).toBe('POST')
+      expect(route.request().postDataJSON()).toEqual({ force: false })
       restored = true
       await route.fulfill({
         contentType: 'application/json',
@@ -261,6 +211,8 @@ test.describe('Activity restore phase 3 smoke', () => {
 
     await page.route('**/api/activities/8/restore', async (route) => {
       restoreAttempts += 1
+      expect(route.request().method()).toBe('POST')
+      expect(route.request().postDataJSON()).toEqual({ force: restoreAttempts > 1 })
       if (restoreAttempts === 1) {
         await route.fulfill({
           status: 409,

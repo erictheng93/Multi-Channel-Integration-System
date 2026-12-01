@@ -16,6 +16,7 @@
     >
       <!-- Page Header -->
       <TagsHeader
+        :read-only="!auth.isAdmin"
         :total-tags="stats.totalTags"
         :total-conversations="stats.totalConversations"
         :unused-tag-names="unusedTagNames"
@@ -44,7 +45,7 @@
           <!-- Search + bulk actions share the list column -->
           <TagsToolbar
             v-model:search-query="search.searchQuery.value"
-            :has-selection="selection.hasSelection.value"
+            :has-selection="auth.isAdmin && selection.hasSelection.value"
             :selection-count="selection.selectionCount.value"
             :is-searching="search.isSearching.value"
             :filtered-count="search.filteredTags.value.length"
@@ -65,6 +66,7 @@
           <!-- Tags Grid -->
           <TagsList
             v-else
+            :read-only="!auth.isAdmin"
             :tags="tags"
             :loading="loading"
             :is-selected="selection.isTagSelected"
@@ -85,6 +87,7 @@
         >
           <TagConversationsModal
             :key="conversationsTag?.id"
+            :read-only="!auth.isAdmin"
             :visible="true"
             :tag="conversationsTag"
             inline
@@ -96,6 +99,7 @@
 
       <!-- Create/Edit Modal -->
       <TagFormModal
+        v-if="auth.isAdmin"
         v-model:visible="showFormModal"
         v-model:form-data="formData"
         :is-edit="showEditModal"
@@ -105,6 +109,7 @@
 
       <!-- Delete Confirmation Modal -->
       <DeleteConfirmModal
+        v-if="auth.isAdmin"
         v-model:visible="showDeleteModal"
         :tag="deletingTag"
         @confirm="actions.executeDelete"
@@ -112,6 +117,7 @@
 
       <!-- Bulk Delete Confirmation Modal -->
       <BulkDeleteModal
+        v-if="auth.isAdmin"
         v-model:visible="showBulkDeleteModal"
         :selected-tags="selectedTagObjects"
         :selected-count="selection.selectionCount.value"
@@ -123,6 +129,7 @@
 
       <!-- Tag Conversations Modal (tablet / phone; desktop uses the side panel) -->
       <TagConversationsModal
+        :read-only="!auth.isAdmin"
         :visible="showConversationsModal && !isWide"
         :tag="conversationsTag"
         @update:visible="showConversationsModal = $event"
@@ -136,6 +143,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useCustomerTagsController } from '@/composables/customerTags/useCustomerTagsController'
+import { useAuthStore } from '@/stores/auth'
 import AppLayout from '@/components/ui/AppLayout.vue'
 import LoadingSpinner from '@/components/ui/LoadingSpinner.vue'
 import {
@@ -152,6 +160,7 @@ import {
 // ==================== Controller & State ====================
 
 // Initialize main controller
+const auth = useAuthStore()
 const controller = useCustomerTagsController()
 
 // Extract state from controller

@@ -536,6 +536,47 @@ const ACTION_TEMPLATES: Record<string, DescriptionResolver> = {
   system_backup: () => d('系統備份'),
   system_restore: () => d('系統還原'),
 }
+
+const ACTION_LABEL_MAP: Record<string, string> = {
+  conversation_assign: '對話指派',
+  conversation_transfer: '對話轉移',
+  conversation_close: '對話關閉',
+  conversation_auto_close: '系統自動結案',
+  conversation_reopen: '重新開啟對話',
+  conversation_unassign: '取消對話指派',
+  conversation_bulk_assign: '批量對話指派',
+  message_send: '訊息發送',
+  message_recall: '撤回訊息',
+  message_forward: '轉發訊息',
+  message_received: '收到訊息',
+  user_login: '用戶登入',
+  user_logout: '用戶登出',
+  user_create: '建立用戶',
+  user_update: '更新用戶',
+  user_delete: '刪除用戶',
+  team_create: '建立團隊',
+  team_update: '更新團隊',
+  team_delete: '刪除團隊',
+  member_add: '新增成員',
+  member_remove: '移除成員',
+  team_invite: '團隊邀請',
+  team_member_update: '成員更新',
+  team_member_remove: '成員移除',
+  tag_create: '建立標籤',
+  tag_update: '更新標籤',
+  tag_delete: '刪除標籤',
+  tag_assign: '指派標籤',
+  tag_unassign: '移除標籤',
+  customer_create: '建立客戶',
+  customer_update: '更新客戶',
+  customer_followed: '客戶追蹤',
+  customer_unfollowed: '客戶取消追蹤',
+  broadcast_create: '建立群發',
+  broadcast_send: '發送群發',
+  settings_update: '設定更新',
+  delayed_message_schedule: '排程延遲訊息',
+  delayed_message_cancel: '取消延遲訊息',
+}
 /* eslint-enable camelcase */
 
 /** True when the action has a Chinese label (anything else would fall back to the raw action code) */
@@ -585,49 +626,6 @@ export function getRoleLabel(role: string): string {
 }
 
 // ─── getActionLabel ───────────────────────────────────────────────────────────
-
-/* eslint-disable camelcase */
-const ACTION_LABEL_MAP: Record<string, string> = {
-  conversation_assign: '對話指派',
-  conversation_transfer: '對話轉移',
-  conversation_close: '對話關閉',
-  conversation_auto_close: '系統自動結案',
-  conversation_reopen: '重新開啟對話',
-  conversation_unassign: '取消對話指派',
-  conversation_bulk_assign: '批量對話指派',
-  message_send: '訊息發送',
-  message_recall: '撤回訊息',
-  message_forward: '轉發訊息',
-  message_received: '收到訊息',
-  user_login: '用戶登入',
-  user_logout: '用戶登出',
-  user_create: '建立用戶',
-  user_update: '更新用戶',
-  user_delete: '刪除用戶',
-  team_create: '建立團隊',
-  team_update: '更新團隊',
-  team_delete: '刪除團隊',
-  member_add: '新增成員',
-  member_remove: '移除成員',
-  team_invite: '團隊邀請',
-  team_member_update: '成員更新',
-  team_member_remove: '成員移除',
-  tag_create: '建立標籤',
-  tag_update: '更新標籤',
-  tag_delete: '刪除標籤',
-  tag_assign: '指派標籤',
-  tag_unassign: '移除標籤',
-  customer_create: '建立客戶',
-  customer_update: '更新客戶',
-  customer_followed: '客戶追蹤',
-  customer_unfollowed: '客戶取消追蹤',
-  broadcast_create: '建立群發',
-  broadcast_send: '發送群發',
-  settings_update: '設定更新',
-  delayed_message_schedule: '排程延遲訊息',
-  delayed_message_cancel: '取消延遲訊息',
-}
-/* eslint-enable camelcase */
 
 /** Readable name for an action key; unknown keys are shown as-is. */
 export function getActionLabel(action: string): string {

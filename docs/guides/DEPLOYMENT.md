@@ -103,7 +103,10 @@ wrangler rollback <version-id> -m "原因"  # 切回該版本
 
 `POST /api/websocket/migration-config`（`websocketAuth`，只讀 `mcis_access` cookie；handler 限 admin）可把 `enableWebSocket` 設為 `false`：新的 `GET /api/websocket/connect` 回 503，事件廣播停止。關閉時 body 必須帶 `"confirmDisable": true`，否則回 400。重新開啟送 `{"enableWebSocket": true}`。目前設定可用 `GET /api/websocket/migration-status`（需登入）查看。設定存在 KV `SESSIONS` 的 `websocket_migration_config`。
 
-> `scripts/emergency-rollback.ps1` **無法使用**：它呼叫不存在的 `/api/websocket/dashboard/migration-config`（GET 與 PUT），實際路由是 `GET /api/websocket/migration-status` 與 `POST /api/websocket/migration-config`；它也以 `Authorization: Bearer` 送 token（`websocketAuth` 只讀 cookie），並送出 guard 會拒絕的欄位（`enableSSE`、`rollbackReason`、`rollbackTimestamp`）。`rolloutPercentage` 也沒有任何程式碼依它分流。
+設定 `API_BASE`（API 站點）、`ADMIN_EMAIL` 和 `ADMIN_PASSWORD` 後，可用以下腳本操作。兩者都會登入取得工作階段 cookie，並在寫入後讀回設定。
+
+- `pwsh -File scripts/emergency-rollback.ps1` 預設只查詢狀態。加上 `-RollbackLevel emergency` 並輸入 `YES` 會關閉新的 WebSocket 連線與廣播。現有連線可能持續到中斷。系統沒有實作依百分比分流，`safe` 和 `partial` 會回報錯誤。
+- `bash scripts/reset-migration-config.sh` 將五個遷移功能旗標設為關閉，並將記錄的比例設為 0%。它保留目前的 WebSocket 連線開關；這個操作不會將流量切換到 SSE。
 
 ## 相關文件
 

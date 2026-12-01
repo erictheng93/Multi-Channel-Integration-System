@@ -376,32 +376,29 @@ export class LatestMessageCacheCoordinator {
     // Analyze results
     let successCount = 0;
     let failureCount = 0;
-    const failedUpdates: Array<[string, UpdateRequest]> = [];
 
     results.forEach((result, index) => {
       const [conversationId, request] = updates[index];
+      // External cache I/O can yield to a newer /schedule for the same conversation.
+      const isCurrent = this.updateQueue.get(conversationId) === request;
 
       if (result.status === 'fulfilled') {
         successCount++;
-        this.updateQueue.delete(conversationId);
+        if (isCurrent) this.updateQueue.delete(conversationId);
       } else {
         failureCount++;
         console.error(`[LatestMessageCacheCoordinator] Failed to update ${conversationId}:`, result.reason);
+        if (!isCurrent) return;
 
         // Retry logic
         const retryCount = (request.retryCount || 0) + 1;
         if (retryCount < this.MAX_RETRY_COUNT) {
-          failedUpdates.push([conversationId, { ...request, retryCount }]);
+          this.updateQueue.set(conversationId, { ...request, retryCount });
         } else {
           console.error(`[LatestMessageCacheCoordinator] Max retries exceeded for ${conversationId}`);
           this.updateQueue.delete(conversationId);
         }
       }
-    });
-
-    // Re-add failed updates for retry
-    failedUpdates.forEach(([conversationId, request]) => {
-      this.updateQueue.set(conversationId, request);
     });
 
     // Update statistics
@@ -421,7 +418,7 @@ export class LatestMessageCacheCoordinator {
     await this.saveState();
 
     // Reschedule alarm if there are remaining updates
-    if (this.updateQueue.size > 0) {
+    if (this.updateQueue.size > 0 && !this.alarmScheduled) {
       console.log(`[LatestMessageCacheCoordinator] Rescheduling alarm for ${this.updateQueue.size} remaining updates`);
       // Stops: each entry is dropped after MAX_RETRY_COUNT failures.
       this.scheduledAlarmAt = Date.now() + this.ALARM_RETRY_DELAY_MS;

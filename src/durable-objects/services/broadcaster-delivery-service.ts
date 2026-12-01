@@ -15,6 +15,7 @@ type QueuedEvent = DurableObjectEvent & {
   queuedAt: number;
   retryCount: number;
   retryAt?: number;
+  retryTarget?: string;
 };
 
 interface BroadcasterEnv {
@@ -69,6 +70,7 @@ export class BroadcasterDeliveryService {
       targets,
       options,
       queuedAt: nowMs(),
+      retryAt: 0,
       retryCount: 0
     };
 
@@ -125,9 +127,19 @@ export class BroadcasterDeliveryService {
   /** Arms the drain alarm only while a queue holds events; never re-arms on an empty queue. */
   async scheduleProcessing(): Promise<void> {
     if (this.highPriorityQueue.length === 0 && this.eventQueue.length === 0) return;
-    const due = Date.now() + (this.highPriorityQueue.length > 0 ? 0 : this.ctx.config.PROCESSING_INTERVAL);
+    const now = Date.now();
+    let due = now;
+    if (this.highPriorityQueue.length === 0) {
+      const batchTime = now + this.ctx.config.PROCESSING_INTERVAL;
+      due = Infinity;
+      for (const event of this.eventQueue) {
+        due = Math.min(due, Math.max(batchTime, event.retryAt ?? 0));
+        if (due === batchTime) break;
+      }
+    }
     const current = await this.ctx.state.storage.getAlarm();
     if (current === null || current > due) {
+      // Stops when both queues drain. Each failed target gets at most three retries.
       await this.ctx.state.storage.setAlarm(due);
     }
   }
@@ -163,8 +175,20 @@ export class BroadcasterDeliveryService {
   async processEventQueue(): Promise<void> {
     if (this.eventQueue.length === 0) return;
 
-    const batch = this.eventQueue.splice(0, this.ctx.config.BATCH_SIZE);
-    await this.processBatch(batch, 'normal');
+    const now = Date.now();
+    const batch: QueuedEvent[] = [];
+    // Keep deferred events in order and remove the ready batch with one splice.
+    let kept = 0;
+    let scanned = 0;
+    while (scanned < this.eventQueue.length && batch.length < this.ctx.config.BATCH_SIZE) {
+      const event = this.eventQueue[scanned++]!;
+      if ((event.retryAt ?? 0) <= now) batch.push(event);
+      else this.eventQueue[kept++] = event;
+    }
+    if (batch.length) {
+      this.eventQueue.splice(kept, batch.length);
+      await this.processBatch(batch, 'normal');
+    }
   }
 
   private async processBatch(events: QueuedEvent[], batchType: string): Promise<void> {
@@ -183,7 +207,7 @@ export class BroadcasterDeliveryService {
       } catch (error) {
         log.error('Failed to deliver to target', { target, error: error instanceof Error ? error.message : String(error) });
         failureCount += targetEvents.length;
-        await this.retryFailedEvents(targetEvents);
+        this.retryFailedEvents(target, targetEvents);
       }
     });
 
@@ -203,31 +227,22 @@ export class BroadcasterDeliveryService {
 
   groupEventsByTarget(events: QueuedEvent[]): Map<string, QueuedEvent[]> {
     const groups = new Map<string, QueuedEvent[]>();
+    const add = (key: string, event: QueuedEvent) => {
+      const group = groups.get(key);
+      if (group) group.push(event);
+      else groups.set(key, [event]);
+    };
 
     for (const event of events) {
+      if (event.retryCount > 0 && event.retryTarget) {
+        add(event.retryTarget, event);
+        continue;
+      }
       for (const target of event.targets) {
-        if (target.type === 'conversation') {
-          for (const conversationId of target.targets) {
-            const key = `conversation:${conversationId}`;
-            if (!groups.has(key)) groups.set(key, []);
-            groups.get(key)!.push(event);
-          }
-        } else if (target.type === 'user') {
-          for (const userId of target.targets) {
-            const key = `user:${userId}`;
-            if (!groups.has(key)) groups.set(key, []);
-            groups.get(key)!.push(event);
-          }
-        } else if (target.type === 'team') {
-          for (const teamId of target.targets) {
-            const key = `team:${teamId}`;
-            if (!groups.has(key)) groups.set(key, []);
-            groups.get(key)!.push(event);
-          }
-        } else if (target.type === 'global') {
-          const key = 'global:broadcast';
-          if (!groups.has(key)) groups.set(key, []);
-          groups.get(key)!.push(event);
+        if (target.type === 'global') {
+          add('global:broadcast', event);
+        } else if (target.type === 'conversation' || target.type === 'user' || target.type === 'team') {
+          for (const id of target.targets) add(`${target.type}:${id}`, event);
         }
       }
     }
@@ -238,7 +253,9 @@ export class BroadcasterDeliveryService {
   // =================== Target-Specific Delivery ===================
 
   async deliverToTarget(target: string, events: QueuedEvent[]): Promise<number> {
-    const [targetType, targetId] = target.split(':');
+    const separator = target.indexOf(':');
+    const targetType = target.slice(0, separator);
+    const targetId = target.slice(separator + 1);
 
     if (!targetId && targetType !== 'global') {
       log.warn('Invalid target format', { target });
@@ -505,20 +522,12 @@ export class BroadcasterDeliveryService {
 
   // =================== Retry Logic ===================
 
-  private async retryFailedEvents(events: QueuedEvent[]): Promise<void> {
-    const retryableEvents = events.filter(event =>
-      (event.retryCount || 0) < 3 &&
-      event.priority !== 'low'
-    );
-
-    for (const event of retryableEvents) {
-      event.retryCount = (event.retryCount || 0) + 1;
-      event.retryAt = Date.now() + (event.retryCount * 1000);
-      this.eventQueue.push(event);
-    }
-
-    if (retryableEvents.length > 0) {
-      console.log(`[MessageBroadcaster] Queued ${retryableEvents.length} events for retry`);
+  private retryFailedEvents(target: string, events: QueuedEvent[]): void {
+    for (const event of events) {
+      const retryCount = (event.retryCount || 0) + 1;
+      if (retryCount <= 3 && event.priority !== 'low') {
+        this.eventQueue.push({ ...event, retryCount, retryTarget: target, retryAt: Date.now() + retryCount * 1000 });
+      }
     }
   }
 

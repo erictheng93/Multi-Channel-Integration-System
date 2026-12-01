@@ -51,6 +51,15 @@ function mountTagCard(tag: Tag, isSelected = false) {
 // ===========================================================================
 
 describe('TagCard — rendering', () => {
+  it('keeps conversation browsing and hides management controls in read-only mode', async () => {
+    const wrapper = mountTagCard(makeTag())
+    await wrapper.setProps({ readOnly: true })
+    expect(wrapper.find('.tag-checkbox').exists()).toBe(false)
+    expect(wrapper.find('.tag-actions').exists()).toBe(false)
+    await wrapper.find('.stat-item-clickable').trigger('click')
+    expect(wrapper.emitted('view-conversations')).toHaveLength(1)
+  })
+
   it('renders the tag name', () => {
     const wrapper = mountTagCard(makeTag({ name: 'Premium' }))
     expect(wrapper.find('.tag-name').text()).toBe('Premium')

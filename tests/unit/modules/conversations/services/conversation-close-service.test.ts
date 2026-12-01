@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import Database from 'better-sqlite3'
+import { readMigration } from '../../../../helpers/sqlite-d1'
 
 const broadcastConversationEvent = vi.fn().mockResolvedValue(true)
 vi.mock('@/services/websocket-broadcast-service', () => ({
@@ -17,6 +18,7 @@ function makeEnv() {
     CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id TEXT, sender_type TEXT, message_type TEXT DEFAULT 'text', content TEXT, metadata TEXT, is_recalled INTEGER, is_sent INTEGER, deleted_at TEXT, created_at TEXT);
     CREATE TABLE activities (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT, user_name TEXT, user_role TEXT, action TEXT, resource_type TEXT, resource_id TEXT, details TEXT, ip_address TEXT, user_agent TEXT, created_at TEXT);
   `)
+  sqlite.exec(readMigration('0053_add_messages_unread_count_index.sql'))
   const prepare = (sql: string) => {
     let args: unknown[] = []
     const stmt = {

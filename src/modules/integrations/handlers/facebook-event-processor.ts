@@ -24,6 +24,8 @@ function logSecurely(platform: string, userId: string, messageLength: number) {
 export async function processFacebookMessage(env: Bindings, messaging: FacebookMessaging, defer: DeferFn = () => {}) {
   const userId = messaging.sender.id;
   const message = messaging.message;
+  // Messenger can echo our own send before the delivery receipt has been persisted.
+  if (message?.is_echo) return
 
   if (!message) {
     log.warn('Facebook Message: No message in messaging event');
