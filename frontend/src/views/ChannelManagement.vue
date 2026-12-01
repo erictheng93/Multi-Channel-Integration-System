@@ -169,7 +169,7 @@
         v-else-if="filteredChannels.length === 0"
         class="ui-card"
         :title="selectedPlatform ? `尚未設定 ${selectedPlatformLabel} 頻道` : '尚未設定任何頻道'"
-        :description="selectedPlatform ? '此平台還沒有頻道，新增後客戶訊息才會進到系統。' : '點擊右上角「新增頻道」開始設定您的第一個通訊平台。'"
+        :description="!selectedPlatform ? '點擊右上角「新增頻道」開始設定您的第一個通訊平台。' : selectedPlatform === 'shopee' ? '此平台還沒有頻道，新增後客戶訊息才會進到系統。' : '這裡目前只能新增蝦皮頻道。'"
       >
         <template #icon>
           <svg
@@ -186,8 +186,9 @@
             r="1.5"
           /></svg>
         </template>
+        <!-- 新增頻道 only offers 蝦皮 (LINE runs on server settings; Facebook/WhatsApp are not wired) -->
         <template
-          v-if="selectedPlatform"
+          v-if="selectedPlatform === 'shopee'"
           #action
         >
           <button

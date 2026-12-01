@@ -45,21 +45,6 @@ function loadCustomers() {
     window.location.href = '/#/customers';
 }
 
-function testLineConnection() {
-    fetch(`${API_BASE}/api/system/integrations/line/test`)
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                alert('✅ LINE 連接測試成功！');
-            } else {
-                alert('❌ LINE 連接測試失敗: ' + (data.error || '未知錯誤'));
-            }
-        })
-        .catch(error => {
-            alert('❌ 無法測試 LINE 連接：' + error.message);
-        });
-}
-
 function viewLogs() {
     window.location.href = '/#/logs';
 }

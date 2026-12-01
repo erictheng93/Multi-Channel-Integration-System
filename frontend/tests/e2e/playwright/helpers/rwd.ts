@@ -46,8 +46,6 @@ export const ROUTES = [
   '/channels',
   '/activities',
   '/settings/general',
-  '/settings/integrations/line',
-  '/settings/integrations/facebook',
   '/settings/advanced',
   '/tags',
   '/broadcasts',
