@@ -94,6 +94,13 @@ describe('sendShopeeReply', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it('treats not_open_market (seen in production before the Chat API grant) as not enabled', async () => {
+    await seed();
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ error: 'not_open_market', message: '' }, 403)));
+    const result = await sendShopeeReply(env, RECIPIENT, { text: 'hi', images: [], unsupportedFiles: [] });
+    expect(result.error).toBe(SHOPEE_SEND_NOT_ENABLED_ERROR);
+  });
+
   it('sends the text but reports non-image files as unsendable', async () => {
     await seed();
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ response: { message_id: 1 } })));

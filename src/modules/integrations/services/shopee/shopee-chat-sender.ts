@@ -39,7 +39,8 @@ function describe(error: unknown): { message: string; fatal: boolean } {
     return { message: '蝦皮商店授權已失效，請到「頻道」頁重新授權', fatal: true };
   }
   if (error instanceof ShopeeApiError) {
-    if (error.code === 'error_permission' || /permission|not (been )?(granted|authori[sz]ed)/i.test(error.detail ?? '')) {
+    // not_open_market: what production send_message returned on 2026-12-01 before the Chat API was granted.
+    if (['error_permission', 'not_open_market'].includes(error.code) || /permission|not (been )?(granted|authori[sz]ed)/i.test(error.detail ?? '')) {
       return { message: SHOPEE_SEND_NOT_ENABLED_ERROR, fatal: true };
     }
     return { message: `蝦皮發送失敗（${error.code}）`, fatal: error.code === 'error_auth' };
