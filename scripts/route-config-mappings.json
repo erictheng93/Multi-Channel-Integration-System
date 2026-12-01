@@ -9,7 +9,6 @@
   "handlers/websocket-analytics-main": "/api/websocket/analytics",
   "modules/realtime": "/api/realtime",
   "handlers/sse-monitoring-main": "/api/sse/monitoring",
-  "handlers/delayed-message-buffer": "/api/delayed-messages-v2",
   "handlers/alert-config-management": "/api/alert-config",
   "handlers/data-optimization-main": "/api/data-optimization",
   "handlers/queue-monitor": "/api/queues",

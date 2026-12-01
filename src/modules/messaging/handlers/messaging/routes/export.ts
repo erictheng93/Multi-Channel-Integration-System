@@ -8,7 +8,7 @@ import { createContextLogger } from '@/utils/logger'
 const log = createContextLogger('MsgExport')
 
 import { HTTP_STATUS } from '@/constants/http-status';
-import { eq, and, desc, gte, lte, count, isNull, exists, sql } from 'drizzle-orm';
+import { eq, and, desc, gte, lte, count } from 'drizzle-orm';
 import { getConversationVisibilityCondition } from '@/services/conversation-visibility';
 import type { SQL } from 'drizzle-orm';
 import { createDbClient } from '@/db/drizzle-factory';
@@ -33,49 +33,6 @@ export function resolveExportLimit(raw: string | undefined): number {
 }
 
 const exportRoutes = new Hono<{ Bindings: Bindings }>();
-
-/**
- * 取得匯出篩選選項 - 客戶列表
- * GET /api/messages/export/customers
- */
-exportRoutes.get('/export/customers', jwtAuth, async (c) => {
-  try {
-    const user = c.get('user') as DbUser;
-    const db = createDbClient(c.env.DB);
-
-    const customerList = await db
-      .select({
-        id: customers.id,
-        displayName: customerNameSql,
-        platform: customers.platform,
-        platformUserId: customers.platformUserId
-      })
-      .from(customers)
-      .where(and(
-        isNull(customers.deletedAt),
-        // Only customers with at least one conversation the caller can see (admin: all)
-        user.role === 'admin' ? undefined : exists(
-          db.select({ one: sql`1` }).from(conversations)
-            .where(and(eq(conversations.customerId, customers.id), getConversationVisibilityCondition(user)))
-        )
-      ))
-      .orderBy(customerNameSql)
-      .limit(200);
-
-    return c.json({
-      success: true,
-      data: customerList,
-      timestamp: nowISO()
-    });
-  } catch (error) {
-    log.error('Get export customers error', {}, error as Error);
-    return c.json({
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to get customers',
-      timestamp: nowISO()
-    }, HTTP_STATUS.INTERNAL_SERVER_ERROR);
-  }
-});
 
 /**
  * 取得匯出篩選選項 - 客服列表

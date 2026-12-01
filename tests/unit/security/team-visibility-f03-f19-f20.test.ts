@@ -86,11 +86,6 @@ describe('F03 export visibility', () => {
     const res = await (await get('/api/messages/export?conversationId=c2', agent1)).json() as any
     expect(res.data.messages).toHaveLength(0)
   })
-  it('export customers lists only customers with a visible conversation', async () => {
-    const res = await (await get('/api/messages/export/customers', agent1)).json() as any
-    expect(res.data.map((x: any) => x.id)).toEqual([1])
-    expect(((await (await get('/api/messages/export/customers', admin)).json()) as any).data).toHaveLength(2)
-  })
 })
 
 describe('F19 tag listings', () => {

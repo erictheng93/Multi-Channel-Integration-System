@@ -1,5 +1,5 @@
 /**
- * Login helper for obtaining a JWT token and smoke-testing authenticated message APIs.
+ * Login helper for obtaining a JWT token.
  *
  * Usage:
  *   TEST_ADMIN_EMAIL=admin@example.com TEST_ADMIN_PASSWORD=... bunx tsx scripts/admin/login-and-test.ts
@@ -69,40 +69,6 @@ async function login(): Promise<string | null> {
   }
 }
 
-async function testToken(token: string): Promise<void> {
-  console.log('Testing token against message endpoints...');
-
-  const testEndpoints = [
-    { name: 'Stats', url: '/api/messages/stats', method: 'GET' },
-    { name: 'Search', url: '/api/messages/search?q=test', method: 'GET' },
-    { name: 'Tags', url: '/api/messages/tags', method: 'GET' }
-  ];
-
-  for (const endpoint of testEndpoints) {
-    try {
-      const response = await fetch(`${REMOTE_URL}${endpoint.url}`, {
-        method: endpoint.method,
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      });
-
-      const data = (await response.json().catch(() => ({}))) as { error?: string; message?: string };
-      const status = response.ok ? 'PASS' : 'FAIL';
-
-      console.log(`${status} ${endpoint.name}: ${response.status} ${response.statusText}`);
-
-      if (!response.ok) {
-        const message = data?.error || data?.message || JSON.stringify(data);
-        console.log(`  Error: ${message}`);
-      }
-    } catch (error) {
-      console.log(`FAIL ${endpoint.name}: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }
-}
-
 async function main(): Promise<void> {
   const token = await login();
 
@@ -111,7 +77,6 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  await testToken(token);
   console.log('Token is ready for authenticated smoke tests.');
 }
 

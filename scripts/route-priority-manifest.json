@@ -35,8 +35,7 @@
     { "method": "USE", "route": "/api/channels/*", "category": "auth", "access": "auth", "reason": "Channel sub-routes require auth middleware." },
     { "method": "ROUTE", "route": "/api/channels", "category": "admin", "access": "mixed", "reason": "Channel management routes keep explicit priority." },
     { "method": "ROUTE", "route": "/api/liff", "category": "public", "access": "public", "reason": "LIFF routes are intentionally public for LINE users." },
-    { "method": "ROUTE", "route": "/api/admin/liff-qr", "category": "admin", "access": "admin", "reason": "Admin LIFF QR generation has a dedicated router." },
-    { "method": "ROUTE", "route": "/api/reminders", "category": "auth", "access": "mixed", "reason": "Task reminder routes keep explicit priority." }
+    { "method": "ROUTE", "route": "/api/admin/liff-qr", "category": "admin", "access": "admin", "reason": "Admin LIFF QR generation has a dedicated router." }
   ],
   "postRegistry": [
     { "method": "GET", "route": "/api/monitoring/dashboard", "category": "admin", "access": "admin", "reason": "Admin monitoring dashboard endpoint." },
@@ -50,7 +49,6 @@
     { "method": "ROUTE", "route": "/api/auth", "category": "fine-grained", "access": "auth", "reason": "Password self-service router remains mounted under auth." },
     { "method": "ROUTE", "route": "/api/realtime", "category": "fine-grained", "access": "mixed", "reason": "Realtime router remains a direct fine-grained router." },
     { "method": "ROUTE", "route": "/api/activities", "category": "fine-grained", "access": "auth", "reason": "Activity handler remains direct." },
-    { "method": "ROUTE", "route": "/api/feedback", "category": "fine-grained", "access": "mixed", "reason": "Customer feedback handler remains direct." },
     { "method": "ROUTE", "route": "/api/queues", "category": "fine-grained", "access": "admin", "reason": "Queue monitor router remains direct." },
     { "method": "ROUTE", "route": "/api/data/backup", "category": "admin", "access": "admin", "reason": "Admin backup router remains mounted after unified routes." },
     { "method": "ROUTE", "route": "/api/broadcasts", "category": "fine-grained", "access": "auth", "reason": "Authenticated broadcast management router remains mounted after unified routes." },

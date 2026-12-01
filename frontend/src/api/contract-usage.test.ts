@@ -3,8 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 
 const allowedTransportFiles = new Set([
-  'src/api/contract-client.ts',
-  'src/api/modern-contract-client.ts'
+  'src/api/contract-client.ts'
 ])
 
 // Phase 1 modules that still call the transport clients directly because no

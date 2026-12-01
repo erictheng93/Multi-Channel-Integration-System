@@ -24,7 +24,6 @@ import { customerMessagesHandler, customerWsHandler } from '@modules/customer-co
 import channelHandler from '@modules/integrations/handlers/channel-handler';
 import liffHandler from '@modules/liff/handlers/liff';
 import adminLiffQRBatchHandler from '@modules/liff/handlers/admin-liff-qr-batch';
-import taskReminderHandler from '@modules/system/handlers/task-reminder-main';
 import { operationalDrillRoutes } from './operational-drill-routes';
 
 const log = createContextLogger('PreRegistryRoutes');
@@ -319,21 +318,6 @@ export function registerPreRegistryRoutes(app: Hono<{ Bindings: Bindings }>): vo
     endpoints: [
       'POST /api/admin/liff-qr/batch-generate - Batch generate LIFF QR Codes',
       'GET  /api/admin/liff-qr/status - Check LIFF QR Code coverage'
-    ]
-  });
-
-  app.route('/api/reminders', taskReminderHandler);
-  log.info('Task Reminder System registered', {
-    endpoints: [
-      'GET /api/reminders',
-      'GET /api/reminders/upcoming',
-      'GET /api/reminders/stats',
-      'POST /api/reminders',
-      'GET /api/reminders/:id',
-      'PUT /api/reminders/:id',
-      'PUT /api/reminders/:id/complete',
-      'DELETE /api/reminders/:id',
-      'POST /api/reminders/process (Admin)'
     ]
   });
 }

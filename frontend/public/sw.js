@@ -519,13 +519,6 @@ async function processOfflineActions() {
 async function processAction(action) {
   // 處理具體的離線操作
   switch (action.type) {
-    case 'SEND_MESSAGE':
-      await fetch('/api/messages', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(action.data)
-      })
-      break
     case 'UPDATE_CONVERSATION':
       await fetch(`/api/conversations/${action.data.id}`, {
         method: 'PATCH',

@@ -21,24 +21,7 @@ export interface CreateTaskReminderRequest {
   repeatInterval?: number;
 }
 
-/**
- * 更新任務提醒的請求參數
- */
-export interface UpdateTaskReminderRequest {
-  title?: string;
-  content?: string;
-  remindAt?: Date | string;
-  repeatType?: 'none' | 'daily' | 'weekly' | 'monthly';
-  repeatInterval?: number;
-}
-
-type TaskReminderUpdate = Partial<typeof taskReminders.$inferInsert>;
 type RepeatType = NonNullable<CreateTaskReminderRequest['repeatType']>;
-
-// D1 reports affected rows in meta.changes; drizzle passes the D1Result through unchanged.
-interface MutationResult {
-  meta?: { changes?: number };
-}
 
 /**
  * 任務提醒服務
@@ -84,102 +67,6 @@ export class TaskReminderService {
     });
 
     return reminderId;
-  }
-
-  /**
-   * 獲取用戶的所有任務提醒
-   */
-  async getByUserId(userId: string, includeCompleted: boolean = false): Promise<TaskReminder[]> {
-    const conditions = [eq(taskReminders.userId, userId)];
-
-    if (!includeCompleted) {
-      conditions.push(eq(taskReminders.isCompleted, false));
-    }
-
-    const results = await this.db
-      .select()
-      .from(taskReminders)
-      .where(and(...conditions))
-      .orderBy(taskReminders.remindAt);
-
-    return results;
-  }
-
-  /**
-   * 獲取單個任務提醒
-   */
-  async getById(id: string, userId: string): Promise<TaskReminder | null> {
-    const result = await this.db
-      .select()
-      .from(taskReminders)
-      .where(and(
-        eq(taskReminders.id, id),
-        eq(taskReminders.userId, userId)
-      ))
-      .get();
-
-    return result || null;
-  }
-
-  /**
-   * 更新任務提醒
-   */
-  async update(id: string, userId: string, updates: UpdateTaskReminderRequest): Promise<boolean> {
-    const updateData: TaskReminderUpdate = {};
-
-    if (updates.title !== undefined) updateData.title = updates.title;
-    if (updates.content !== undefined) updateData.content = updates.content;
-    if (updates.remindAt !== undefined) {
-      updateData.remindAt = updates.remindAt instanceof Date
-        ? updates.remindAt.toISOString()
-        : updates.remindAt;
-      // 如果更新了提醒時間，重置發送狀態
-      updateData.isSent = false;
-    }
-    if (updates.repeatType !== undefined) updateData.repeatType = updates.repeatType;
-    if (updates.repeatInterval !== undefined) updateData.repeatInterval = updates.repeatInterval;
-
-    const result = await this.db
-      .update(taskReminders)
-      .set(updateData)
-      .where(and(
-        eq(taskReminders.id, id),
-        eq(taskReminders.userId, userId)
-      ));
-
-    return ((result as MutationResult).meta?.changes ?? 0) > 0;
-  }
-
-  /**
-   * 標記任務提醒為已完成
-   */
-  async markComplete(id: string, userId: string): Promise<boolean> {
-    const result = await this.db
-      .update(taskReminders)
-      .set({
-        isCompleted: true,
-        completedAt: nowISO()
-      })
-      .where(and(
-        eq(taskReminders.id, id),
-        eq(taskReminders.userId, userId)
-      ));
-
-    return ((result as MutationResult).meta?.changes ?? 0) > 0;
-  }
-
-  /**
-   * 刪除任務提醒
-   */
-  async delete(id: string, userId: string): Promise<boolean> {
-    const result = await this.db
-      .delete(taskReminders)
-      .where(and(
-        eq(taskReminders.id, id),
-        eq(taskReminders.userId, userId)
-      ));
-
-    return ((result as MutationResult).meta?.changes ?? 0) > 0;
   }
 
   /**
@@ -285,56 +172,4 @@ export class TaskReminderService {
       : 'none';
   }
 
-  /**
-   * 獲取即將到期的提醒 (未來 N 分鐘內)
-   */
-  async getUpcomingReminders(userId: string, minutesAhead: number = 30): Promise<TaskReminder[]> {
-    const now = new Date();
-    const futureTime = new Date(now.getTime() + minutesAhead * 60 * 1000);
-
-    const results = await this.db
-      .select()
-      .from(taskReminders)
-      .where(and(
-        eq(taskReminders.userId, userId),
-        eq(taskReminders.isCompleted, false),
-        eq(taskReminders.isSent, false),
-        lte(taskReminders.remindAt, futureTime.toISOString())
-      ))
-      .orderBy(taskReminders.remindAt);
-
-    return results;
-  }
-
-  /**
-   * 獲取用戶的提醒統計
-   */
-  async getStats(userId: string): Promise<{
-    total: number;
-    pending: number;
-    completed: number;
-    overdue: number;
-  }> {
-    const now = nowISO();
-    const allReminders = await this.getByUserId(userId, true);
-
-    const stats = {
-      total: allReminders.length,
-      pending: 0,
-      completed: 0,
-      overdue: 0
-    };
-
-    for (const reminder of allReminders) {
-      if (reminder.isCompleted) {
-        stats.completed++;
-      } else if (reminder.remindAt < now && !reminder.isSent) {
-        stats.overdue++;
-      } else {
-        stats.pending++;
-      }
-    }
-
-    return stats;
-  }
 }

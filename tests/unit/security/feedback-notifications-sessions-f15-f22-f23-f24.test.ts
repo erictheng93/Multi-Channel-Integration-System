@@ -35,7 +35,6 @@ vi.mock('@/modules/session/middleware/session-validation', async (orig) => {
   }
 })
 
-import { feedbackHandler } from '@/modules/system/handlers/feedback-main'
 import notificationRouter from '@/modules/notifications/handlers/notification-router'
 import sessionHandler from '@/modules/session/handlers/session-main'
 
@@ -61,7 +60,6 @@ const hdr = (u: object) => ({ 'x-test-user': JSON.stringify(u), 'content-type': 
 
 function app() {
   const a = new Hono<any>()
-  a.route('/api/feedback', feedbackHandler)
   a.route('/api/notifications', notificationRouter)
   a.route('/api/sessions', sessionHandler)
   return a
@@ -90,31 +88,6 @@ beforeEach(() => {
     INSERT INTO conversation_sessions (id, conversation_id, topic, start_time, last_activity) VALUES
       ('11111111-1111-4111-8111-111111111111','c1','OWN','2026-01-01','2026-01-01'),('22222222-2222-4222-8222-222222222222','c2','OTHER','2026-01-01','2026-01-01'),('33333333-3333-4333-8333-333333333333','c3','POOL','2026-01-01','2026-01-01');
   `)
-})
-
-describe('F15 feedback', () => {
-  it('list and stats only include visible conversations', async () => {
-    const list = await (await call('/api/feedback', agent1)).json() as any
-    expect(list.data.feedback.map((f: any) => f.id)).toEqual(['f1'])
-    expect(list.data.pagination.total).toBe(1)
-    const stats = await (await call('/api/feedback/stats?timeRange=all', agent1)).json() as any
-    expect(stats.data.totalFeedback).toBe(1)
-    const all = await (await call('/api/feedback', admin)).json() as any
-    expect(all.data.feedback).toHaveLength(2)
-  })
-  it('per-conversation read: foreign 403, own and admin ok', async () => {
-    expect((await call('/api/feedback/conversation/c2', agent1)).status).toBe(403)
-    expect((await call('/api/feedback/conversation/c1', agent1)).status).toBe(200)
-    expect((await call('/api/feedback/conversation/c2', admin)).status).toBe(200)
-  })
-  it('submit: foreign 403; own attributes to caller and real customer', async () => {
-    const body = { conversationId: 'c2', customerId: 2, agentId: 'a2', rating: 1 }
-    expect((await post('/api/feedback', agent1, body)).status).toBe(403)
-    expect(sqlite.prepare('SELECT COUNT(*) n FROM customer_feedback').get()).toEqual({ n: 2 })
-    const ok = await post('/api/feedback', agent1, { conversationId: 'c1', customerId: 999, agentId: 'a2', rating: 4 })
-    expect(ok.status).toBe(200)
-    expect(sqlite.prepare("SELECT customer_id c, agent_id a FROM customer_feedback WHERE rating=4").get()).toEqual({ c: 1, a: 'a1' })
-  })
 })
 
 describe('F22 notifications', () => {

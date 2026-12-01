@@ -28,7 +28,6 @@ vi.mock('@/utils/file-url', () => ({
 }))
 
 import { CustomerMessageDO } from '@/durable-objects/CustomerMessageDO'
-import attachmentRoutes from '@/modules/messaging/handlers/messaging/routes/attachments'
 import { SessionMessageService } from '@/modules/session/services/session-message-service'
 import { LatestMessageCache } from '@/services/latest-message-cache'
 import conversationQueriesHandler from '@/modules/conversations/handlers/conversation-queries'
@@ -119,17 +118,6 @@ describe('soft-deleted message read visibility', () => {
     sqlite.exec("UPDATE messages SET deleted_at = 'deleted' WHERE conversation_id = 'conv-1'")
     expect(await load()).toEqual({ success: true, messages: [], hasMore: false })
     expect(await load('?before=m3')).toEqual({ success: true, messages: [], hasMore: false })
-  })
-
-  it.each(['GET', 'POST'])('rejects %s attachments for a deleted message', async method => {
-    const response = await attachmentRoutes.request('/m3/attachments', { method }, env)
-    expect(response.status).toBe(404)
-  })
-
-  it('still returns attachments for a visible message', async () => {
-    const response = await attachmentRoutes.request('/m5/attachments', {}, env)
-    expect(response.status).toBe(200)
-    expect(JSON.stringify(await response.json())).toContain('visible.txt')
   })
 
   it('keeps session totals and pages consistent with the visible messages', async () => {

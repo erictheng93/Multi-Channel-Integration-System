@@ -143,12 +143,6 @@
     "eslintDisable": 1,
     "tsExpectError": 0
   },
-  "frontend/src/stores/messages.ts": {
-    "any": 0,
-    "asAny": 0,
-    "eslintDisable": 3,
-    "tsExpectError": 0
-  },
   "frontend/src/types/file-upload.ts": {
     "any": 0,
     "asAny": 0,

@@ -28,7 +28,6 @@ import { analyticsHandler } from '@modules/analytics/handlers/analytics-main';
 import { dashboardHandler } from '@modules/analytics/handlers/dashboard-main';
 import { realtimeDashboardHandler } from '@modules/analytics/handlers/realtime-dashboard-main';
 import reportsHandler from '@modules/reports/handlers/reports-main';
-import delayedMessageBufferHandler from '@modules/delayed-message/handlers/delayed-message-buffer';
 import websocketAnalyticsHandler from '@modules/websocket/handlers/websocket-analytics-main';
 import alertConfigHandler from '@modules/system/handlers/alert-config-management';
 import dataOptimizationHandler from '@modules/system/handlers/data-optimization-main';
@@ -325,15 +324,6 @@ const advancedFeaturesGroup = createRouteGroup({
   prefix: '/api',
   description: 'Phase 2/3 Advanced Features',
   modules: [
-    createRouteModule({
-      name: 'delayed-messages-v2',
-      path: '/delayed-messages-v2',
-      handler: delayedMessageBufferHandler,
-      description: '延遲訊息緩衝區 (Durable Objects)',
-      version: '2.0.0',
-      dependencies: [], // Auth handled per-endpoint by jwtAuth middleware
-      healthCheck: '/health'
-    }),
     createRouteModule({
       name: 'alert-config',
       path: '/alert-config',

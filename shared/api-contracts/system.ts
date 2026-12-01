@@ -2,7 +2,6 @@ import { defineApiContract } from './core'
 
 export type IntegrationPlatform = 'line' | 'facebook'
 export type SystemStatsPeriod = '1h' | '24h' | '7d' | '30d'
-export type FeedbackTimeRange = '24h' | '7d' | '30d' | 'all'
 
 export interface SystemLogParams {
   level?: 'error' | 'warn' | 'info' | 'debug'
@@ -16,11 +15,6 @@ export interface SystemEventParams {
   startDate?: string
   endDate?: string
   limit?: number
-}
-
-export interface FeedbackListParams {
-  page?: number
-  pageSize?: number
 }
 
 export function buildSystemLogQuery(params?: SystemLogParams): string {
@@ -54,18 +48,6 @@ export function buildSystemEventQuery(params?: SystemEventParams): string {
   }
   if (params?.limit) {
     queryParams.append('limit', params.limit.toString())
-  }
-  const query = queryParams.toString()
-  return query ? `?${query}` : ''
-}
-
-export function buildFeedbackListQuery(params?: FeedbackListParams): string {
-  const queryParams = new URLSearchParams()
-  if (params?.page) {
-    queryParams.append('page', params.page.toString())
-  }
-  if (params?.pageSize) {
-    queryParams.append('pageSize', params.pageSize.toString())
   }
   const query = queryParams.toString()
   return query ? `?${query}` : ''
@@ -115,24 +97,5 @@ export const systemContracts = {
   maintenanceStatus: defineApiContract<Record<string, never>, void, unknown>({
     method: 'GET',
     path: () => '/system/maintenance'
-  })
-} as const
-
-export const feedbackContracts = {
-  submit: defineApiContract<Record<string, never>, unknown, unknown>({
-    method: 'POST',
-    path: () => '/feedback'
-  }),
-  stats: defineApiContract<{ timeRange?: FeedbackTimeRange }, void, unknown>({
-    method: 'GET',
-    path: ({ timeRange }) => `/feedback/stats${timeRange ? `?timeRange=${timeRange}` : ''}`
-  }),
-  byConversation: defineApiContract<{ conversationId: string }, void, unknown>({
-    method: 'GET',
-    path: ({ conversationId }) => `/feedback/conversation/${conversationId}`
-  }),
-  list: defineApiContract<FeedbackListParams | undefined, void, unknown>({
-    method: 'GET',
-    path: params => `/feedback${buildFeedbackListQuery(params)}`
   })
 } as const

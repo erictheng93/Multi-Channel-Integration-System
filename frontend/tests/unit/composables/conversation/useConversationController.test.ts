@@ -26,9 +26,6 @@ vi.mock('@/api/conversations', () => ({
 
 // Mock messages API
 const mockFetchMessages = vi.fn()
-vi.mock('@/api/messages', () => ({
-  fetchMessages: mockFetchMessages
-}))
 
 // ===== Mock Composables =====
 

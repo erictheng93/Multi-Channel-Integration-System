@@ -9,7 +9,7 @@ vi.mock('./base', () => ({
   }
 }))
 
-import { feedbackApi, systemApi } from './system'
+import { systemApi } from './system'
 import { apiClient } from './base'
 
 describe('system API clients', () => {
@@ -35,13 +35,5 @@ describe('system API clients', () => {
     expect(apiClient.get).toHaveBeenCalledWith(
       '/system/logs?level=error&startDate=2026-01-01&limit=50'
     )
-  })
-
-  it('builds feedback list pagination query', async () => {
-    vi.mocked(apiClient.get).mockResolvedValueOnce({ success: true, data: { feedback: [] } })
-
-    await feedbackApi.getFeedbackList({ page: 2, pageSize: 25 })
-
-    expect(apiClient.get).toHaveBeenCalledWith('/feedback?page=2&pageSize=25')
   })
 })
