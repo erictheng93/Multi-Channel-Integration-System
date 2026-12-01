@@ -15,8 +15,8 @@
                         ▼
 ╔═══════════════════════════════════════════════════════════════╗
 ║ Layer 2: Runtime Configuration Layer ║
-║ → frontend/src/config/runtime.ts (428 lines) ║
-║ → src/config/runtime.ts (300+ lines) ║
+║ → frontend/src/config/runtime.ts ║
+║ → src/config/runtime.ts ║
 ║ → Functions: getBackendUrl(), getWebSocketUrl() ║
 ║ getFrontendUrl(), getStoragePublicUrl() ║
 ║ validateRuntimeConfig(), etc. ║
@@ -47,13 +47,14 @@ const apiUrl = getBackendUrl();
 
 // Get WebSocket URL (auto protocol conversion)
 const wsUrl = getWebSocketUrl();
-// Automatically converts: https: → wss:, http: → ws:
-// Returns: 'wss://your-api-domain.example.com/ws' (production)
-// or 'ws://localhost:8787/ws' (development)
+// Dev server: the current page origin as ws(s):// (Vite proxies /api, including WebSocket, to the Worker)
+// Otherwise: VITE_WEBSOCKET_URL if set, else VITE_BACKEND_URL with
+// https: → wss: / http: → ws: plus '/ws'
+// Returns e.g. 'wss://your-api-domain.example.com/ws' (production)
 
 // Get full API endpoint
-const endpoint = getApiEndpoint('/api/messages');
-// Returns: 'https://your-api-domain.example.com/api/messages'
+const endpoint = getApiEndpoint('/api/conversations');
+// Returns: 'https://your-api-domain.example.com/api/conversations'
 
 // Get storage public URL
 import { getStoragePublicUrl } from '@/config/runtime';
@@ -96,7 +97,8 @@ import { getConfigFromContext } from './config/runtime';
 
 app.get('/api/example', async (c) => {
   const config = getConfigFromContext(c);
-  // config contains: backendUrl, frontendUrl, jwtSecret, environment, etc.
+  // config contains: env, backendUrl, frontendUrl, websocketUrl,
+  // storagePublicUrl, isDevelopment, isProduction
 
   return c.json({ backendUrl: config.backendUrl });
 });
@@ -106,112 +108,90 @@ app.get('/api/example', async (c) => {
 
 ### Frontend Environment Variables (`.env.development` / `.env.production`)
 
+Read through `frontend/src/config/runtime.ts`; types in `frontend/src/vite-env.d.ts`.
+
 **Core URLs:**
-- `VITE_BACKEND_URL` - Backend API base URL (required)
-- `VITE_FRONTEND_URL` - Frontend application URL (required)
-- `VITE_FRONTEND_PAGES_URL` - Cloudflare Pages URL (optional)
-- `VITE_WEBSOCKET_URL` - WebSocket server URL (optional, auto-derived if not set)
-- `VITE_STORAGE_PUBLIC_URL` - R2 storage public URL (required)
+- `VITE_BACKEND_URL` - Backend API base URL (required; `bun run deploy:pages` refuses to deploy unless it is baked into `dist/`)
+- `VITE_API_BASE_URL` - API base URL used by some API clients
+- `VITE_FRONTEND_URL` - Frontend application URL
+- `VITE_WEBSOCKET_URL` - WebSocket server URL (optional, derived from `VITE_BACKEND_URL` if not set)
+- `VITE_STORAGE_PUBLIC_URL` - R2 storage public URL
+- `VITE_LIFF_ID` - LINE LIFF app ID
 
 **Environment Configuration:**
 - `VITE_ENV` - Environment identifier: `development` | `staging` | `production`
-- `VITE_DEBUG` - Enable debug logging: `true` | `false`
-- `VITE_WEBSOCKET_ENABLED` - Enable WebSocket: `true` | `false`
-- `VITE_WEBSOCKET_AUTO_RECONNECT` - Auto-reconnect WebSocket: `true` | `false`
-
-**Feature Flags:**
-- `VITE_ENABLE_PERFORMANCE_MONITORING` - Enable performance tracking
-- `VITE_ENABLE_ERROR_REPORTING` - Enable error reporting
-- `VITE_ENABLE_ANALYTICS` - Enable analytics
+- `VITE_DEBUG`, `VITE_DEV_MODE`, `VITE_ENABLE_DEBUG_LOGS` - Debug switches: `true` | `false`
 
 **WebSocket Configuration:**
-- `VITE_WEBSOCKET_RECONNECT_INTERVAL` - Reconnect interval in ms (default: 3000)
-- `VITE_WEBSOCKET_MAX_RECONNECT_ATTEMPTS` - Max reconnect attempts (default: 5)
-- `VITE_WEBSOCKET_HEARTBEAT_INTERVAL` - Heartbeat interval in ms (default: 30000)
+- `VITE_WEBSOCKET_ENABLED` - Enable WebSocket (default `true`)
+- `VITE_WEBSOCKET_AUTO_RECONNECT` - Auto-reconnect (default `true`)
+- `VITE_WEBSOCKET_RECONNECT_DELAY` - Reconnect delay in ms (default 5000 dev / 3000 prod)
+- `VITE_WEBSOCKET_MAX_RETRIES` - Max reconnect attempts (default 5 dev / 10 prod)
+- `VITE_WEBSOCKET_DEBUG` - WebSocket debug logging
 
-**API Configuration:**
-- `VITE_API_TIMEOUT` - API request timeout in ms (default: 30000)
-- `VITE_API_RETRY_ATTEMPTS` - Number of retry attempts (default: 3)
-- `VITE_API_RETRY_DELAY` - Retry delay in ms (default: 1000)
+**Feature Flags:**
+- `VITE_ENABLE_SEARCH_CACHE` (default `true`)
+- `VITE_ENABLE_PERFORMANCE_MONITORING` (default `true`)
+- `VITE_ENABLE_EXPERIMENTAL_FEATURES` (default `true` in dev only)
+- `VITE_ENABLE_ACTIVITY_RESTORE` (default `false`)
 
-See `frontend/.env.example` for complete list with detailed descriptions.
+See `frontend/.env.example` for the template with descriptions.
 
 ### Backend Environment Variables (`.dev.vars` / `wrangler.toml`)
 
-**Core Configuration:**
-- `BACKEND_URL` - Backend API base URL
-- `FRONTEND_URL` - Frontend application URL
-- `FRONTEND_PAGES_URL` - Cloudflare Pages URL (optional)
-- `JWT_SECRET` - JWT signing secret (required, min 32 characters)
-- `ENCRYPTION_KEY` - Data encryption key (required, 32 characters)
-- `ENVIRONMENT` - Environment: `development` | `production`
+Full type list: `src/types/bindings.ts`.
 
-**External API Credentials:**
-- `LINE_CHANNEL_ACCESS_TOKEN` - LINE Messaging API token
-- `LINE_CHANNEL_SECRET` - LINE channel secret
-- `FACEBOOK_APP_ID` - Facebook app ID
-- `FACEBOOK_APP_SECRET` - Facebook app secret
+**`wrangler.toml` `[vars]`:**
+- `ENVIRONMENT` - `production`
+- `FRONTEND_URL`, `BACKEND_URL`, `STORAGE_PUBLIC_URL` - Public URLs
+- `LINE_BOT_ID` - LINE OA Basic ID (QR codes), `LINE_LIFF_ID` - LIFF app ID
+- `LOG_LEVEL`
+
+**Secrets (`.dev.vars` locally, Cloudflare secrets in production):**
+- `JWT_SECRET` - JWT signing secret
+- `ENCRYPTION_KEY` - AES-256-GCM key for channel credentials
+- `LINE_CHANNEL_ACCESS_TOKEN`, `LINE_CHANNEL_SECRET`, `LINE_BOT_BASIC_ID` - LINE Messaging API
+- `FB_PAGE_ACCESS_TOKEN`, `FB_APP_SECRET`, `FB_VERIFY_TOKEN` - Facebook Messenger (`FACEBOOK_PAGE_ACCESS_TOKEN` / `FACEBOOK_APP_SECRET` are accepted as aliases, `src/middleware/resource.ts`)
+- `SHOPEE_ENV`, `SHOPEE_PARTNER_ID`, `SHOPEE_PARTNER_KEY`, `SHOPEE_PUSH_PARTNER_KEY`, `SHOPEE_PUSH_CALLBACK_URL` - Shopee Open Platform
+- `ADDITIONAL_ALLOWED_ORIGINS` - Comma-separated extra CORS origins (`src/config/cors.ts`)
 
 **Cloudflare Bindings (defined in wrangler.toml):**
-- `DB` - D1 Database binding
-- `KV_SESSION` - KV namespace for sessions
-- `KV_CACHE` - KV namespace for cache
-- `R2_STORAGE` - R2 bucket for file storage
-- `DELAYED_MESSAGE_QUEUE` - Queue for delayed messages
-- `CONVERSATION_ROOM` - Durable Objects for conversations
-- `USER_CONNECTION` - Durable Objects for user connections
-- `MESSAGE_BROADCASTER` - Durable Objects for message broadcasting
+- `DB` - D1 database
+- `SESSIONS` - KV namespace for sessions
+- `CACHE` - KV namespace for cache
+- `API_METRICS` - Analytics Engine dataset
+- `R2_BUCKET` - R2 bucket for files (`mcis-files`), `R2_BACKUP` - R2 bucket for backups (`mcis-backups`)
+- `LINE_MESSAGE_QUEUE`, `LINE_MESSAGE_DLQ` - Cloudflare Queues
+- Durable Objects: `CONVERSATION_ROOM`, `USER_CONNECTION`, `MESSAGE_BROADCASTER`, `DELAYED_MESSAGE_SCHEDULER`, `DISTRIBUTED_LOCK`, `LATEST_MESSAGE_COORDINATOR`, `CUSTOMER_CONVERSATION_DO`, `CUSTOMER_MESSAGE_DO`, `RATE_LIMITER`
 
 ## Environment Switching Guide
 
-**Switch to Development Environment:**
+Vite picks the env file from the mode: `bun run dev` (frontend) uses `--mode development` and loads `frontend/.env.development`; `vite build` loads `frontend/.env.production`. No copying to `.env` is needed.
+
+**Development:**
 
 1. **Frontend:**
    ```bash
    cd frontend
-   cp .env.development .env
-   # Edit .env to customize local URLs if needed
-   bun run dev
+   bun run dev        # remote backend per .env.development
+   bun run dev:local  # points VITE_BACKEND_URL / VITE_API_BASE_URL at http://localhost:8787
    ```
 
 2. **Backend:**
    ```bash
    # Ensure .dev.vars is configured
-   bun run dev  # Connects to REMOTE resources
+   bun run dev        # Connects to REMOTE resources
+   bun run dev:local  # Uses the local D1 mirror (bun run db:sync:local first)
    ```
 
-**Switch to Production Environment:**
+**Production (manual deploy only, from the repo root):**
 
-1. **Frontend:**
-   ```bash
-   cd frontend
-   cp .env.production .env
-   bun run build
-   bun run deploy:pages
-   ```
+```bash
+bun run deploy:pages  # Frontend: builds with frontend/.env.production, verifies VITE_BACKEND_URL is baked in, deploys
+bun run deploy        # Worker: uses wrangler.toml [vars] + Cloudflare secrets
+```
 
-2. **Backend:**
-   ```bash
-   bun run deploy  # Uses wrangler.toml [vars] section
-   ```
-
-## Migration Benefits
-
-**Before Migration (Hardcoded URLs):**
--  69+ files with hardcoded URLs
--  4-6 hours to switch environments
--  Manual find-and-replace prone to errors
--  No type safety for configuration
--  Difficult to maintain consistency
-
-**After Migration (3-Layer Architecture):**
--  0 hardcoded URLs (except defaults in runtime.ts)
--  5-10 minutes to switch environments
--  Single `.env` file change
--  Full TypeScript type safety
--  Automatic validation and error handling
--  96% reduction in switching time
--  732% ROI (Return on Investment)
+`frontend/.env.production` is gitignored and required for local builds; the template is `frontend/.env.production.example`.
 
 ## Configuration Best Practices
 
@@ -227,9 +207,10 @@ See `frontend/.env.example` for complete list with detailed descriptions.
 
 2. **Validate configuration on startup:**
    ```typescript
-   // In main.ts or index.ts
-   import { validateRuntimeConfig } from './config/runtime';
+   // Frontend
+   import { validateRuntimeConfig } from '@/config/runtime';
    validateRuntimeConfig(); // Throws if config invalid
+   // Backend: validateRuntimeConfig(env) from src/config/runtime.ts
    ```
 
 3. **Use environment detection:**
@@ -248,8 +229,8 @@ See `frontend/.env.example` for complete list with detailed descriptions.
    ```
 
 5. **Never commit sensitive data:**
-   - `.env.development` and `.env.production` are gitignored
-   - Use `.env.example` as template
+   - `frontend/.env.production` and `.dev.vars` are gitignored
+   - Use `frontend/.env.example` / `frontend/.env.production.example` as templates
    - Store production secrets in Cloudflare Dashboard
 
 ## Same-Site Deployment Constraint (Auth Cookies)
@@ -258,16 +239,16 @@ See `frontend/.env.example` for complete list with detailed descriptions.
 
 Why: authentication is **cookie-only** (`jwtAuth` reads the access token from a `SameSite=Strict; Secure` cookie — there is no `Authorization: Bearer` fallback). `SameSite=Strict` cookies are only sent on same-site requests, which has two consequences:
 
-1. **Cross-site deployments cannot log in at all.** A frontend served from a different site (e.g. the raw `*.pages.dev` alias) can neither receive nor send the auth cookie against the custom-domain backend. The `VITE_FRONTEND_PAGES_URL` alias exists for CORS/preview purposes, not as a supported login surface.
+1. **Cross-site deployments cannot log in at all.** A frontend served from a different site (e.g. the raw `*.pages.dev` alias) can neither receive nor send the auth cookie against the custom-domain backend. `src/config/cors.ts` allows the `*.pages.dev` origins for previews, not as a supported login surface.
 2. **Authenticated media loads via plain `<img src>`.** Endpoints like `/api/files/line-proxy/:id` sit behind `jwtAuth` and are consumed as direct image URLs (no `authenticatedFetch`). This works because a same-site `<img>` GET carries the cookie, and CSRF is only enforced on unsafe methods. On a cross-site deployment these images would 401 — but per point 1, such a deployment is already non-functional.
 
 If a cross-site topology ever becomes a requirement, the fix is a deliberate auth-strategy change (e.g. `SameSite=None` cookies or HMAC-signed media URLs like `getSignedFileUrl`), not a per-endpoint workaround.
 
 ## Troubleshooting Configuration Issues
 
-**Problem: "VITE_BACKEND_URL is not set" error**
-- Solution: Ensure `.env` file exists in `frontend/` directory
-- Copy from `.env.development` or `.env.production`
+**Problem: "VITE_BACKEND_URL is not set" error / production page stuck at "載入中..."**
+- Ensure `frontend/.env.development` (dev) or `frontend/.env.production` (build) exists
+- Deploy the frontend only with `bun run deploy:pages`, which refuses a bundle without the URL
 
 **Problem: WebSocket connection fails**
 - Check `VITE_WEBSOCKET_URL` matches backend deployment
@@ -276,22 +257,22 @@ If a cross-site topology ever becomes a requirement, the fix is a deliberate aut
 
 **Problem: CORS errors in development**
 - Ensure `VITE_FRONTEND_URL` matches actual dev server URL
-- Check backend `FRONTEND_URL` includes correct port (usually 3000)
+- Check backend `FRONTEND_URL` / `ADDITIONAL_ALLOWED_ORIGINS`; the Vite dev server runs on port 5173
 
 **Problem: Configuration not updating after change**
 - Restart Vite dev server (`bun run dev`)
 - Clear browser cache and reload
-- Verify `.env` file is in correct directory
+- Verify the env file for the active mode is in `frontend/`
 
 See `docs/history/reports/HARDCODE_REMOVAL_COMPLETION_REPORT.md` for complete migration documentation.
 
 ## Related Files
 
 **Configuration Files:**
-- `frontend/.env.development` - Frontend development environment variables (16 variables)
-- `frontend/.env.production` - Frontend production environment variables
-- `frontend/.env.example` - Comprehensive environment variable template with documentation (80+ lines)
-- `.dev.vars` - Backend development environment variables (Cloudflare Workers)
-- `frontend/src/config/runtime.ts` - **Frontend runtime configuration layer** (428 lines) - Layer 2 abstraction
-- `src/config/runtime.ts` - **Backend runtime configuration layer** (300+ lines) - Worker environment abstraction
-- `frontend/src/vite-env.d.ts` - TypeScript type definitions for all environment variables (150+ lines)
+- `frontend/.env.development` - Frontend development environment variables
+- `frontend/.env.production` - Frontend production environment variables (gitignored)
+- `frontend/.env.example`, `frontend/.env.production.example` - Templates
+- `.dev.vars` - Backend development secrets (Cloudflare Workers)
+- `frontend/src/config/runtime.ts` - **Frontend runtime configuration layer** - Layer 2 abstraction
+- `src/config/runtime.ts` - **Backend runtime configuration layer** - Worker environment abstraction
+- `frontend/src/vite-env.d.ts` - TypeScript type definitions for the environment variables

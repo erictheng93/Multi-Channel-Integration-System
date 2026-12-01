@@ -1,74 +1,69 @@
 # File-Management 模組 — 檔案上傳與儲存
 
 > **位置**: `src/modules/file-management/`  
-> **角色**: 訊息附件、客戶上傳、管理員上傳的統一進出口（背後是 R2）。
+> **角色**: 檔案上傳、簽章下載與 LINE 媒體代理（背後是 R2）。
 
 ---
 
 ## 1. 這個模組是什麼？
 
-所有檔案進系統都走這裡：上傳、驗證、儲存到 Cloudflare R2、產生下載連結（含過期）、提取 metadata、產縮圖。它確保檔案安全（加密傳輸、MIME 白名單、隱私 EXIF 清理）也確保高效（自動重試、chunk 上傳）。
+檔案進出系統走這裡：上傳、驗證（大小 / MIME / 副檔名）、存到 Cloudflare R2（`R2_BUCKET`）、以 HMAC 簽章網址提供下載，以及代理 LINE 媒體內容。
 
 ## 2. 解決什麼問題？
 
 | 場景 | File-Management 模組做什麼 |
 |---|---|
-| 客戶傳照片進對話 | 5MB 內 → R2 → 產縮圖 → 連到訊息 |
-| 客服寄 PDF 報價 | 10MB 內 → R2 → 1 小時短連結給客戶 |
-| 管理員上傳系統檔 | 上限放寬到 50MB |
-| 想知道本月用了多少儲存 | `GET /stats/summary` 30 天視窗 |
+| 上傳一般檔案（`FileUploader.vue`） | `POST /api/files/upload` → 驗證 → R2（對話內附件走 conversations 模組的 `POST /api/conversations/:id/attachments`） |
+| 前端或 LINE 要下載附件 | `GET /api/files/public/*` 或 `/api/files/download/:attachmentId`，需有效簽章 |
+| 客戶從 LINE 傳來的圖片要顯示在後台 | `GET /api/files/line-proxy/:lineMessageId` 以憑證向 LINE 取內容並回存 R2 |
+| 刪除誤傳檔案 | `DELETE /api/files/:fileId`（上傳者、admin，或能看到該對話者） |
 
 ## 3. 主要功能
 
-- **多格式上傳**：圖片 / 影音 / PDF / DOC，依類型套不同上限
-- **R2 儲存**：自動 3 次重試，1 秒間距
-- **Presigned URL**：預設 1 小時過期，可調
-- **自動縮圖**：圖片產 200×200 80% JPEG 縮圖
-- **Metadata 抽取**：尺寸 / 時長 / MIME / 副檔名
-- **回應模式**：streaming / buffer / urlOnly 三種
-- **軟刪除**：標記不刪實體
-- **統計**：按平台分類儲存使用
+- **多格式上傳**：圖片 / 影音 / 音訊 / 文件 / 壓縮檔，依類型套不同上限（`constants/file-config.ts`）
+- **R2 儲存**：寫入失敗自動重試（3 次，1 秒間距，`services/storage-service.ts`）
+- **簽章下載**：公開下載路徑以 `sig` / `exp` HMAC 簽章保護，簽章綁定 R2 key
+- **LINE 內容代理**：向 LINE API 取媒體並回存 R2（自我修復）
 
 ## 4. 操作介面入口
 
 | 介面 | 用途 |
 |---|---|
-| `ConversationDetail.vue` 內附件按鈕 | 對話內上傳 |
-| FileUpload.vue / FileViewer.vue / FileList.vue（規劃中） | 獨立檔案 UI |
+| `components/file/FileUploader.vue`、`composables/file-upload/uploadTransport.ts` | 上傳 / 刪除 |
+| `composables/message/useMessageAttachment.ts` | 對話附件下載與 LINE 內容代理 |
+| `frontend/src/api/files.ts` | API client |
 
 ## 5. 主要 API 端點
 
-| 方法 | 路徑 | 用途 |
-|---|---|---|
-| GET | `/api/files/health` | R2 + DB 健康 |
-| GET | `/api/files/info` | 功能與限制清單 |
-| GET | `/api/files/stats/summary` | 30 天統計 |
-| POST | `/api/files` | 上傳（multipart / form-data） |
-| GET | `/api/files/:fileId` | 下載（responseType / urlOnly / urlExpiresIn） |
-| DELETE | `/api/files/:fileId` | 軟刪 |
+| 方法 | 路徑 | 驗證 | 用途 |
+|---|---|---|---|
+| POST | `/api/files/upload` | JWT | 上傳（multipart / form-data） |
+| DELETE | `/api/files/:fileId` | JWT（handler `canDeleteFile`） | 刪除 |
+| GET | `/api/files/public/*` | 公開（需有效 HMAC 簽章 `sig`/`exp`） | 以 R2 key 下載 |
+| GET | `/api/files/download/:attachmentId` | 公開（需有效 HMAC 簽章） | 以附件 ID 下載 |
+| GET | `/api/files/line-proxy/:lineMessageId` | JWT | 代理 LINE 媒體內容 |
+
+另有 3 條 `OPTIONS` 路由註冊在 `handlers/file-proxy.ts`，但全域 CORS 中介層先回應所有 `OPTIONS`，它們實際不會執行。
 
 ## 6. 涉及的 Durable Objects
 
-**不直接使用 DO**。訊息相關更新可能間接觸發 `CustomerMessageDO` / `CustomerConversationDO`。
+**不直接使用 DO**。
 
 ## 7. 邊界案例與小細節
 
-- **大小依類型不同**：圖片 5MB / 影音 20MB / 文件 10MB / 管理員 50MB
-- **EXIF 自動清理**：保護隱私
-- **R2 路徑分類**：`attachments/` / `media/` / `documents/` / `thumbnails/` / `temp/`
-- **平台能力矩陣**：LINE 支援縮圖 + preview；Facebook 加 metadata；System 加 virus_scan；Admin 加 batch_operations
+- **大小依類型不同**：圖片 5MB / 影片 20MB / 音訊 10MB / 文件 10MB / 其他 10MB
 - **驗證鏈**：min 1 byte → max size → MIME 白名單 → 副檔名映射
-- **狀態流轉**：`pending → processing → completed / failed`
-- **Presigned URL TTL 預設 3600s**
+- **沒有真正的縮圖**：`generateThumbnail()` 對圖片直接回傳原檔網址
+- **無效簽章回 404**：不透露檔案是否存在
 
 ## 8. 常見疑難
 
 | 症狀 | 排查方向 |
 |---|---|
 | 上傳被拒 | 看是否超出該類型上限或 MIME 不符 |
-| 下載連結過期 | 預設 1 小時；要久請帶 `urlExpiresIn` |
-| 縮圖沒出現 | 確認檔案類型是圖片；非圖檔不產縮圖 |
+| 下載回 404 | 簽章缺失、過期或與 R2 key 不符 |
+| LINE 圖片顯示不出來 | 確認 line-proxy 能取得該頻道的 LINE 憑證 |
 
 ---
 
-**相關模組**：[messaging](./messaging.md)、[customer-conversations](./customer-conversations.md)
+**相關模組**：[conversations](./conversations.md)、[customer-conversations](./customer-conversations.md)

@@ -1,11 +1,11 @@
 # Database Migration Changelog
 
-> **Last Updated:** 2026-08-31
-> **Current Version:** 0060
+> **Last Updated:** 2026-12-01
+> **Current Version:** 0079
 > **Status:** Production-Ready
 
 > **Coverage warning.** This file has detailed entries for 0024-0027 and 0060 only.
-> Migrations **0028-0059 were never written up here**. Do not treat this file as a
+> Migrations **0028-0059 and 0061-0079 were never written up here**. Do not treat this file as a
 > complete history. The authoritative record is `migrations/` plus
 > `migrations/meta/_journal.json`; run `bun run check:migrations` to compare what
 > the applied migrations declare against what production actually contains.
@@ -18,6 +18,7 @@
 
 | Version | Date | Description | Breaking |
 |---------|------|-------------|----------|
+| 0061-0079 | 2026-09 – 2026-11 | Not documented here — see `migrations/` | — |
 | 0060 | 2026-08-31 | Per-agent conversation read state (`conversation_read_states`) | No |
 | 0028-0059 | 2025-12 – 2026-08 | Not documented here — see `migrations/` | — |
 | 0027 | 2025-01-29 | Schema optimizations (indexes, soft delete, encryption docs) | No |
@@ -222,13 +223,10 @@ DROP INDEX idx_agents_role_active;
 
 ## Running Migrations
 
-### Local Development
+### Inspect
 ```bash
-# Apply all pending migrations
-bun run db:migrate
-
 # View database in Drizzle Studio (remote DB — there is no local-only variant)
-bun run db:studio
+MCIS_CONFIRM_PRODUCTION=allow:drizzle:studio bun run db:studio
 ```
 
 ### Production
@@ -297,11 +295,10 @@ deliberate — the only D1 is production.
 ## Related Documentation
 
 - **Schema Documentation:** `docs/architecture/SCHEMA.md`
-- **API Reference:** `docs/api/`
-- **Deployment Guide:** `docs/deployment/`
+- **API Reference:** `docs/reference/api/`
 - **CLAUDE.md:** Project root
 
 ---
 
 **Maintained by:** Development Team
-**Last Updated:** 2026-08-31
+**Last Updated:** 2026-12-01

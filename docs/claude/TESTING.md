@@ -6,29 +6,24 @@ Durable Object and WebSocket behaviour is covered by unit tests in `tests/unit/d
 and `tests/unit/services/` (run by `test:backend:ci`). There is no separate WebSocket config,
 load-test or stress-test runner.
 
-## Frontend Testing (132+ tests, 100% pass rate)
+## Frontend Testing (254 files / 3810 tests as of 2026-12-01)
 
-The project has a robust testing infrastructure:
-- **Unit tests** for all components and stores including WebSocket components
-- **Integration tests** for API communication and WebSocket connections
-- **Real-time functionality tests** for typing indicators, presence, and live updates
-- **Edge case testing** for error scenarios and connection failures
-- **Performance tests** for optimization validation
+Vitest (`frontend/vitest.config.ts`) collects `src/**/*.test.ts` and `tests/**/*.test.ts` under `frontend/`:
+- **Unit tests** next to components, composables, stores and services, and in `frontend/tests/unit/`
+- **Integration tests** in `frontend/tests/integration/`
+- **Visual regression**: `bun run test:vrt` (CSS snapshot + Playwright pixel)
+- **E2E**: `bun run test:e2e` (Playwright, `frontend/tests/e2e/`)
 
-Key test helpers:
-- `frontend/tests/helpers/directStoreCreation.ts` - Reliable store testing
-- `frontend/tests/helpers/testUtils.ts` - Common test utilities
+Key test setup:
 - `frontend/vitest.setup.ts` - Global test configuration
+- `frontend/src/test/setup.ts`, `frontend/src/test/component-setup.ts` - Shared setup
 
-## Backend Testing
+## Backend Testing (247 files / 2508 tests as of 2026-12-01)
 
-- Handler-specific tests in `tests/unit/handlers/` with WebSocket broadcasting validation
-  - **Messaging Handler**: 44 unit tests with 66% pass rate (29/44 passing, core functionality 100%)
-- API integration tests in `tests/integration/` including real-time event testing
-- Database operation tests with mocking
-- **Improved Test Architecture**: Database layer mocking approach with proper Drizzle ORM column structure
-- **WebSocket Infrastructure Tests** - Complete Durable Objects and broadcasting system testing
-- **Load Testing Suite** - Validates 1000+ concurrent connections and message throughput
+Root `vitest.config.ts`, setup `tests/vitest.setup.backend.ts`. `test:backend:ci` runs:
+- `tests/unit/` - Unit tests by area (`handlers/`, `services/`, `durable-objects/`, `middleware/`, `modules/`, …)
+- `tests/modules/` - Module-level tests
+- `tests/integration/`, `tests/contract/`, `tests/database/`, `tests/edge-cases/`
 
 ## Running Tests
 
@@ -43,8 +38,11 @@ bun run test
 # Run with coverage
 bun run test:coverage
 
+# Run once (no watch)
+bun run test:run
+
 # Run specific test file
-bun run test -- unit/components/MyComponent.test.ts
+bun run test -- tests/unit/<path>/MyComponent.test.ts
 
 # Interactive test UI
 bun run test:ui
@@ -62,7 +60,7 @@ bun run test:modules
 bun run test:handlers:unit
 
 # Run specific test file
-bunx vitest run tests/unit/handlers/messaging-crud.test.ts
+bunx vitest run tests/unit/handlers/export.test.ts
 
 # Opt-in: measure D1 rows_read of the dashboard queries on a local workerd D1
 bun run test:perf:rows-read
@@ -71,81 +69,11 @@ bun run test:perf:rows-read
 Backend tests must live under `tests/`; a `*.test.ts` under `src/` is outside the
 root config's include and never runs.
 
-## Running Tests with Bun (Optional - Faster)
-
->  **NEW**: Tests can now run with Bun for 2x faster execution. All npm test commands remain fully functional.
-
-### Prerequisites
-
-```bash
-# Install Bun (if not already installed)
-powershell -c "irm bun.sh/install.ps1|iex"
-
-# Verify installation
-bun --version  # Should show 1.2.20 or higher
-```
-
-### Frontend Tests with Bun
-
-```bash
-cd frontend
-
-# Run all tests with Bun (2x faster)
-bun run bun:test
-
-# Run with watch mode
-bun vitest watch
-
-# Run specific test file
-bun vitest unit/components/MyComponent.test.ts
-
-# Interactive test UI
-bun vitest --ui
-```
-
-**Performance Comparison:**
-- **bun run test**: ~20 seconds
-- **bun run bun:test**: ~10 seconds (2x faster )
-
-### Backend Tests with Bun
-
-```bash
-# From the repo root (uses the root vitest.config.ts)
-bun run test:backend:ci
-```
-
-### Known Limitations with Bun
-
-** Works Great:**
-- Vitest test execution (2x faster)
-- Unit tests and component tests
-- Store testing with proper setup
-
-** Known Issues:**
-- `better-sqlite3` requires `bun:sqlite` adapter (see `tests/archive/deprecated-helpers/bun-sqlite-adapter.ts`)
-- Some tests may show `ReferenceError: document is not defined` (environment config issue, not critical)
-
-### Switching Between npm and Bun
-
-```bash
-# Quick switch to Bun
-.\scripts\switch-to-bun.ps1
-
-# Run tests
-cd frontend && bun run bun:test
-
-# Switch back to npm (if needed)
-.\scripts\switch-to-npm.ps1
-cd frontend && bun run test
-```
-
-**Rollback Time:** < 3 minutes for full environment switch
-
 ## Mock Standard (IMPORTANT)
 
 **This project uses `vi.fn()` with manual chainable mocks as the standard pattern.**
 
-Do NOT use MockFactory, DatabaseTestEnvironment, or any framework from `tests/archive/deprecated-helpers/`. Those were abandoned migration attempts and are kept only for historical reference.
+Do NOT reintroduce MockFactory, DatabaseTestEnvironment or similar mock frameworks. Those were abandoned migration attempts and have been removed.
 
 ### Standard Pattern
 
@@ -195,12 +123,10 @@ beforeEach(() => {
 3. **Test Real-time Features**: Ensure WebSocket events are properly tested
 4. **Coverage Goals**: Maintain >80% coverage for critical paths
 5. **Performance Testing**: Query-cost measurements are opt-in (`bun run test:perf:rows-read`)
-6. **Bun Testing** (Optional): Use Bun for faster test execution during local development
 
 ## Related Documentation
 
 - `frontend/vitest.config.ts` - Frontend test configuration
 - `tests/helpers/README.md` - Active test helpers and mock standard
 - `tests/helpers/` - Test utility functions and mocking helpers
-- `docs/history/reports/modules/MESSAGING_MODULE_ENHANCEMENT_REPORT.md` - Messaging handler test results
-- `docs/BUN_MIGRATION_GUIDE.md` - Complete Bun migration guide with testing instructions
+- `vitest.config.ts` - Backend test configuration

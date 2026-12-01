@@ -4,64 +4,68 @@
 
 ## Route Registration Priority Levels
 
-Routes in `src/index.ts` MUST be registered in this specific order:
+`src/index.ts` registers routes in this order. Global middleware (`app.use('*', ...)`: CORS at the top of the file, then `apiMetricsMiddleware`) runs before all of them.
 
 ```
 
- Priority 1 (HIGHEST): Public Endpoints Without Auth
+ Priority 1 + 2: Pre-registry routes (public, signature-verified, or explicit auth)
 
- Register BEFORE Unified Route System (Line ~221-240)
+ Registered BEFORE the Unified Route System:
+   app.route('/api/integrations/shopee', shopeeOAuthRouter)   (src/index.ts)
+   registerPreRegistryRoutes(app)                             (src/routes/pre-registry-routes.ts)
 
- WebSocket health endpoints
- /api/websocket/health
- /api/websocket/migration-status
+ registerPreRegistryRoutes mounts, in order:
+   app.use() guards for /api/websocket/metrics, /metrics/history,
+     /health-detail (jwtAuth + requireAdmin) and /migration-status (jwtAuth)
+   /api/websocket        websocket-health.ts (health, readiness, liveness public)
+   /api/team             team presence
+   /api/websocket        websocket-main.ts (connect, migration-config)
+   GET /api/system/config-check (jwtAuth + requireAdmin)
+   /api/monitoring       public liveness only
+   /api/files            public signed file proxy
+   /api/admin/migrations admin-only
+   POST|GET /api/webhook (LINE), ALL /api/webhooks/facebook
+   /api/customer-ws, /api/customer-conversations
+   app.use('/api/channels' and '/api/channels/*', jwtAuth), /api/channels
+   /api/liff             public (LINE ID token verified in handler)
 
- CORS monitoring endpoints
- /api/cors/health (Public)
- /api/cors/config (Public)
- /api/cors/stats (Admin - internal auth check)
-
- Analytics comparison API
- /api/analytics/comparison/*
-
- WHY: These need direct access without middleware
- interception from unified route system
-
-
- Priority 2: Explicit Auth Middleware + Handler
-
- Register BEFORE Unified Route System (Line ~238-243)
-
- WebSocket Dashboard (with explicit jwtAuth)
- app.use('/api/websocket/dashboard/*', jwtAuth)
- app.route('/api/websocket/dashboard', handler)
-
- WHY: Explicit middleware declaration for clarity
+ WHY: These need direct access without interception from the
+ unified route system, or declare their own middleware explicitly
 
 
- Priority 3: Unified Route System (Line ~252)
+ Priority 3: Unified Route System
 
- RouteRegistry + routeGroups.forEach(...)
+ const routeRegistry = new RouteRegistry(app)
+ routeGroups.forEach(group => routeRegistry.registerGroup(group))
 
- Batch registration of modular routes
- May create catch-all routes
- Can intercept later registrations
+ Modules are declared in src/core/route-config.ts; RouteRegistry
+ (src/core/route-registry.ts) only calls app.route(prefix + path, handler)
+ for each enabled module. It adds no middleware, health stubs or
+ index routes of its own.
+
+ Mounted: /api/auth, /api/system, /api/health, /api/conversations,
+ /api/dashboard, /api/messages, /api/customers, /api/tags, /api/files,
+ /api/auto-reply/{rules,schedules,logs,stats}, /api/teams,
+ /api/notifications, /api/reports, /api/webhook
 
  WHY: Centralized route management for most endpoints
 
 
  Priority 4 (LOWEST): Fine-grained Individual Routes
 
- Register AFTER Unified Route System (Line ~297+)
+ Registered AFTER the Unified Route System:
+   /api/system        src/handlers/system-settings-router.ts
+   /api/auth          change-password (src/modules/teams/handlers/password.ts)
+   /api/activities
+   /api/data/backup
+   /api/broadcasts
+   /api/debug         only when securityConfig.debug.enabled
 
- System settings endpoints
- Credentials management
- Team management endpoints
-
- WHY: Specific endpoints that don't conflict with
- catch-all routes
+ WHY: Specific endpoints that don't conflict with catch-all routes
 
 ```
+
+The authoritative list of what must stay before / after the registry is `scripts/route-priority-manifest.json` (`preRegistry` / `postRegistry`, in source order). `bun run validate:routes` (`scripts/validate-route-order.ts`) checks `src/index.ts` and `src/routes/pre-registry-routes.ts` against it.
 
 ## Common Pitfalls & Solutions
 
@@ -78,7 +82,8 @@ app.route('/api/myendpoint', myHandler); // TOO LATE
 
 ```typescript
 // GOOD: Pre-register BEFORE unified route system
-// Register public endpoint first
+// (add it to registerPreRegistryRoutes in src/routes/pre-registry-routes.ts
+//  and to preRegistry in scripts/route-priority-manifest.json)
 app.route('/api/myendpoint', myHandler); // PRIORITY
 
 const routeRegistry = new RouteRegistry(app);
@@ -90,14 +95,12 @@ routeGroups.forEach(group => routeRegistry.registerGroup(group));
 When adding a new API handler:
 
 - [ ] **Does it need public access (no auth)?**
-  - YES → Register BEFORE unified route system (Priority 1)
-  - NO → Can register in unified system or after (Priority 3-4)
+  - YES → Register BEFORE unified route system (Priority 1, `src/routes/pre-registry-routes.ts`)
+  - NO → Can register in unified system (`src/core/route-config.ts`) or after (Priority 3-4)
 
-- [ ] **Test with diagnostic route first**
-  ```typescript
-  app.route('/test-myendpoint', myHandler); // Test route
-  app.route('/api/myendpoint', myHandler); // Production route
-  ```
+- [ ] **Update the manifest** if the route is mounted directly on `app` before or after the registry: `scripts/route-priority-manifest.json`, then `bun run validate:routes`
+
+- [ ] **Run the conflict detector**: `bun run check:routes` (`scripts/detect-route-conflicts.ts`; `check:routes:ci` runs in the pre-commit hook)
 
 - [ ] **Verify with curl testing**
   ```bash
@@ -105,57 +108,53 @@ When adding a new API handler:
   # Should NOT return 401 if public endpoint
   ```
 
-- [ ] **Add E2E test coverage**
+- [ ] **Add test coverage**
   - Test both authenticated and unauthenticated scenarios
 
 - [ ] **Document in route registration section**
   - Add clear comments explaining WHY this route needs special positioning
 
-## Reference: Recent Fix Example
-
-**Issue**: CORS monitoring endpoints returned 401 errors
-- **Root Cause**: Handler registered AFTER unified route system (Line 425+)
-- **Solution**: Moved registration BEFORE unified system (Line 221)
-- **Result**: All 12 E2E tests passing, endpoints accessible
-- **Fix Version**: d51fc6c8-02aa-4458-82af-af8e9c6d5d6a
-
-See `docs/architecture/ROUTE_REGISTRATION_ORDER.md` for detailed guide.
+See `docs/architecture/ROUTE_REGISTRATION_ORDER.md` for detailed guide, and `docs/reference/api/ROUTE_TABLE.md` for the complete runtime route table.
 
 ## Visual Route Registration Flow
 
 ```
 src/index.ts Execution Flow:
 ┌───────────────────────────────────────────────────────┐
-│ 1. Import handlers and middleware │
+│ 1. Import handlers and middleware                     │
+│    Global CORS + apiMetricsMiddleware (app.use('*'))  │
 └───────────────────────────────────────────────────────┘
                     ↓
 ┌───────────────────────────────────────────────────────┐
-│ 2. Register Priority 1: Public Endpoints │
-│ - WebSocket health │
-│ - CORS monitoring │
-│ - Analytics comparison │
+│ 2. Pre-registry routes (Priority 1 + 2)               │
+│ - /api/integrations/shopee                            │
+│ - registerPreRegistryRoutes(app)                      │
+│   (websocket, team presence, config-check,            │
+│    monitoring, file proxy, admin migrations,          │
+│    webhooks, customer conversations, channels, LIFF)  │
 └───────────────────────────────────────────────────────┘
                     ↓
 ┌───────────────────────────────────────────────────────┐
-│ 3. Register Priority 2: Explicit Auth Endpoints │
-│ - WebSocket dashboard (with jwtAuth) │
+│ 3. Register Priority 3: Unified Route System          │
+│ - RouteRegistry.registerGroup()                       │
+│ - Batch handler registration (src/core/route-config.ts)│
 └───────────────────────────────────────────────────────┘
                     ↓
 ┌───────────────────────────────────────────────────────┐
-│ 4. Register Priority 3: Unified Route System │
-│ - RouteRegistry.registerGroup() │
-│ - Batch handler registration │
-│ - May create catch-all routes │
+│ 4. honoLogger, errorHandlingMiddleware,               │
+│    security headers; GET /                            │
 └───────────────────────────────────────────────────────┘
                     ↓
 ┌───────────────────────────────────────────────────────┐
-│ 5. Register Priority 4: Fine-grained Routes │
-│ - System settings │
-│ - Credentials management │
+│ 5. Register Priority 4: Fine-grained Routes           │
+│ - /api/system (settings), /api/auth (change-password) │
+│ - /api/activities, /api/data/backup, /api/broadcasts  │
+│ - /api/debug (debug builds only)                      │
 └───────────────────────────────────────────────────────┘
                     ↓
 ┌───────────────────────────────────────────────────────┐
-│ 6. Export app │
+│ 6. app.onError / app.notFound; export default         │
+│    { fetch, queue, scheduled }                        │
 └───────────────────────────────────────────────────────┘
 ```
 
@@ -163,16 +162,7 @@ src/index.ts Execution Flow:
 
 ### Check Route Registration
 
-```typescript
-// Add logging to verify route order
-console.log('Registering public endpoints...');
-app.route('/api/public', publicHandler);
-
-console.log('Registering unified route system...');
-const routeRegistry = new RouteRegistry(app);
-
-console.log('Route registration complete');
-```
+`RouteRegistry` logs each module as it mounts it (` Registered: <name> -> <path>`), and `src/index.ts` logs the registry stats after `registerGroup`. `registerPreRegistryRoutes` logs each pre-registered group.
 
 ### Test Route Priority
 
@@ -189,11 +179,12 @@ curl https://your-domain.com/api/conversations
 Look for routes that might create catch-all patterns:
 - `app.route('/api/*', handler)` - Catches ALL /api/* routes
 - `app.use('/api/*', middleware)` - Applies middleware to ALL /api/* routes
+- A sub-router's `router.use('/*', jwtAuth)` applies to everything under its mount path
 
 ## Best Practices
 
-1. **Group Related Routes**: Keep public endpoints together at Priority 1
+1. **Group Related Routes**: Keep public endpoints together in `src/routes/pre-registry-routes.ts`
 2. **Comment WHY**: Always explain why a route needs specific positioning
-3. **Test Early**: Verify routes work before integrating into unified system
+3. **Keep the manifest in sync**: `scripts/route-priority-manifest.json` is the source order `validate:routes` enforces
 4. **Document Changes**: Update this file when adding new priority rules
 5. **Use Explicit Middleware**: Prefer explicit middleware over catch-all patterns

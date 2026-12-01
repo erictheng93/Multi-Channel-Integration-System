@@ -6,10 +6,7 @@
 
 ## 這份文件取代了什麼
 
-舊版本文件描述過兩代已經不存在的實作,特此聲明作廢:
-
-- ❌ **Queue-based 版本**(`AGENT_QUEUE` + KV + D1 consumer,±500ms 精度)— 已移除。
-- ❌ **v2 Durable Object buffer 版本**(`DelayedMessageBuffer` DO、`POST /api/delayed-messages-v2/send` 等一整組 `/api/delayed-messages-v2/*` 端點、`DelayedMessageSender.vue`、`useDelayedMessage.ts` composable)— 對應的 handler(`src/modules/delayed-message/handlers/delayed-message-buffer.ts`)未被掛載到任何路由,前端元件已於 `c97b8e16` 刪除。這些路徑與元件**不要再引用**。
+舊版本描述過兩代已經不存在的實作(Queue-based 的 `AGENT_QUEUE` 版本,以及 v2 Durable Object buffer 版本的獨立 HTTP 端點、後端模組與前端元件),均已刪除,請勿再引用。`wrangler.toml` 的 `DelayedMessageBuffer` 綁定仍存在,但其 class 現在是 `DelayedMessageScheduler`,即下文的 DO。
 
 ## 現行架構:撤回窗口(Recall Window)
 
@@ -36,7 +33,7 @@ POST /api/conversations/:id/messages
                  存 { messageId, conversationId, delaySeconds } 並設 alarm
                              │
                              │  agent 可在窗口內呼叫
-                             │  DELETE /api/messages/:id 撤回
+                             │  DELETE /api/conversations/:id/messages/:messageId 撤回
                              │  → DO 的 /cancel 端點是唯一仲裁者
                              │
                              ▼ (窗口到期,且未被取消)
@@ -55,7 +52,7 @@ POST /api/conversations/:id/messages
 | 職責 | 檔案 |
 |------|------|
 | 送訊息 API(觸發 buffered/立即分流) | `src/modules/conversations/handlers/conversation-messages.ts` (`POST /:id/messages`) |
-| 撤回 API | `src/modules/messaging/handlers/messaging/routes/crud.ts` (`DELETE /api/messages/:id`) |
+| 撤回 API | `src/modules/conversations/handlers/conversation-messages.ts` (`DELETE /api/conversations/:id/messages/:messageId`) |
 | 排程呼叫 DO | `src/modules/conversations/services/buffered-send-scheduler.ts` |
 | 統一送達實作 | `src/modules/conversations/services/message-delivery-service.ts` |
 | 召回業務邏輯 | `src/modules/messaging/services/message-recall-service.ts` |
@@ -87,11 +84,7 @@ POST /api/conversations/:id/messages
 - `tests/unit/modules/messaging/services/message-recall-service.recall-window.test.ts`
 - `frontend/src/composables/message/useRecallCountdown.test.ts`
 
-## 已知未決事項
-
-`DelayedMessagePanel.vue` 目前仍指向已保留的 v2 API,但沒有任何掛載點(orphaned)。是否要接上排程 UI 或隨 v2 前端一併移除,尚未決定 — 詳見 ADR 0003「Follow-ups」。
-
 ## 延伸閱讀
 
 - ADR: [`docs/adr/0003-recall-window-delivery-architecture.md`](../adr/0003-recall-window-delivery-architecture.md)
-- 規格與階段文件: `docs/specs/recall-window/`(SPEC、PHASE-1/2/3、W1-INVENTORY)
+- 規格與階段文件: `docs/history/specs/recall-window/`(SPEC、PHASE-1/2/3、W1-INVENTORY)

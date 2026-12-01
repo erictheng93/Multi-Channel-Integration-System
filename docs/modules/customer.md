@@ -7,25 +7,23 @@
 
 ## 1. 這個模組是什麼？
 
-每一位透過 LINE / Facebook / 網頁聊天進入系統的客戶，都需要一個資料檔。Customer 模組負責建立、查詢、更新這些資料，並提供標籤與歷史對話聚合。
+每一位透過 LINE / Facebook / 網頁聊天進入系統的客戶，都需要一個資料檔。Customer 模組負責查詢、更新這些資料，並提供標籤與歷史對話聚合（客戶本身由 webhook 進線時建立，見 [integrations](./integrations.md)）。
 
 ## 2. 解決什麼問題？
 
 | 場景 | Customer 模組做什麼 |
 |---|---|
 | 同一個 LINE 用戶第二次來 | 透過 `(platform, platformUserId)` 認出舊客 |
-| 想標記 VIP 客戶 | 加上 `VIP` 標籤，未來自動高優先級 |
-| 客服想看客戶過去的對話 | `GET /:customerId` 回傳所有對話 |
-| 行銷想找所有有電話的客戶 | `GET /` + `hasPhone=true` 篩選 |
+| 想標記 VIP 客戶 | `PUT /api/customers/:customerId/tags` 設定標籤 |
+| 客服想看客戶過去的對話 | `GET /api/customers/:customerId` 回傳客戶與可見的對話 |
+| 客服想替客戶取個好認的名字 | `PATCH /api/customers/:customerId` 設定暱稱（不動平台原名 `display_name`） |
 
 ## 3. 主要功能
 
 - **跨平台身分**：以 `(platform, platformUserId)` 為複合鍵唯一識別
 - **完整資料儲存**：暱稱、頭像、Email、電話、自訂 metadata（JSON）
-- **平台 ID 查找**：給定平台用戶 ID，回客戶與所有對話
-- **標籤系統整合**：增 / 刪 / 改 / 取代客戶標籤
-- **來源團隊追蹤**：`sourceTeamId` 記錄首次接觸的團隊
-- **多維度篩選**：依平台、團隊、標籤、Email/電話有無、日期
+- **標籤系統整合**：列出 / 整批取代客戶標籤
+- **來源團隊追蹤**：`sourceTeamId` 記錄首次接觸的團隊，也決定非 admin 能看到哪些客戶（`sourceTeamId` 在自己的 `allowedTeamIds` 內，或為 null 的共用池）
 
 ## 4. 操作介面入口
 
@@ -37,16 +35,14 @@
 
 ## 5. 主要 API 端點
 
-| 方法 | 路徑 | 用途 |
-|---|---|---|
-| GET | `/api/customers` | 列表 + 篩選 |
-| GET | `/api/customers/platform/:platform/:platformUserId` | 平台 ID 查找 |
-| GET | `/api/customers/:customerId` | 詳細（含所有對話） |
-| GET | `/api/customers/:customerId/tags` | 列出標籤 |
-| POST | `/api/customers/:customerId/tags` | 新增標籤 |
-| PUT | `/api/customers/:customerId/tags` | 取代所有標籤 |
-| DELETE | `/api/customers/:customerId/tags` | 移除標籤 |
-| GET | `/api/customers/tags/available` | 可用標籤清單（含 conversationCount） |
+| 方法 | 路徑 | 驗證 | 用途 |
+|---|---|---|---|
+| GET | `/api/customers` | JWT（結果依團隊範圍過濾） | 列表（無查詢篩選參數） |
+| GET | `/api/customers/:customerId` | JWT（不可見回 404） | 詳細（含可見的對話） |
+| PATCH | `/api/customers/:customerId` | JWT（handler `canEditCustomerName`） | 設定暱稱 |
+| GET | `/api/customers/:customerId/tags` | JWT + 客戶團隊範圍 | 列出標籤 |
+| PUT | `/api/customers/:customerId/tags` | JWT + 客戶團隊範圍 | 取代所有標籤 |
+| GET | `/api/customers/tags/available` | JWT | 可用標籤清單（含 conversationCount） |
 
 ## 6. 涉及的 Durable Objects
 
@@ -55,7 +51,7 @@
 ## 7. 邊界案例與小細節
 
 - **平台身分獨立**：同一人若同時有 LINE 與 Facebook 帳號，會被視為「兩個客戶」（這是設計，不是 bug）
-- **客戶不刪除**：歷史完整保留，僅可移除其標籤
+- **沒有刪除端點**：客戶資料完整保留
 - **metadata 是 JSON 欄位**：可塞平台原生 profile（如 LINE 完整 profile）
 - **標籤是全域的**：不存在「某客戶獨有的標籤」
 

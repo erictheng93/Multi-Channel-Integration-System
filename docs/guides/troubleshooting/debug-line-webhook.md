@@ -36,11 +36,10 @@ wrangler tail --format pretty
 
 ## 3.
 
-### wrangler.toml
-```toml
-[vars]
-LINE_CHANNEL_SECRET = " channel secret"
-LINE_CHANNEL_ACCESS_TOKEN = " access token"
+### Worker secrets（不在 `wrangler.toml` 的 `[vars]`）
+```bash
+wrangler secret put LINE_CHANNEL_SECRET
+wrangler secret put LINE_CHANNEL_ACCESS_TOKEN
 ```
 
 
@@ -56,7 +55,7 @@ wrangler secret list
 
 
 ```
-Invalid LINE signature
+Invalid signature
 ```
 
 ## 5. D1
@@ -84,7 +83,7 @@ SELECT * FROM conversations ORDER BY created_at DESC LIMIT 10;
 ****: LINE Developers Console Webhook URL
 
 ### 2:
-****: "Invalid LINE signature"
+****: "Invalid signature"
 ****:
 - LINE_CHANNEL_SECRET
 -
@@ -176,7 +175,7 @@ testWebhook();
 
 
 ```bash
-bun run deploy
+MCIS_CONFIRM_PRODUCTION=allow:predeploy,allow:deploy bun run deploy
 ```
 
 
@@ -194,5 +193,5 @@ wrangler rollback
 
 1. `wrangler tail`
 2. LINE Developers Console Webhook
-3. `wrangler.toml`
+3. `wrangler secret list`
 4. D1 

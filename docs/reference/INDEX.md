@@ -1,39 +1,38 @@
 #  Reference Documentation
 
-> API references, specifications, and coding standards.
+> API references, functional specifications, requirement documents and coding standards in `docs/reference/`.
 
 ---
+
+## Functional Specification
+
+- [FUNCTIONAL_SPEC.md](FUNCTIONAL_SPEC.md) - Canonical functional specification, with API endpoints per feature
+- [FUNCTIONAL_SPEC_TW.md](FUNCTIONAL_SPEC_TW.md) - 功能規格（繁體中文版）
 
 ## API Reference (`api/`)
 
-### Core API Documentation
-- [API_REFERENCE.md](api/API_REFERENCE.md) - Complete API reference (v2.0.0)
-- [MESSAGING_API_REFERENCE.md](api/MESSAGING_API_REFERENCE.md) - Messaging system (17 endpoints)
+- [ROUTE_TABLE.md](api/ROUTE_TABLE.md) - HTTP route table generated from the runtime (authoritative for which endpoints exist)
+- [API_REFERENCE.md](api/API_REFERENCE.md) - API reference by module
 - [TAG_API_REFERENCE.md](api/TAG_API_REFERENCE.md) - Tag management API
-
-### Module-Specific APIs (`api/modules/`)
-- [ANALYTICS_API.md](api/modules/ANALYTICS_API.md) - Analytics and reporting
-- [WEBSOCKET_API.md](api/modules/WEBSOCKET_API.md) - Real-time WebSocket API
-
----
 
 ## Specifications (`specifications/`)
 
-Business and technical requirements documentation.
-
-- [BRD.md](specifications/BRD.md) - Business Requirements Document
-- [BRD_TW.md](specifications/BRD_TW.md) - 商業需求文件 (繁體中文)
-- [FRS.md](specifications/FRS.md) - Functional Requirements Specification
-- [FRS_TW.md](specifications/FRS_TW.md) - 功能需求規格 (繁體中文)
-- [NFR.md](specifications/NFR.md) - Non-Functional Requirements
-- [NFR_TW.md](specifications/NFR_TW.md) - 非功能性需求 (繁體中文)
-- [SRS.md](specifications/SRS.md) - System Requirements Specification
-
----
+- [ENTERPRISE_ROLES_SYSTEM.md](specifications/ENTERPRISE_ROLES_SYSTEM.md) - Role and permission specification (system roles + team roles)
+- [RBAC_DESIGN.md](specifications/RBAC_DESIGN.md) - RBAC design and middleware patterns
 
 ## Standards (`standards/`)
 
-Coding standards and best practices for the project.
+- [BRD.md](standards/BRD.md) - Business Requirements Document
+- [BRD_TW.md](standards/BRD_TW.md) - 業務需求文件（繁體中文摘要）
+- [FRS_TW.md](standards/FRS_TW.md) - 功能需求規範（繁體中文摘要）
+- [SRS_TW.md](standards/SRS_TW.md) - 系統需求規範（繁體中文摘要）
+- [NAMING_CONVENTIONS.md](standards/NAMING_CONVENTIONS.md) - Layered naming conventions (DB / API / frontend)
+- [PATH_ALIAS_GUIDE.md](standards/PATH_ALIAS_GUIDE.md) - TypeScript path aliases
+- [MODULE_EXPORT_STANDARD.md](standards/MODULE_EXPORT_STANDARD.md) - Module `index.ts` export layout
+
+## About the docs
+
+- [DOCUMENTATION_STRUCTURE.md](DOCUMENTATION_STRUCTURE.md) - Folder layout of `docs/` and where new docs go
 
 ---
 

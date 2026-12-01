@@ -22,7 +22,7 @@ bunx wrangler secret put CF_ANALYTICS_TOKEN
 ```
 
 On Windows, if quoting breaks, run `node node_modules/wrangler/bin/wrangler.js secret put ...`.
-Secrets apply to the next Worker version; deploy (manual, `bun run deploy`) to pick up the
+Secrets apply to the next Worker version; deploy (manual, `MCIS_CONFIRM_PRODUCTION=allow:predeploy,allow:deploy bun run deploy`) to pick up the
 binding and secrets together.
 
 ## Behaviour notes

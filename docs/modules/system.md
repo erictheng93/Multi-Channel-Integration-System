@@ -1,67 +1,70 @@
-# System 模組 — 基礎設施健康與 API 索引
+# System 模組 — 健康檢查、系統統計與設定
 
 > **位置**: `src/modules/system/`  
-> **角色**: 系統「儀表板」的資料來源 — 健康度、KPI、API 索引都在這。
+> **角色**: 系統層端點的來源 — 健康度、KPI 統計、系統設定、API 監控。
 
 ---
 
 ## 1. 這個模組是什麼？
 
-System 模組提供「系統層」的對外端點：健康檢查、KPI 統計（今日訊息、線上客服、平均回應時間、滿意度）、訊息回覆樹、API 端點清單。它是 Dashboard 與管理後台的主要資料來源。
+System 模組提供「系統層」的端點：健康檢查、KPI 統計（今日訊息、線上客服、平均回應時間、滿意度）、系統設定讀寫、整合憑證狀態與 API 監控，以及一個 admin 資料修補端點。
 
 ## 2. 解決什麼問題？
 
 | 場景 | System 模組做什麼 |
 |---|---|
-| 老闆問「系統還活著嗎」 | `GET /health` 一秒回答 |
-| 早會看「今天表現」 | `GET /stats` 給 KPI 卡片 |
-| 開發者想知道有哪些 API | `GET /api` 機讀清單 |
+| 部署後確認系統還活著 | `GET /api/system/health`（含 D1 `SELECT 1`；`health:check` 腳本與 CI 使用） |
+| 早會看「今天表現」 | `GET /api/system/stats` 給 KPI 卡片 |
+| 管理員調整撤回窗口等系統設定 | `PUT /api/system/settings` |
+| 檢查 LINE / FB 等外部 API 是否正常 | `GET /api/system/api-status`（KV 快取 60 秒） |
 
 ## 3. 主要功能
 
-- **健康儀表板**：DB / KV / R2 / DO 即時狀態
-- **系統統計**：今日訊息、線上客服、回應時間平均、滿意率
-- **訊息樹狀**：對話內回覆關係視覺化
-- **回覆鏈查詢**：給定訊息找其後續回覆
-- **Session 統計**：對話內會話的時長 / 參與度
-- **API 索引**：所有端點機讀目錄（給 SDK 產生器或文件用）
+- **健康檢查**：`/api/system/health`（公開）、`/api/health/health`（公開，基本）、`/api/health/system`（JWT，完整：DB / KV / R2 / DO / Queue）
+- **系統統計**：今日訊息、線上客服（最近 5 分鐘有活動）、平均回應時間（最近 24 小時）、滿意率
+- **系統設定**：`system_settings` 表的讀寫（handler 在 `handlers/system-legacy.ts`，路由在 `src/handlers/system-settings-router.ts`）
+- **環境設定檢查**：`/api/system/config-check` 檢查關鍵環境變數
+- **資料修補**：`POST /api/admin/migrations/backfill-legacy-filenames`（預設 dry-run）
 
 ## 4. 操作介面入口
 
 | 介面 | 用途 |
 |---|---|
-| `Dashboard.vue` | 主消費 `/stats` |
-| `SystemSettings.vue` | 設定殼層（巢狀路由） |
-| `WebSocketMonitoring.vue` | 即時連線監控 |
+| `Dashboard.vue` | 消費 `/api/system/stats` |
+| `SystemSettings.vue` | 設定殼層（巢狀路由），讀寫 `/api/system/settings` |
+| `ApiMonitor.vue` | 消費 `/api/system/api-status` |
 
 ## 5. 主要 API 端點
 
-| 方法 | 路徑 | 用途 |
-|---|---|---|
-| GET | `/api/health` | 公開健康檢查 |
-| GET | `/api/system/status` | 詳細狀態（需 JWT） |
-| GET | `/api/stats` | 儀表板 KPI |
-| GET | `/api/api` | API 索引 |
+| 方法 | 路徑 | 驗證 | 用途 |
+|---|---|---|---|
+| GET | `/api/system/health` | 公開 | 健康檢查（含 D1） |
+| GET | `/api/health/health` | 公開 | 基本健康檢查 |
+| GET | `/api/health/system` | JWT | 完整系統健康檢查 |
+| GET | `/api/system/stats` | JWT | 儀表板 KPI |
+| GET | `/api/system/settings` | JWT | 讀取系統設定 |
+| PUT | `/api/system/settings` | admin | 更新系統設定 |
+| GET | `/api/system/integrations/runtime-status` | admin | 伺服器實際使用的整合憑證狀態（不回傳密鑰） |
+| GET | `/api/system/api-status` | admin | API 監控 |
+| GET | `/api/system/config-check` | admin | 環境變數檢查（註冊於 `src/routes/pre-registry-routes.ts`） |
+| POST | `/api/admin/migrations/backfill-legacy-filenames` | admin | 補齊舊附件檔名的副檔名 |
 
 ## 6. 涉及的 Durable Objects
 
-僅在 status 端點「列出」DO 類型；**不直接互動**。
+`/api/health/system` 會檢查 `MessageBroadcaster` 等綁定；其餘端點**不直接互動**。
 
 ## 7. 邊界案例與小細節
 
-- **舊 QR 同步端點已撤**：改用 LIFF 流程（見 [liff](./liff.md)）
 - **時區處理用 UTC**：`today.setUTCHours(0,0,0,0)` 避免日光節約問題
-- **回應時間人類可讀**：「X 分鐘」或「X 小時 Y 分鐘」
-- **滿意率算法**：4-5 星才算 satisfied；無評價預設 0
+- **滿意率算法**：`rating >= 4` 才算 satisfied；無評價預設 0
 
 ## 8. 常見疑難
 
 | 症狀 | 排查方向 |
 |---|---|
-| Dashboard KPI 卡空 | 確認 `/stats` 200；檢查 D1 連線 |
+| Dashboard KPI 卡空 | 確認 `/api/system/stats` 200；檢查 D1 連線 |
 | 健康檢查時好時壞 | 看是否觸發限流；查 Cloudflare 狀態頁 |
-| 訊息樹斷掉 | `replyToMessageId` 鏈中是否有訊息已 hard delete |
 
 ---
 
-**相關模組**：[monitoring](./monitoring.md)（細部指標）、[analytics](./analytics.md)（業務分析）
+**相關模組**：[monitoring](./monitoring.md)（公開存活檢查）、[data](./data.md)（備份）

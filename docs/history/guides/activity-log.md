@@ -41,12 +41,7 @@ GET /api/activities/overview
 
 
 ```
-GET /api/activities/users/:userId/stats
-```
-
-
-```
-DELETE /api/activities/cleanup
+POST /api/activities/:id/restore
 ```
  Admin
 
@@ -68,8 +63,8 @@ DELETE /api/activities/cleanup
 ### (activities)
 ```sql
 CREATE TABLE activities (
- id INTEGER PRIMARY KEY AUTOINCREMENT,
- user_id TEXT NOT NULL,
+ id INTEGER PRIMARY KEY NOT NULL,
+ user_id TEXT NOT NULL, -- → agents.id
  user_name TEXT NOT NULL,
  user_role TEXT NOT NULL,
  action TEXT NOT NULL,
@@ -78,7 +73,7 @@ CREATE TABLE activities (
  details TEXT, -- JSON
  ip_address TEXT,
  user_agent TEXT,
- created_at TEXT NOT NULL DEFAULT (datetime('now'))
+ created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 ```
 

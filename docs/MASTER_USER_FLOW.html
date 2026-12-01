@@ -394,7 +394,7 @@ body{
       <span class="pill d1"><i></i>Cloudflare Workers (Hono)</span>
       <span class="pill d2"><i></i>Vue 3 + TypeScript</span>
       <span class="pill d3"><i></i>D1 · KV · R2 · Queues</span>
-      <span class="pill d4"><i></i>Durable Objects × 10</span>
+      <span class="pill d4"><i></i>Durable Objects × 9</span>
       <span class="pill d5"><i></i>WebSocket 即時同步</span>
     </div>
   </div>
@@ -408,7 +408,7 @@ body{
       <span class="li"><svg class="l-p3" width="34" height="10" viewBox="0 0 34 10"><path d="M1 5h26" stroke="#AF52DE" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="4 3"/><path d="M24 2l4 3-4 3" fill="none" stroke="#AF52DE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>資料 / 事件流</span>
       <span class="li"><svg class="l-p4" width="34" height="10" viewBox="0 0 34 10"><path d="M1 5h26" stroke="#FF9500" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="4 3"/><path d="M24 2l4 3-4 3" fill="none" stroke="#FF9500" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>外部 API 互動</span>
     </div>
-    <div class="vbox">版本：<b>v1.1</b><br>日期：<b>2026/09/09</b></div>
+    <div class="vbox">版本：<b>v1.2</b><br>日期：<b>2026/12/01</b></div>
   </div>
 </header>
 
@@ -581,7 +581,7 @@ body{
             <div class="arr"><svg><use href="#i-arrow"/></svg></div>
             <div class="node"><div class="ico"><svg><use href="#i-file"/></svg></div><div class="tx"><div class="t">撤回稽核日誌</div></div></div>
           </div>
-          <span class="flag"><svg><use href="#i-alert"/></svg>全域設定 0 / 30 / 60 / 120 / 300 秒</span>
+          <span class="flag"><svg><use href="#i-alert"/></svg>全域設定 0 / 5 / 10 / 15 / 30 / 60 / 120 / 300 秒</span>
         </div>
 
         <div class="grp">
@@ -616,6 +616,7 @@ body{
             <div class="arr"><svg><use href="#i-arrow"/></svg></div>
             <div class="node"><div class="ico"><svg><use href="#i-swap"/></svg></div><div class="tx"><div class="t">跨團隊轉移</div></div></div>
           </div>
+          <span class="flag"><svg><use href="#i-alert"/></svg>對話指派 / 轉移實際僅 admin</span>
         </div>
 
         <div class="grp">
@@ -629,6 +630,7 @@ body{
             <div class="arr"><svg><use href="#i-arrow"/></svg></div>
             <div class="node"><div class="ico"><svg><use href="#i-file"/></svg></div><div class="tx"><div class="t">轉移歷史紀錄</div></div></div>
           </div>
+          <span class="flag"><svg><use href="#i-alert"/></svg>產生 QR 與密碼重置僅 admin</span>
         </div>
 
         <div class="grp">
@@ -642,7 +644,7 @@ body{
             <div class="arr"><svg><use href="#i-arrow"/></svg></div>
             <div class="node"><div class="ico"><svg><use href="#i-download"/></svg></div><div class="tx"><div class="t">報表 JSON / CSV</div></div></div>
           </div>
-          <span class="flag"><svg><use href="#i-alert"/></svg>報表實際可產出 3 種類型</span>
+          <span class="flag"><svg><use href="#i-alert"/></svg>報表實際可產出 3 種類型（僅 admin）</span>
         </div>
 
         <div class="grp">
@@ -733,19 +735,19 @@ body{
         <div><div class="t">WebSocket 即時通訊</div><div class="s">ConversationRoom · UserConnection<br>打字狀態 · 線上狀態 · 多分頁同步</div></div></div>
 
       <div class="item"><div class="ico"><svg><use href="#i-bell"/></svg></div>
-        <div><div class="t">通知中心</div><div class="s">11 種通知類型 · 4 級優先級<br>未讀計數 · 系統公告</div></div></div>
+        <div><div class="t">通知中心</div><div class="s">10 種通知類型 · 4 級優先級<br>未讀計數 · 個人通知設定</div></div></div>
 
       <div class="item"><div class="ico"><svg><use href="#i-clip"/></svg></div>
         <div><div class="t">檔案附件系統</div><div class="s">R2 儲存 · HMAC 簽章網址<br>一般 10MB / Admin 50MB</div></div></div>
 
       <div class="item"><div class="ico"><svg><use href="#i-tag"/></svg></div>
-        <div><div class="t">客戶與標籤</div><div class="s">跨平台身分 (platform + userId)<br>多標籤 · 多維度篩選</div></div></div>
+        <div><div class="t">客戶與標籤</div><div class="s">跨平台身分 (platform + userId)<br>多標籤 · 依團隊範圍可見</div></div></div>
 
       <div class="item"><div class="ico"><svg><use href="#i-search"/></svg></div>
-        <div><div class="t">搜尋與篩選</div><div class="s">跨對話訊息搜尋<br>類型 / 寄件人 / 日期 / 撤回狀態</div></div></div>
+        <div><div class="t">搜尋與篩選</div><div class="s">對話內訊息搜尋<br>對話列表篩選</div></div></div>
 
       <div class="item"><div class="ico"><svg><use href="#i-chart"/></svg></div>
-        <div><div class="t">分析與報表</div><div class="s">對話 / 訊息 / 使用者 / 效能<br>P50 · P95 批次聚合</div></div></div>
+        <div><div class="t">分析與報表</div><div class="s">儀表板摘要 · 訊息量<br>報表 3 種類型可產出</div></div></div>
 
       <div class="item"><div class="ico"><svg><use href="#i-file"/></svg></div>
         <div><div class="t">稽核與活動記錄</div><div class="s">關鍵寫入操作追蹤<br>依角色可見性分級</div></div></div>
@@ -783,7 +785,7 @@ body{
         <div><div class="t">Cloudflare Queues</div><div class="s">line-message-queue<br>+ line-message-dlq</div></div></div>
 
       <div class="item cf"><div class="ico"><svg><use href="#i-cloud"/></svg></div>
-        <div><div class="t">Durable Objects × 10</div><div class="s">即時房間 · 延遲排程 · 分散式鎖<br>速率限制 · 指標收集</div></div></div>
+        <div><div class="t">Durable Objects × 9</div><div class="s">即時房間 · 延遲排程 · 分散式鎖<br>速率限制 · 客戶對話</div></div></div>
     </div>
   </div>
 </section>
@@ -807,7 +809,7 @@ body{
       <li class="dl"><svg class="l-ink" width="34" height="10" viewBox="0 0 34 10"><path d="M1 5h26" stroke="#1C1C1E" stroke-width="1.8" stroke-linecap="round"/><path d="M24 2l4 3-4 3" fill="none" stroke="#1C1C1E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>客戶進站：</b>LINE Webhook → 簽章驗證 → 建立/更新客戶 → 建立或指派對話 → 寫入 D1 → 自動回覆評估</span></li>
       <li class="dl"><svg class="l-p2" width="34" height="10" viewBox="0 0 34 10"><path d="M1 5h26" stroke="#34C759" stroke-width="1.8" stroke-linecap="round"/><path d="M24 2l4 3-4 3" fill="none" stroke="#34C759" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>即時推播：</b>訊息寫入 → MessageBroadcaster → ConversationRoom / UserConnection → 前端 Pinia store</span></li>
       <li class="dl"><svg class="l-p1" width="34" height="10" viewBox="0 0 34 10"><path d="M1 5h26" stroke="#007AFF" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="4 3"/><path d="M24 2l4 3-4 3" fill="none" stroke="#007AFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>客服送訊：</b>寫入 D1 → DelayedMessageScheduler（DO Alarm）→ 撤回視窗 → 到期 → LINE Push API</span></li>
-      <li class="dl"><svg class="l-p3" width="34" height="10" viewBox="0 0 34 10"><path d="M1 5h26" stroke="#AF52DE" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="4 3"/><path d="M24 2l4 3-4 3" fill="none" stroke="#AF52DE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>事件擴散：</b>對話事件 → 通知中心 / 活動記錄 / 稽核日誌 / 分析聚合</span></li>
+      <li class="dl"><svg class="l-p3" width="34" height="10" viewBox="0 0 34 10"><path d="M1 5h26" stroke="#AF52DE" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="4 3"/><path d="M24 2l4 3-4 3" fill="none" stroke="#AF52DE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>事件擴散：</b>對話事件 → 通知中心 / 活動記錄 / 稽核日誌</span></li>
       <li class="dl"><svg class="l-p4" width="34" height="10" viewBox="0 0 34 10"><path d="M1 5h26" stroke="#FF9500" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="4 3"/><path d="M24 2l4 3-4 3" fill="none" stroke="#FF9500" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>非同步後處理：</b>LINE_MESSAGE_QUEUE → 消費者 → 重試 → 失敗進 line-message-dlq</span></li>
     </ol>
   </div>
@@ -816,8 +818,8 @@ body{
     <h3>備註 — 現況與已知落差</h3>
     <ul>
       <li><span class="tag-warn">部分完成</span> <b>Facebook Messenger</b>：收訊與 LINE 同級，<b>送訊尚未接通</b>（delivery service 只處理 line 分支），客服目前無法回覆 FB 客戶。</li>
-      <li><span class="tag-warn">僅 LINE</span> <b>自動回覆</b>與<b>延遲訊息緩衝</b>目前只對 LINE 客戶生效；FB 訊息直接送出，事後靠 Graph API 刪除。</li>
-      <li><span class="tag-warn">受限</span> <b>延遲秒數</b>為單一全域設定的 5 檔（0 / 30 / 60 / 120 / 300 秒），無逐則覆蓋、無改期端點。</li>
+      <li><span class="tag-warn">僅 LINE</span> <b>自動回覆</b>與<b>延遲訊息緩衝</b>目前只對 LINE 客戶生效；FB 客戶不經緩衝（且目前無法送訊，見上）。</li>
+      <li><span class="tag-warn">受限</span> <b>延遲秒數</b>為單一全域設定的 8 檔（0 / 5 / 10 / 15 / 30 / 60 / 120 / 300 秒），無逐則覆蓋、無改期端點。</li>
       <li><span class="tag-no">未啟用</span> <b>Email / Push 通道</b>為停用的模擬實作；實際唯一送達通道是應用內 WebSocket。</li>
       <li><span class="tag-warn">縮水</span> <b>報表系統</b>宣告 24 種類型，實際可產出 <b>3 種</b>，且只有 JSON / CSV 真正序列化。</li>
       <li><span class="tag-ok">單一事實來源</span> 各項完成度以 <b>docs/PROJECT_OVERVIEW.md</b> 為準，本圖僅為流程總覽。</li>
@@ -826,8 +828,8 @@ body{
 </section>
 
 <div class="foot">
-  Multi-Channel Customer Support System · Master User Flow v1.1 · 2026/09/09<br>
-  Cloudflare Workers (Hono) + Vue 3 + TypeScript strict · 26 後端模組 · 10 Durable Objects · 23 前端 Views
+  Multi-Channel Customer Support System · Master User Flow v1.2 · 2026/12/01<br>
+  Cloudflare Workers (Hono) + Vue 3 + TypeScript strict · 21 後端模組 · 9 Durable Objects · 20 前端 Views
 </div>
 
 </div>

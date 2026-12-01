@@ -3,75 +3,57 @@
 
 ##  (Overview)
 
-標籤系統提供完整的 CRUD 操作、批量處理、使用統計追蹤等功能。標籤可以應用於客戶和對話，支持團隊範圍管理和全局管理。
+標籤系統提供標籤的建立、更新、軟刪除、使用統計，以及「標籤 → 客戶 / 對話」查詢。標籤套用在客戶上（`customer_tags`）；對話透過客戶取得標籤。
 
-**版本 (Version)**: 1.0.0
-**基礎路徑 (Base Path)**: `/api/tags`
+**基礎路徑 (Base Path)**: `/api/tags`（建立、更新、刪除、統計、關聯查詢）；標籤列表與客戶標籤指派位於 `/api/customers`。
+
+完整端點與驗證要求以 [`ROUTE_TABLE.md`](./ROUTE_TABLE.md) §6、§7 為準；請求與回應型別定義在 `shared/api-contracts/tags.ts`。
 
 ---
 
 ##  標籤系統特性
 
--  **完整 CRUD 操作** - 創建、讀取、更新、刪除標籤
--  **團隊範圍管理** - 支持團隊專屬標籤和全局標籤
--  **批量操作** - 批量激活、停用、更新顏色
+-  **建立、更新、軟刪除** - 標籤名稱、顏色、描述、啟用狀態
+-  **全局標籤** - 新建標籤一律為全局標籤（`teamId` 為 `null`）；請求中的 `teamId` 會被忽略
 -  **使用統計** - 追蹤標籤使用情況和趨勢
--  **客戶關聯** - 管理客戶標籤關係
--  **對話關聯** - 管理對話標籤關係
--  **權限控制** - 基於角色的訪問控制
+-  **客戶關聯** - 以新清單取代客戶的全部標籤
+-  **對話關聯** - 查詢帶有此標籤之客戶的對話
+-  **團隊範圍過濾** - 統計與關聯列表依呼叫者的團隊範圍過濾（admin 看全部）
+-  **活動紀錄** - 建立、更新、刪除寫入可還原的活動紀錄
 
 ---
 
 ##  認證 (Authentication)
 
-所有端點（除了 `/health`）都需要 JWT 認證：
-
-```
-Authorization: Bearer <your_jwt_token>
-```
+所有端點都需要 JWT 認證。認證採 HttpOnly cookie（`mcis_access`），寫入請求另需 `X-CSRF-Token` 標頭（值等於 `mcis_csrf` cookie）。詳見 [`API_REFERENCE.md`](./API_REFERENCE.md) §1。
 
 ### 權限等級 (Permission Levels)
 
-| 角色 (Role) | 創建全局標籤 | 創建團隊標籤 | 編輯/刪除 |
-|------------|------------|------------|----------|
-| **Admin** |  |  |  所有標籤 |
-| **Agent** |  |  |  僅團隊標籤 |
+`/api/tags` 的 handler 沒有角色檢查：任何已登入使用者都可以建立、更新、刪除標籤。列表與統計結果依團隊範圍過濾。
 
 ---
 
 ##  API 端點總覽
 
-### 健康檢查 (Health Check)
-
-#### GET /health
-
-檢查標籤處理器運行狀態（無需認證）
-
-**請求範例 (Request Example)**:
-```bash
-curl https://your-domain.com/api/tags/health
-```
-
-**回應範例 (Response Example)**:
-```json
-{
-  "success": true,
-  "data": {
-    "status": "healthy",
-    "handler": "tag-main",
-    "timestamp": "2025-11-13T10:00:00.000Z"
-  },
-  "message": "Tag handler is operational"
-}
-```
+| 方法 | 路徑 | 用途 |
+|------|------|------|
+| GET | `/api/customers/tags/available` | 標籤列表（標籤選擇器） |
+| POST | `/api/tags` | 建立標籤 |
+| PUT | `/api/tags/:id` | 更新標籤 |
+| DELETE | `/api/tags/:id` | 軟刪除標籤 |
+| GET | `/api/tags/:id/stats` | 標籤使用統計 |
+| GET | `/api/tags/:id/customers` | 帶有此標籤的客戶 |
+| GET | `/api/tags/:id/conversations` | 帶有此標籤之客戶的對話 |
+| GET | `/api/customers/:customerId/tags` | 客戶的標籤 |
+| PUT | `/api/customers/:customerId/tags` | 以新清單取代客戶的全部標籤 |
 
 ---
 
 ##  CRUD 操作
 
-### GET /
+### GET /api/customers/tags/available
 
-獲取標籤列表（支持分頁和篩選）
+獲取啟用中的標籤列表（支持分頁和搜索），依名稱排序
 
 **認證 (Authentication)**: JWT 必需
 
@@ -79,129 +61,69 @@ curl https://your-domain.com/api/tags/health
 | 參數 | 類型 | 必需 | 預設值 | 說明 |
 |------|------|------|--------|------|
 | `page` | integer |  | 1 | 頁碼 |
-| `pageSize` | integer |  | 50 | 每頁筆數 |
-| `teamId` | integer |  | - | 篩選特定團隊的標籤 |
-| `search` | string |  | - | 搜索標籤名稱或描述 |
+| `pageSize` | integer |  | 100 | 每頁筆數 |
+| `search` | string |  | - | 搜索標籤名稱或描述（`%`、`_` 視為字面字元） |
 | `includeGlobal` | boolean |  | true | 是否包含全局標籤 |
 
-**請求範例 (Request Example)**:
-```bash
-# 獲取第一頁標籤
-curl -H "Authorization: Bearer $TOKEN" \
-  "https://your-domain.com/api/tags?page=1&pageSize=20"
-
-# 搜索標籤
-curl -H "Authorization: Bearer $TOKEN" \
-  "https://your-domain.com/api/tags?search=urgent&includeGlobal=true"
-
-# 獲取特定團隊的標籤
-curl -H "Authorization: Bearer $TOKEN" \
-  "https://your-domain.com/api/tags?teamId=1"
-```
+有主團隊（`primaryTeamId`）的非 admin 只會看到該團隊的標籤，以及 `includeGlobal=true` 時的全局標籤。
 
 **回應範例 (Response Example)**:
 ```json
 {
   "success": true,
-  "data": {
-    "items": [
-      {
-        "id": 1,
-        "name": "urgent",
-        "color": "#EF4444",
-        "description": "Urgent matters requiring immediate attention",
-        "teamId": 1,
-        "teamName": "Customer Support",
-        "isActive": true,
-        "createdBy": "agent-001",
-        "createdByName": "John Doe",
-        "customerCount": 45,
-        "conversationCount": 32,
-        "createdAt": "2025-11-01T10:00:00.000Z",
-        "updatedAt": "2025-11-13T10:00:00.000Z"
-      },
-      {
-        "id": 2,
-        "name": "follow-up",
-        "color": "#3B82F6",
-        "description": "Requires follow-up action",
-        "teamId": null,
-        "teamName": null,
-        "isActive": true,
-        "createdBy": "admin-001",
-        "createdByName": "Admin User",
-        "customerCount": 28,
-        "conversationCount": 15,
-        "createdAt": "2025-11-01T10:00:00.000Z",
-        "updatedAt": "2025-11-13T10:00:00.000Z"
-      }
-    ],
-    "pagination": {
-      "page": 1,
-      "limit": 20,
-      "total": 2,
-      "hasMore": false
+  "data": [
+    {
+      "id": 2,
+      "name": "follow-up",
+      "color": "#3B82F6",
+      "description": "Requires follow-up action",
+      "teamId": null,
+      "isActive": true,
+      "createdBy": "admin-001",
+      "createdAt": "2025-11-01T10:00:00.000Z",
+      "updatedAt": "2025-11-13T10:00:00.000Z",
+      "customerCount": 28,
+      "conversationCount": 15
     }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 100,
+    "total": 1,
+    "totalPages": 1,
+    "hasNext": false,
+    "hasPrev": false
   },
-  "message": "Tags retrieved successfully"
+  "message": "Available tags retrieved successfully"
 }
 ```
 
 ---
 
-### POST /
+### POST /api/tags
 
 創建新標籤
 
 **認證 (Authentication)**: JWT 必需
-
-**權限要求 (Permission)**:
-- **全局標籤**: 僅管理員 (Admin only)
-- **團隊標籤**: 管理員和客服人員 (Admin and Agent)
 
 **請求體 (Request Body)**:
 ```json
 {
   "name": "urgent",
   "color": "#EF4444",
-  "description": "Urgent matters requiring immediate attention",
-  "teamId": 1
+  "description": "Urgent matters requiring immediate attention"
 }
 ```
 
 **欄位說明 (Field Description)**:
 | 欄位 | 類型 | 必需 | 說明 |
 |------|------|------|------|
-| `name` | string |  | 標籤名稱（在同一範圍內唯一） |
-| `color` | string |  | 十六進位顏色碼（預設: #3B82F6） |
+| `name` | string | 是 | 標籤名稱；不可與其他啟用中的標籤重名 |
+| `color` | string |  | HEX 顏色碼 `#RGB` 或 `#RRGGBB`（預設 `#3B82F6`，存成大寫 6 位） |
 | `description` | string |  | 標籤描述 |
-| `teamId` | integer |  | 團隊 ID（null = 全局標籤） |
+| `teamId` | integer |  | 會被忽略；標籤一律建立為全局標籤 |
 
-**請求範例 (Request Example)**:
-```bash
-# 創建團隊標籤
-curl -X POST https://your-domain.com/api/tags \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "urgent",
-    "color": "#EF4444",
-    "description": "Urgent matters",
-    "teamId": 1
-  }'
-
-# 創建全局標籤（僅管理員）
-curl -X POST https://your-domain.com/api/tags \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "vip-customer",
-    "color": "#F59E0B",
-    "description": "VIP customer tag"
-  }'
-```
-
-**回應範例 (Response Example)**:
+**回應範例 (Response Example)**（HTTP 201）:
 ```json
 {
   "success": true,
@@ -209,8 +131,8 @@ curl -X POST https://your-domain.com/api/tags \
     "id": 3,
     "name": "urgent",
     "color": "#EF4444",
-    "description": "Urgent matters",
-    "teamId": 1,
+    "description": "Urgent matters requiring immediate attention",
+    "teamId": null,
     "isActive": true,
     "createdBy": "agent-001",
     "customerCount": 0,
@@ -223,80 +145,32 @@ curl -X POST https://your-domain.com/api/tags \
 ```
 
 **錯誤回應 (Error Response)**:
+- 缺少 `name` → `400`（`error: "Tag name is required"`）
+- `color` 格式錯誤 → `422` 驗證錯誤（`data.errors[0].field` 為 `color`）
+- 名稱已存在 → `409`（`error: "Tag name already exists"`）
+
 ```json
 {
   "success": false,
-  "error": {
-    "code": "VALIDATION_ERROR",
-    "message": "Validation failed",
-    "errors": [
-      {
-        "field": "name",
-        "message": "Tag name already exists in this scope"
-      }
-    ]
-  }
+  "error": "Tag name already exists",
+  "code": "INTERNAL_ERROR",
+  "timestamp": "2025-11-13T10:00:00.000Z",
+  "requestId": "req_..."
 }
 ```
 
 ---
 
-### GET /:id
+### PUT /api/tags/:id
 
-獲取單一標籤詳情（包含使用統計）
+更新標籤資訊（只更新有提供的欄位）
 
 **認證 (Authentication)**: JWT 必需
 
 **路徑參數 (Path Parameters)**:
 | 參數 | 類型 | 說明 |
 |------|------|------|
-| `id` | integer | 標籤 ID |
-
-**請求範例 (Request Example)**:
-```bash
-curl -H "Authorization: Bearer $TOKEN" \
-  https://your-domain.com/api/tags/1
-```
-
-**回應範例 (Response Example)**:
-```json
-{
-  "success": true,
-  "data": {
-    "id": 1,
-    "name": "urgent",
-    "color": "#EF4444",
-    "description": "Urgent matters requiring immediate attention",
-    "teamId": 1,
-    "teamName": "Customer Support",
-    "isActive": true,
-    "createdBy": "agent-001",
-    "createdByName": "John Doe",
-    "customerCount": 45,
-    "conversationCount": 32,
-    "createdAt": "2025-11-01T10:00:00.000Z",
-    "updatedAt": "2025-11-13T10:00:00.000Z"
-  },
-  "message": "Tag retrieved successfully"
-}
-```
-
----
-
-### PUT /:id
-
-更新標籤資訊
-
-**認證 (Authentication)**: JWT 必需
-
-**權限要求 (Permission)**:
-- **管理員**: 可以編輯所有標籤
-- **客服人員**: 只能編輯自己團隊的標籤
-
-**路徑參數 (Path Parameters)**:
-| 參數 | 類型 | 說明 |
-|------|------|------|
-| `id` | integer | 標籤 ID |
+| `id` | integer | 標籤 ID（必須為正整數，否則 `400`） |
 
 **請求體 (Request Body)**:
 ```json
@@ -311,22 +185,10 @@ curl -H "Authorization: Bearer $TOKEN" \
 **欄位說明 (Field Description)**:
 | 欄位 | 類型 | 必需 | 說明 |
 |------|------|------|------|
-| `name` | string |  | 新的標籤名稱 |
-| `color` | string |  | 新的顏色碼 |
+| `name` | string |  | 新的標籤名稱（與其他啟用中標籤重名時回 `422`） |
+| `color` | string |  | 新的 HEX 顏色碼（格式錯誤時回 `422`） |
 | `description` | string |  | 新的描述 |
 | `isActive` | boolean |  | 是否啟用 |
-
-**請求範例 (Request Example)**:
-```bash
-curl -X PUT https://your-domain.com/api/tags/1 \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "urgent-priority",
-    "color": "#DC2626",
-    "description": "Updated urgent tag"
-  }'
-```
 
 **回應範例 (Response Example)**:
 ```json
@@ -336,8 +198,8 @@ curl -X PUT https://your-domain.com/api/tags/1 \
     "id": 1,
     "name": "urgent-priority",
     "color": "#DC2626",
-    "description": "Updated urgent tag",
-    "teamId": 1,
+    "description": "Updated description",
+    "teamId": null,
     "isActive": true,
     "createdBy": "agent-001",
     "customerCount": 45,
@@ -349,134 +211,38 @@ curl -X PUT https://your-domain.com/api/tags/1 \
 }
 ```
 
+沒有任何欄位變更時回 `message: "Tag is unchanged"`（此時 `customerCount` / `conversationCount` 為 0）。標籤不存在或已刪除時回 `404`。
+
 ---
 
-### DELETE /:id
+### DELETE /api/tags/:id
 
 刪除標籤（軟刪除）
 
 **認證 (Authentication)**: JWT 必需
 
-**權限要求 (Permission)**:
-- **管理員**: 可以刪除所有標籤
-- **客服人員**: 只能刪除自己團隊的標籤
-
-**路徑參數 (Path Parameters)**:
-| 參數 | 類型 | 說明 |
-|------|------|------|
-| `id` | integer | 標籤 ID |
-
-**請求範例 (Request Example)**:
-```bash
-curl -X DELETE https://your-domain.com/api/tags/1 \
-  -H "Authorization: Bearer $TOKEN"
-```
-
 **回應範例 (Response Example)**:
 ```json
 {
   "success": true,
-  "data": null,
   "message": "Tag deleted successfully"
 }
 ```
 
 **注意事項 (Notes)**:
-- 這是軟刪除，標籤的 `isActive` 欄位會被設為 `false`
-- 已關聯的客戶和對話標籤不會被刪除
-- 標籤可以透過更新操作重新激活
-
----
-
-##  批量操作
-
-### POST /bulk
-
-批量操作標籤
-
-**認證 (Authentication)**: JWT 必需
-
-**請求體 (Request Body)**:
-```json
-{
-  "operation": "activate|deactivate|update_color",
-  "tagIds": [1, 2, 3],
-  "data": {
-    "color": "#3B82F6"
-  }
-}
-```
-
-**欄位說明 (Field Description)**:
-| 欄位 | 類型 | 必需 | 說明 |
-|------|------|------|------|
-| `operation` | string |  | 操作類型: `activate`, `deactivate`, `update_color` |
-| `tagIds` | array |  | 標籤 ID 陣列 |
-| `data` | object |  | 操作相關數據（update_color 時必需） |
-
-**請求範例 (Request Examples)**:
-
-```bash
-# 批量激活標籤
-curl -X POST https://your-domain.com/api/tags/bulk \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "operation": "activate",
-    "tagIds": [1, 2, 3]
-  }'
-
-# 批量停用標籤
-curl -X POST https://your-domain.com/api/tags/bulk \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "operation": "deactivate",
-    "tagIds": [4, 5, 6]
-  }'
-
-# 批量更新顏色
-curl -X POST https://your-domain.com/api/tags/bulk \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "operation": "update_color",
-    "tagIds": [1, 2, 3],
-    "data": {
-      "color": "#10B981"
-    }
-  }'
-```
-
-**回應範例 (Response Example)**:
-```json
-{
-  "success": true,
-  "data": null,
-  "message": "Bulk activate completed successfully"
-}
-```
+- 這是軟刪除：`is_active` 設為 0，並寫入 `deleted_at`
+- 已關聯的客戶標籤（`customer_tags`）不會被刪除
+- 已刪除的標籤無法透過 `PUT` 重新啟用（回 `404`）；可由 admin 透過 `POST /api/activities/:id/restore` 還原對應的刪除紀錄
 
 ---
 
 ##  統計與分析
 
-### GET /:id/stats
+### GET /api/tags/:id/stats
 
-獲取標籤使用統計
+獲取標籤使用統計（客戶與對話依呼叫者的團隊範圍過濾）
 
 **認證 (Authentication)**: JWT 必需
-
-**路徑參數 (Path Parameters)**:
-| 參數 | 類型 | 說明 |
-|------|------|------|
-| `id` | integer | 標籤 ID |
-
-**請求範例 (Request Example)**:
-```bash
-curl -H "Authorization: Bearer $TOKEN" \
-  https://your-domain.com/api/tags/1/stats
-```
 
 **回應範例 (Response Example)**:
 ```json
@@ -501,24 +267,11 @@ curl -H "Authorization: Bearer $TOKEN" \
       "closed": 14
     },
     "usageTrend": [
-      {
-        "date": "2025-11-13",
-        "assignments": 8
-      },
-      {
-        "date": "2025-11-12",
-        "assignments": 5
-      }
+      { "date": "2025-11-13", "assignments": 8 },
+      { "date": "2025-11-12", "assignments": 5 }
     ],
     "topAssigners": [
-      {
-        "name": "John Doe",
-        "assignments": 15
-      },
-      {
-        "name": "Jane Smith",
-        "assignments": 12
-      }
+      { "name": "John Doe", "assignments": 15 }
     ]
   },
   "message": "Tag usage statistics retrieved successfully"
@@ -526,40 +279,24 @@ curl -H "Authorization: Bearer $TOKEN" \
 ```
 
 **數據說明 (Data Description)**:
-- **customers**: 使用該標籤的客戶統計
-  - `total`: 總客戶數
-  - `byPlatform`: 按平台分組的客戶數
-- **conversations**: 使用該標籤的對話統計
-  - `total`: 總對話數
-  - `active`: 活躍對話數
-  - `closed`: 已關閉對話數
-- **usageTrend**: 最近 30 天的使用趨勢
-- **topAssigners**: 最活躍的標籤指派者（最近 30 天）
+- **customers**: 使用該標籤的客戶統計（`byPlatform` 只計 `line` 與 `facebook`）
+- **conversations**: 這些客戶的對話統計（`active`、`closed` 依對話狀態）
+- **usageTrend**: 最近 30 天每日指派次數
+- **topAssigners**: 最近 30 天指派次數最多的前 10 名
 
 ---
 
-### GET /:id/customers
+### GET /api/tags/:id/customers
 
-獲取使用該標籤的客戶列表
+獲取使用該標籤的客戶列表（依指派時間新到舊）
 
 **認證 (Authentication)**: JWT 必需
-
-**路徑參數 (Path Parameters)**:
-| 參數 | 類型 | 說明 |
-|------|------|------|
-| `id` | integer | 標籤 ID |
 
 **查詢參數 (Query Parameters)**:
 | 參數 | 類型 | 必需 | 預設值 | 說明 |
 |------|------|------|--------|------|
 | `page` | integer |  | 1 | 頁碼 |
 | `limit` | integer |  | 50 | 每頁筆數（最大 100） |
-
-**請求範例 (Request Example)**:
-```bash
-curl -H "Authorization: Bearer $TOKEN" \
-  "https://your-domain.com/api/tags/1/customers?page=1&limit=20"
-```
 
 **回應範例 (Response Example)**:
 ```json
@@ -570,14 +307,14 @@ curl -H "Authorization: Bearer $TOKEN" \
       {
         "id": 123,
         "platform": "line",
-        "platformUserId": "U1234567890abcdef",
-        "displayName": "John Customer",
-        "avatarUrl": "https://...",
+        "platform_user_id": "U1234567890abcdef",
+        "display_name": "John Customer",
+        "avatar_url": "https://...",
         "email": "john@example.com",
         "phone": "+886912345678",
-        "createdAt": "2025-10-01T10:00:00.000Z",
-        "assignedAt": "2025-11-13T10:00:00.000Z",
-        "assignedBy": "agent-001"
+        "created_at": "2025-10-01T10:00:00.000Z",
+        "assigned_at": "2025-11-13T10:00:00.000Z",
+        "assigned_by": "agent-001"
       }
     ],
     "pagination": {
@@ -591,36 +328,75 @@ curl -H "Authorization: Bearer $TOKEN" \
 }
 ```
 
+`display_name` 優先使用客服設定的自訂名稱（`custom_name`）。
+
+---
+
+### GET /api/tags/:id/conversations
+
+獲取帶有此標籤之客戶的對話列表
+
+**認證 (Authentication)**: JWT 必需
+
+**查詢參數**: `page`（預設 1）、`limit`（預設 20，最大 100）
+
+回應 `data` 為 `{ conversations, pagination: { page, limit, total, totalPages } }`，每筆對話含 `id`、`status`、`channel`、`created_at`、`updated_at`、`customer_name`、`customer_avatar`、`customer_platform`、`assigned_at`、`assigned_by`（`TagConversation`）。
+
+---
+
+##  客戶標籤
+
+### PUT /api/customers/:customerId/tags
+
+以新清單取代客戶的全部標籤
+
+**請求體 (Request Body)**:
+```json
+{ "tagIds": [1, 2, 3] }
+```
+
+**回應範例 (Response Example)**:
+```json
+{
+  "success": true,
+  "data": { "totalTags": 3 },
+  "message": "Successfully set 3 tags for customer"
+}
+```
+
+`tagIds` 不是陣列，或含不存在/未啟用的標籤時回 `422`。客戶不在呼叫者的團隊範圍內時回 `404`。
+
 ---
 
 ##  錯誤碼 (Error Codes)
 
-| 錯誤碼 | HTTP 狀態碼 | 說明 |
-|--------|------------|------|
-| VALIDATION_ERROR | 400 | 驗證失敗（欄位錯誤） |
-| TAG_NOT_FOUND | 404 | 標籤不存在 |
-| PERMISSION_DENIED | 403 | 權限不足 |
-| UNAUTHORIZED | 401 | 未授權（Token 無效或過期） |
-| DUPLICATE_TAG_NAME | 400 | 標籤名稱重複 |
-| INVALID_OPERATION | 400 | 無效的批量操作類型 |
-| INTERNAL_ERROR | 500 | 伺服器內部錯誤 |
+| 情境 | HTTP 狀態碼 | `code` |
+|------|------------|--------|
+| 缺少名稱、標籤 ID 非正整數、建立時 JSON 格式錯誤 | 400 | VALIDATION_ERROR |
+| 未登入或 cookie 無效 | 401 | - |
+| 寫入請求缺少或不符的 CSRF token | 403 | - |
+| 標籤或客戶不存在 | 404 | NOT_FOUND |
+| 建立時名稱重複 | 409 | INTERNAL_ERROR |
+| 顏色格式錯誤、更新時名稱重複、`tagIds` 無效 | 422 | VALIDATION_ERROR（位於 `data.code`） |
+| 伺服器內部錯誤 | 500 | INTERNAL_ERROR |
 
 ### 錯誤回應格式 (Error Response Format)
 
 ```json
 {
   "success": false,
-  "error": {
+  "error": "Validation failed",
+  "data": {
     "code": "VALIDATION_ERROR",
-    "message": "Validation failed",
     "errors": [
       {
-        "field": "name",
-        "message": "Tag name is required"
+        "field": "color",
+        "message": "Invalid color format. Use HEX format (e.g., #FF5733 or #F53)"
       }
     ]
   },
-  "timestamp": "2025-11-13T10:00:00.000Z"
+  "timestamp": "2025-11-13T10:00:00.000Z",
+  "requestId": "req_..."
 }
 ```
 
@@ -631,82 +407,41 @@ curl -H "Authorization: Bearer $TOKEN" \
 ### 範例 1: 創建並管理標籤
 
 ```javascript
+// 寫入請求需帶 cookie 與 CSRF 標頭
+const headers = {
+  'Content-Type': 'application/json',
+  'X-CSRF-Token': csrfToken // 讀自 mcis_csrf cookie
+};
+
 // 1. 創建新標籤
 const createResponse = await fetch('/api/tags', {
   method: 'POST',
-  headers: {
-    'Authorization': `Bearer ${token}`,
-    'Content-Type': 'application/json'
-  },
+  credentials: 'include',
+  headers,
   body: JSON.stringify({
     name: 'urgent',
     color: '#EF4444',
-    description: 'Urgent matters',
-    teamId: 1
+    description: 'Urgent matters'
   })
 });
 const { data: tag } = await createResponse.json();
 
-// 2. 獲取標籤詳情
-const tagResponse = await fetch(`/api/tags/${tag.id}`, {
-  headers: {
-    'Authorization': `Bearer ${token}`
-  }
-});
-
-// 3. 更新標籤
+// 2. 更新標籤
 await fetch(`/api/tags/${tag.id}`, {
   method: 'PUT',
-  headers: {
-    'Authorization': `Bearer ${token}`,
-    'Content-Type': 'application/json'
-  },
+  credentials: 'include',
+  headers,
   body: JSON.stringify({
     description: 'Updated description'
   })
 });
 ```
 
-### 範例 2: 批量管理標籤
-
-```javascript
-// 批量停用不常用的標籤
-await fetch('/api/tags/bulk', {
-  method: 'POST',
-  headers: {
-    'Authorization': `Bearer ${token}`,
-    'Content-Type': 'application/json'
-  },
-  body: JSON.stringify({
-    operation: 'deactivate',
-    tagIds: [5, 6, 7, 8]
-  })
-});
-
-// 批量更新顏色以統一風格
-await fetch('/api/tags/bulk', {
-  method: 'POST',
-  headers: {
-    'Authorization': `Bearer ${token}`,
-    'Content-Type': 'application/json'
-  },
-  body: JSON.stringify({
-    operation: 'update_color',
-    tagIds: [1, 2, 3],
-    data: { color: '#3B82F6' }
-  })
-});
-```
-
-### 範例 3: 獲取標籤統計並生成報表
+### 範例 2: 獲取標籤統計與客戶列表
 
 ```javascript
 // 獲取標籤統計
-const statsResponse = await fetch('/api/tags/1/stats', {
-  headers: {
-    'Authorization': `Bearer ${token}`
-  }
-});
+const statsResponse = await fetch('/api/tags/1/stats', { credentials: 'include' });
 const { data: stats } = await statsResponse.json();
 
 // 生成使用趨勢圖表
@@ -717,9 +452,7 @@ const trendData = stats.usageTrend.map(item => ({
 
 // 獲取使用該標籤的客戶列表
 const customersResponse = await fetch('/api/tags/1/customers?page=1&limit=50', {
-  headers: {
-    'Authorization': `Bearer ${token}`
-  }
+  credentials: 'include'
 });
 const { data: customerData } = await customersResponse.json();
 ```
@@ -730,47 +463,16 @@ const { data: customerData } = await customersResponse.json();
 
 | 項目 | 限制值 | 說明 |
 |------|--------|------|
-| **標籤名稱長度** | 1-50 字符 | 名稱不可為空 |
-| **描述長度** | 最多 500 字符 | 可選欄位 |
-| **顏色格式** | 十六進位色碼 | 例如: #3B82F6 |
-| **批量操作數量** | 最多 100 個標籤 | 一次批量操作 |
+| **標籤名稱** | 不可為空 | 前後空白會被去除 |
+| **名稱唯一性** | 啟用中的標籤之間唯一 | 全局檢查，不分團隊 |
+| **顏色格式** | `#RGB` 或 `#RRGGBB` | 3 位會展開為 6 位並轉大寫 |
 | **客戶列表每頁** | 最多 100 筆 | 預設 50 筆 |
-| **標籤列表每頁** | 最多 100 筆 | 預設 50 筆 |
-| **團隊標籤唯一性** | 團隊內唯一 | 同一團隊不可重複 |
-| **全局標籤唯一性** | 全局唯一 | 全局標籤名稱不可重複 |
-
----
-
-##  版本歷史 (Version History)
-
-### v1.0.0 (2025-11-13)
--  初始版本發布
--  完整 CRUD 操作
--  批量操作支持
--  使用統計和趨勢分析
--  客戶列表查詢
--  團隊範圍和全局標籤支持
--  權限控制和驗證
+| **對話列表每頁** | 最多 100 筆 | 預設 20 筆 |
 
 ---
 
 ##  相關文檔 (Related Documentation)
 
-- [Tag Management Guide](../TAG_MANAGEMENT_GUIDE.md) - 標籤管理完整指南
-- [Messaging API Reference](./MESSAGING_API_REFERENCE.md) - 訊息標籤整合
-- [Team Management Guide](../TEAM_MANAGEMENT_GUIDE.md) - 團隊管理指南
-- [Authentication Guide](../AUTH_GUIDE.md) - 認證和授權指南
-
----
-
-##  支援 (Support)
-
-如有問題或建議，請聯繫：
-- **文檔倉庫**: GitHub Issues
-- **技術支援**: 查看 CLAUDE.md 主要文檔
-
----
-
-**文檔生成日期**: 2025-11-13
-**維護者**: Development Team
-**狀態**:  Production Ready
+- [API Reference](./API_REFERENCE.md) - 認證、回應格式與模組索引
+- [Route Table](./ROUTE_TABLE.md) - 完整端點與驗證要求
+- [tags 模組手冊](../../modules/tags.md)

@@ -1,72 +1,52 @@
-# Monitoring 模組 — 細粒度可觀測性與斷路器
+# Monitoring 模組 — 公開存活檢查
 
 > **位置**: `src/modules/monitoring/`  
-> **角色**: 觀察 Durable Objects、警報、斷路器，是 SRE 的儀表板。
+> **角色**: 一個不觸發 Durable Object 的公開存活檢查端點。
 
 ---
 
 ## 1. 這個模組是什麼？
 
-System 模組看「系統整體生死」，Monitoring 模組看「每個元件的細節」：每個 DO 實例的延遲與錯誤率、活躍警報、斷路器狀態。它讓 SRE 能在事件發生時快速定位。
+Monitoring 模組目前只剩 `handlers/monitoring-main.ts` 的一個端點：`GET /api/monitoring/health`。它只回報 Worker 行程內的 WebSocket 斷路器狀態（`src/services/websocket-circuit-breaker.ts`），刻意不探測任何 DO——這個端點沒有認證，任何人都能反覆呼叫，若觸發 DO 請求就等於把外部流量轉成 DO 帳單。
 
 ## 2. 解決什麼問題？
 
 | 場景 | Monitoring 模組做什麼 |
 |---|---|
-| 系統突然慢，要找哪個 DO 有問題 | `GET /metrics` 看每個實例延遲 |
-| 過載要緊急斷流 | `POST /circuit-breaker/open` |
-| 想看歷史警報 | `GET /alerts/history?limit=N` |
-| 確認分區性能 | `GET /instances/:type` |
+| 外部監控要知道 Worker 是否存活 | `GET /api/monitoring/health` |
+| 斷路器已跳開 | 回 `degraded` + HTTP 207 |
+
+細部指標在其他模組：WebSocket / DO 指標見 [websocket](./websocket.md)（`/api/websocket/metrics` 等，admin），系統健康見 [system](./system.md)。
 
 ## 3. 主要功能
 
-- **健康狀態儀表板**：healthy / degraded / unhealthy 三態
-- **詳細指標**：每端點延遲、錯誤率、連線數、記憶體、運行時間（admin）
-- **活躍警報源**：含 severity、type、age
-- **警報歷史**：分頁查詢、可調 limit
-- **斷路器手動控制**：開 / 重置 / 查狀態（緊急用）
-- **依 DO 類型篩選**：`ConversationRoom` / `UserConnection` / `MessageBroadcaster` 等
+- **存活檢查**：`healthy` / `degraded` 兩態，依斷路器是否為 `OPEN`
 
 ## 4. 操作介面入口
 
-| 介面 | 用途 |
-|---|---|
-| `ApiMonitor.vue` | 端點延遲 / 錯誤率（用 metrics 端點） |
-| `WebSocketMonitoring.vue` | 即時連線指標 |
+無前端頁面直接使用此端點。
 
 ## 5. 主要 API 端點
 
-| 方法 | 路徑 | 用途 |
-|---|---|---|
-| GET | `/api/monitoring/health` | 公開健康 |
-| GET | `/api/monitoring/metrics` | 詳細指標（admin） |
-| GET | `/api/monitoring/alerts` | 活躍警報 |
-| GET | `/api/monitoring/alerts/history?limit=N` | 警報歷史 |
-| POST | `/api/monitoring/health-check` | 手動觸發健康檢查 |
-| GET | `/api/monitoring/circuit-breaker/status` | 斷路器狀態 |
-| POST | `/api/monitoring/circuit-breaker/reset` `/open` | 重置 / 開啟（緊急） |
-| GET | `/api/monitoring/instances/:type` | 依 DO 類型查實例 |
+| 方法 | 路徑 | 驗證 | 用途 |
+|---|---|---|---|
+| GET | `/api/monitoring/health` | 公開 | 存活檢查（斷路器狀態） |
 
 ## 6. 涉及的 Durable Objects
 
-- `MetricsCollectorDO` 與 `metricsMiddleware`（每端點 API 指標收集）已移除（migration v7）；`api-status` 的 `endpoints` 固定為空
-- **`RateLimiterDO`** — middleware 引用，請求節流
+**不使用 DO**（刻意設計，見第 1 節）。
 
 ## 7. 邊界案例與小細節
 
-- **HTTP 207 Multi-Status**：degraded 時回 207，不是 200（標準 SRE 做法）
-- **斷路器是緊急開關**：開啟後立即拒絕請求；只能 admin 操作
-- **健康判定門檻**：≥ 70% 健康 = healthy，30-70% = degraded，< 30% = unhealthy
-- **警報歷史分頁**：metrics response 內最多 20 筆；`?limit=N` 控制
+- **HTTP 207 Multi-Status**：斷路器 `OPEN` 時回 207 與 `status: 'degraded'`，否則 200
+- **斷路器狀態是單一 isolate 的行程內狀態**：不代表所有 Worker isolate
 
 ## 8. 常見疑難
 
 | 症狀 | 排查方向 |
 |---|---|
-| 端點 metrics 都是 0 | 預期行為：API 指標收集已移除，不再有資料來源 |
-| 斷路器跳閘 | 看為何觸發，確認原因排除後再 reset |
-| degraded 一直回不來 | 個別 DO 實例可能還在啟動中 |
+| 回 207 degraded | WebSocket 斷路器跳開；查 `wrangler tail` 找觸發原因 |
 
 ---
 
-**相關模組**：[system](./system.md)、[analytics](./analytics.md)
+**相關模組**：[system](./system.md)、[websocket](./websocket.md)

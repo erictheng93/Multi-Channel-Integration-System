@@ -14,46 +14,33 @@
 | 場景 | Activities 模組做什麼 |
 |---|---|
 | 客戶投訴「某客服改了我的標籤」 | 查 activity log 看誰改的 |
-| 主管想看本週工作量 | `GET /trends` 時間序列 |
-| 老闆想看一週活動熱力圖 | `GET /heatmap` 一覽 |
-| 稽核要求 90 天前資料能刪除 | `POST /cleanup?days=90` |
-| 想看哪些動作最常被執行 | `GET /overview` |
+| 想看哪些動作最常被執行 | `GET /api/activities/overview`（admin） |
+| 某個操作做錯了想復原 | `POST /api/activities/:id/restore`（admin，僅限可逆紀錄） |
 
 ## 3. 主要功能
 
 - **時序日誌**：建立 / 更新 / 刪除 / 登入 / 登出 等動作
 - **角色可見性**：admin 看全部；agent 只看自己的
-- **使用者統計**：個人動作分布
 - **總覽報表**：總數、動作分布、資源分布、role 分布（admin）
-- **趨勢分析**：依日 / 時序列
-- **熱力圖**：星期 × 小時 動作頻率
-- **資源 / 角色維度**：各種統計 endpoint
-- **過期清理**：清掉 N 天前紀錄（admin）
-- **匯出**：CSV / JSON（在 ActivityLog.vue 內整合）
+- **復原**：可逆紀錄可透過 restore 端點還原（見文末）
 
 ## 4. 操作介面入口
 
 | 介面 | 用途 |
 |---|---|
-| `ActivityLog.vue` | 主頁面（時間軸、篩選、匯出） |
+| `ActivityLog.vue` | 主頁面（時間軸、篩選） |
 | `ActivityTimeline.vue` / `ActivityTimelineItem.vue` | 時間軸視圖 |
 | `ActivityDetailPanel.vue` | 單筆詳細展開 |
 | `ActivityFilterPills.vue` / `ActivityPagination.vue` | 篩選與分頁 |
 | `ActivityStatsCards.vue` | 上方統計卡 |
-| `Dashboard.vue` 的 `RecentActivityWidget` / `ActivityFeedCard` | 摘要 |
 
 ## 5. 主要 API 端點
 
-| 方法 | 路徑 | 用途 |
-|---|---|---|
-| GET | `/api/activities` | 列表 + 篩選 + 分頁 |
-| GET | `/api/activities/:id` | 單筆詳細 |
-| GET | `/api/activities/user/:userId/stats` | 個人統計 |
-| GET | `/api/activities/overview` | 總覽（admin） |
-| GET | `/api/activities/trends` | 時序 |
-| GET | `/api/activities/heatmap` | 熱力圖 |
-| GET | `/api/activities/stats/resources` `/roles` `/custom` | 維度統計 |
-| POST | `/api/activities/cleanup` | 過期清理（admin） |
+| 方法 | 路徑 | 驗證 | 用途 |
+|---|---|---|---|
+| GET | `/api/activities` | JWT（非 admin 只看自己的紀錄） | 列表 + 篩選 + 分頁 |
+| GET | `/api/activities/overview` | JWT（handler 限 admin） | 總覽 |
+| POST | `/api/activities/:id/restore` | JWT（handler 依目前角色限 admin） | 復原一筆可逆紀錄 |
 
 ## 6. 涉及的 Durable Objects
 
@@ -66,29 +53,37 @@
 - **details 欄位是 JSON 字串**：複雜內容（如批次結果）序列化後存
 - **沒有 updated_at**：活動是不可變紀錄
 - **resourceId 可為 null**：系統級動作（如備份）沒有單一資源
-- **每個模組都會呼叫 `ActivityService.logActivity()`**：覆蓋率高
 
 ## 8. 常見疑難
 
 | 症狀 | 排查方向 |
 |---|---|
 | Agent 看不到某些紀錄 | 預期行為（只能看自己）；用 admin 帳號驗證 |
-| 紀錄太多查詢變慢 | 跑 `/cleanup` 清舊資料；確認 D1 索引 |
+| 紀錄太多查詢變慢 | 縮小篩選範圍；確認 D1 索引 |
 | 時間對不上 | 全用 UTC ISO 8601；前端要做時區轉換 |
 
 ---
 
 **相關模組**：[auth](./auth.md)（登入登出來源）、[notifications](./notifications.md)（部分動作觸發通知）
 
-## Activity Restore (Phase 1)
-
-The activities module now includes restore infrastructure for future undo support:
+## Activity Restore
 
 - `ActivityCapture` creates reversible activity INSERT statements with `previousState`, `newState`, `restorePolicy`, `restoreHandler`, and `restoredByActivityId` metadata.
-- `RestoreRegistry` maps a `details.restoreHandler` key to a `RestoreHandler` with both `buildMutation()` and `getCurrentState()`.
+- `RestoreRegistry` (`services/restore-registry.ts`) maps a `details.restoreHandler` key to a `RestoreHandler` with both `buildMutation()` and `getCurrentState()`.
 - `POST /api/activities/:id/restore` performs policy validation, permission checks, expiry checks, idempotency checks, mid-air conflict detection, CAS slot acquisition, D1 batch dispatch, and restore-event broadcast.
 
-Phase 1 does not migrate existing write handlers. Records become restorable only after Phase 2 starts writing `details.reversible: true` and a valid `restoreHandler`.
+Write sites that emit reversible logs today:
+
+| Restore handler key | File |
+|---------------------|------|
+| `tag.create`, `tag.update`, `tag.delete` | `src/modules/tags/services/tag-service.ts` |
+| `team.create`, `team.update`, `team.delete` | `src/modules/teams/handlers/team-crud.ts` |
+| `team_member.remove` | `src/modules/teams/services/team-service.ts` |
+| `conversation.assign`, `conversation.unassign`, `conversation.transfer` | `src/modules/conversations/handlers/conversation-assignment.ts` |
+| `customer.update` | `src/modules/customer/handlers/customer-main.ts` |
+| `agent.update` | `src/modules/auth/handlers/auth-main.ts` |
+
+Other keys in the registry have no write site emitting them.
 
 RESTORE logs use the caller from the current JWT context, not the actor from the original activity. This keeps audit attribution clear: the original operation and the restore operation may be performed by different users.
 
@@ -97,17 +92,3 @@ RESTORE logs use the caller from the current JWT context, not the actor from the
 - `null`: not restored.
 - `-1`: restore currently in progress.
 - positive activity id: already restored by that RESTORE activity.
-
-### Phase 2a (handler migrations)
-
-Three high-risk write handlers now emit reversible activity logs:
-
-| Action | File | Restore handler key |
-|--------|------|---------------------|
-| `tag_delete` | `src/modules/tags/services/tag-service.ts` | `tag.delete` |
-| `tag_update` | `src/modules/tags/services/tag-service.ts` | `tag.update` |
-| `team_member_remove` | `src/modules/teams/services/team-service.ts` | `team_member.remove` |
-
-`customer_delete` and `delayed_message_cancel` were deferred. See
-`docs/superpowers/plans/2026-05-26-activity-restore-phase-2a.md`
-section "Scope Adjustments" for the rationale.

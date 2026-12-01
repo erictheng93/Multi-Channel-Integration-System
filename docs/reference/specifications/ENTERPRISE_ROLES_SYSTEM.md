@@ -31,9 +31,9 @@ Agent ───────────────► (受限於團隊角色才
 **核心職責**：
 - 接通新渠道（LINE OA、Facebook 粉專）
 - 建立 / 解散團隊
-- 設定全域延遲訊息預設、自動回覆模板
-- 查看跨團隊報表、稽核日誌
-- 緊急斷流（斷路器）、系統備份還原
+- 設定訊息撤回窗口、自動回覆模板
+- 查看跨團隊報表、活動日誌
+- 系統備份與下載
 - 管理員工帳號的建立與停權
 
 **典型一天**：
@@ -54,13 +54,13 @@ Agent ───────────────► (受限於團隊角色才
 - 監看自己被授權的多個團隊
 - 處理跨組轉移的協調
 - 培訓新進客服（看他們的對話、給回饋）
-- 異常情況覆蓋指派（強制改派）
+- 變更所屬團隊內成員的團隊角色
 
 **典型工作場景**：
-- 售前組客服都在忙，VIP 客戶來訊 → Supervisor 把對話覆蓋指派給專屬窗口
+- 月初調整各組成員的團隊角色
 - 月底審視各組成員效能、與 Lead 討論績效
 
-**權限上限**：被授權團隊內全部可見、可改；無法改系統設定、無法建團隊。
+**權限上限**：可編輯所屬團隊資料與成員；無法改系統設定、無法建團隊，也無法指派或轉移對話（僅 Admin）。
 
 ---
 
@@ -69,18 +69,16 @@ Agent ───────────────► (受限於團隊角色才
 **典型人選**：售前組組長、售後組組長、企業客戶組組長
 
 **核心職責**：
-- 組內對話分派（看哪位 Member 較閒就分過去）
 - 處理 Member 處理不來的疑難對話
 - 組內人員邀請與移除
-- 編輯自己團隊的資料（QR Code、團隊描述）
-- 看組內統計（每位 Member 處理量、平均回應時間）
+- 調整階級低於自己的成員的團隊角色
 
 **典型工作場景**：
-- 早上看 5 個待派對話 → 依專長分給 3 位 Member
-- 下午有客戶投訴 → 把對話轉到自己處理
+- 新人加入 → 把他加進團隊
+- 下午有客戶投訴 → 自己接手回覆
 - 看到新人 Member 處理速度慢 → 私下指導
 
-**權限上限**：自己團隊內可改；其他團隊不可見（除非 Supervisor）。
+**權限上限**：自己團隊內可管理成員；其他團隊的對話不可見（未指派的共用池除外）；對話指派僅 Admin 能做。
 
 ---
 
@@ -89,19 +87,16 @@ Agent ───────────────► (受限於團隊角色才
 **典型人選**：第一線客服人員
 
 **核心職責**：
-- 處理被指派到的對話
-- 接收新訊息、回覆、撤回（在期限內）、貼標籤
+- 處理指派給所屬團隊的對話與未指派的共用池
+- 接收新訊息、回覆、撤回自己發的訊息（在撤回窗口內）、貼標籤
 - 上傳檔案附件給客戶
-- 設定自己的線上狀態（online / busy / away）
-- 必要時請主管轉移
+- 必要時請 Admin 轉移對話
 
 **典型工作場景**：
-- 一上線就把狀態設 online
-- 處理 Lead 派下來的對話
+- 處理所屬團隊的對話
 - 客戶問「上次的訂單編號」→ 全文搜訊息找答案
-- 下班前把狀態切 offline
 
-**權限上限**：只能看 / 改自己被指派的對話；不能指派給別人。
+**權限上限**：只能看 / 回覆所屬團隊的對話與未指派的共用池；不能指派對話。
 
 ---
 
@@ -121,16 +116,16 @@ Agent ───────────────► (受限於團隊角色才
 ## 7. 角色變更場景
 
 ### 新人入職
-1. Admin 用 `POST /api/auth/register` 建帳號（角色：`agent`）
-2. Lead 把新人加進團隊：`POST /api/teams/:id/members`（角色：`member`）
+1. Admin 用 `POST /api/teams/members` 建帳號（角色：`agent`）
+2. Lead 把新人加進團隊：`POST /api/teams/:id/members/batch`（角色：`member`）
 3. 新人首次登入要求改密碼（policy: `must_change`）
 
 ### 升任 Lead
-1. Admin 或現任 Lead 在團隊內用 `PUT /api/teams/:id/members/:agentId` 改 `roleInTeam` 為 `lead`
+1. Admin 或階級更高的成員用 `PUT /api/teams/agent-teams/:agentId/role/:teamId` 改 `roleInTeam` 為 `lead`
 2. 該員下次 token refresh 即生效（無需 logout）
 
 ### 跨組調動
-1. Admin 用 `PUT /api/agents/batch/transfer` 將員工從 A 組移到 B 組
+1. Admin 用 `POST /api/teams/agent-teams/:agentId/join` 加入 B 組，再用 `DELETE /api/teams/agent-teams/:agentId/leave/:teamId` 移出 A 組
 2. 該員失去 A 組所有權限，獲得 B 組權限（依新分配的 `roleInTeam`）
 
 ### 離職
@@ -158,4 +153,3 @@ Agent ───────────────► (受限於團隊角色才
 - [RBAC_DESIGN.md](./RBAC_DESIGN.md) — 完整權限矩陣與 middleware 實作
 - [`docs/modules/auth.md`](../../modules/auth.md) — Auth 模組使用者手冊
 - [`docs/modules/teams.md`](../../modules/teams.md) — Teams 模組
-- [`docs/modules/agents.md`](../../modules/agents.md) — Agents 模組

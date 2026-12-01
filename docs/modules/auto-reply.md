@@ -16,12 +16,13 @@
 | 客戶半夜來訊 | 偵測非營業時間 → 自動回排隊訊息 |
 | 客戶問常見「怎麼退貨」 | 關鍵字命中 → 回退貨 SOP |
 | 新客戶第一次來 | Welcome 規則 → 寄歡迎介紹 |
-| 設「週一到週五 9-18 點」營業 | `POST /schedules` 批次設置 |
-| 想看自動回覆有沒有真的觸發 | `GET /logs` 查日誌 |
+| 設「週一到週五 9-18 點」營業 | `POST /api/auto-reply/schedules` 批次設置 |
+| 想看自動回覆有沒有真的觸發 | `GET /api/auto-reply/logs` 查日誌、`GET /api/auto-reply/stats` 看統計 |
 
 ## 3. 主要功能
 
-- **多種觸發**：keyword、regex、訊息類型、非營業時間、welcome
+- **觸發類型**（`trigger_type`）：`welcome` / `keyword` / `off_hours` / `fallback`
+- **條件類型**：`exact` / `contains` / `regex` / `message_type`
 - **AND / OR 邏輯**：每規則可有多條件，支援「全部命中」或「任一命中」
 - **動作鏈**：每個規則可串接多動作（文字 + 圖 + Flex Message），按 `sortOrder` 執行
 - **營業時間排程**：每週各日獨立設定，支援時區（如 `Asia/Taipei`）
@@ -34,22 +35,25 @@
 
 | 介面 | 用途 |
 |---|---|
-| `AutoReply.vue` | 規則建構（條件 + 動作） |
-| AutoReplySchedules.vue（規劃中） | 營業時間表 |
-| AutoReplyLogs.vue（規劃中） | 觸發日誌 |
+| `AutoReply.vue` | 主頁面：規則建構（`RuleEditor.vue`、`ConditionEditor.vue`、`ActionEditor.vue`） |
+| `ScheduleGrid.vue` | 營業時間表 |
+| `LogTable.vue` / `AutoReplyStats.vue` | 觸發日誌與統計 |
 
 ## 5. 主要 API 端點
 
-| 方法 | 路徑 | 用途 |
-|---|---|---|
-| GET / POST | `/api/auto-reply/rules` | 列表 / 建立 |
-| PUT / DELETE | `/api/auto-reply/rules/:id` | 編輯 / 軟刪 |
-| GET / POST | `/api/auto-reply/schedules` | 取 / 批次 upsert 排程 |
-| GET | `/api/auto-reply/logs` | 觸發稽核 |
+| 方法 | 路徑 | 驗證 | 用途 |
+|---|---|---|---|
+| GET | `/api/auto-reply/rules` | JWT + 團隊成員（`scope=global` 時不需 teamId） | 列表 |
+| POST | `/api/auto-reply/rules` | admin | 建立 |
+| PUT / DELETE | `/api/auto-reply/rules/:id` | admin | 編輯 / 軟刪 |
+| GET | `/api/auto-reply/schedules` | JWT + 團隊成員 | 取排程 |
+| POST | `/api/auto-reply/schedules` | admin | 批次 upsert 排程 |
+| GET | `/api/auto-reply/logs` | JWT + 團隊成員 | 觸發稽核 |
+| GET | `/api/auto-reply/stats` | JWT + 團隊成員 | 觸發統計 |
 
 ## 6. 涉及的 Durable Objects
 
-**不直接使用 DO**。規則在訊息進來時於 Webhook handler 評估，引擎讀 KV 快取。
+**不直接使用 DO**。規則在 LINE 訊息 / follow 事件進來時評估（`src/modules/integrations/handlers/line-message-handler.ts`、`line-follow-handler.ts`），引擎讀 KV 快取。
 
 ## 7. 邊界案例與小細節
 

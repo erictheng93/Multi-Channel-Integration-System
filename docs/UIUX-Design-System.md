@@ -95,7 +95,7 @@
 | 背景底色 | `#F2F2F7` / `#F6F6F9` | `bg-gray-50` / 自定義 | 整體頁面底色，iOS 系統灰 |
 | 卡片背景 | `#FFFFFF` | `bg-white` | 所有內容卡片 |
 | 主要文字 | `#1C1C1E` | `text-gray-900` | 標題、重要資訊（避免純黑 `#000`） |
-| 次要文字 | `#636366`（token `--ui-muted`） | `text-gray-500` | 輔助說明、時間、地點（iOS `#8E8E93` 在白底僅 3.3:1，不符 WCAG AA，僅可用於圖示與裝飾） |
+| 次要文字 | `#58585D`（token `--ui-muted`） | `text-gray-500` | 輔助說明、時間、地點（iOS `#8E8E93` 在白底僅 3.3:1，不符 WCAG AA，僅可用於圖示與裝飾） |
 | 三級文字 | `#AEAEB2` | `text-gray-300` | 佔位符、禁用文字 |
 
 ### 4.2 功能色（語義色）
@@ -208,7 +208,7 @@
 └──────────────┘
 
 - 圖示使用線條風格 SVG（`components/icons/*Icon.vue`），選中時圖示與文字轉為主要強調色（`--ui-accent` `#0066CC`）  
-- 未選中項：`--ui-muted` `#636366`（灰色）  
+- 未選中項：`--ui-muted` `#58585D`（灰色）  
 - 側邊欄可收合為僅顯示圖示（`sidebar-collapsed`），節省桌面版寬度  
 - **行動裝置寬度**：側邊欄改為左側抽屜（`sidebar-mobile` + `sidebar-mobile-open`），由右上角漢堡選單按鈕觸發，開啟時搭配 `mobile-overlay` 遮罩  
 - 子選單使用 `ExpandableNavGroup.vue`，展開/收合狀態各自獨立記憶
@@ -568,7 +568,7 @@ module.exports \= {
 
 4\. 背景：頁面 \#F2F2F7（iOS 系統灰），卡片 \#FFFFFF
 
-5\. 文字：避免純黑，主要 \#1C1C1E，次要 \#636366（WCAG AA）；標題 Bold 大字，輔助 Regular 小灰字
+5\. 文字：避免純黑，主要 \#1C1C1E，次要 \#58585D（`--ui-muted`，WCAG AA）；標題 Bold 大字，輔助 Regular 小灰字
 
 6\. 色彩：強調 \#0066CC（藍，文字與按鈕）、\#34C759（綠，填色）、\#FF9500（橘，填色）、\#FF3B30（紅）；文字一律用 `--ui-*` token 以符合 WCAG AA
 

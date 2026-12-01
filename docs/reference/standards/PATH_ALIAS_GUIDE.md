@@ -1,193 +1,44 @@
-# TypeScript
+# TypeScript 路徑別名指南
 
+後端（`src/`、`shared/`）以 `tsconfig.json` 的 `paths` 定義別名；前端另在 `frontend/vite.config.ts` 定義 `@`（`frontend/src`）與 `@shared`（根目錄 `shared/`）。
 
- TypeScript
+## 可用別名（後端，以 `tsconfig.json` 為準）
 
+| 別名 | 對應路徑 |
+|------|----------|
+| `@/*` | `src/*` |
+| `@modules/*` | `src/modules/*` |
+| `@infrastructure/*` | `src/infrastructure/*` |
+| `@auth/*`、`@conversations/*`、`@teams/*`、`@customer/*`、`@integrations/*`、`@messaging/*`、`@file-management/*`、`@activities/*`、`@notifications/*`、`@qrcode/*`、`@reports/*` | `src/modules/<名稱>/*` |
+| `@shared/*` | `shared/*`（根目錄，不是 `src/shared`） |
 
-| | | |
-|------|---------|------|
-| `@modules` | `src/modules` | |
-| `@shared` | `src/shared` | |
-| `@infrastructure` | `src/infrastructure` | |
+新增別名時只改 `tsconfig.json`，不要在文件中維護另一份清單。
 
+## 規則
 
-| | | |
-|------|---------|------|
-| `@auth` | `src/modules/auth` | |
-| `@conversations` | `src/modules/conversations` | |
-| `@teams` | `src/modules/teams` | |
-| `@customer` | `src/modules/customer` | |
-| `@integrations` | `src/modules/integrations` | |
-| `@real-time` | `src/modules/real-time` | |
-| `@messaging` | `src/modules/messaging` | |
-| `@analytics` | `src/modules/analytics` | |
-| `@file-management` | `src/modules/file-management` | |
-
+- 同一模組內的近距離引用用相對路徑（`./`、`../`）。
+- 跨模組或要往上三層以上（`../../../`）一律改用別名。
+- 由 pre-commit 的 `bun scripts/check-import-paths.ts` 強制：只檢查暫存的 `.ts`/`.tsx`（排除 `.d.ts` 與 `scripts/`），出現三層以上 `../` 的 import 會讓提交失敗，並印出別名建議。
 
 ```typescript
-// -
-import { analyticsService } from '@modules/analytics/services/analytics-core';
-import { logger } from '@shared/utils/logger';
-import { PermissionService } from '@shared/services/permission-service';
-import { AuthHandler } from '@auth/handlers/auth';
-
-// -
-// src/modules/analytics/services/dashboard.ts
-import { AnalyticsCore } from './analytics-core';
-import { MetricsCollector } from './metrics-collector';
-import { DashboardTypes } from '../types/dashboard-types';
-```
-
-
-```typescript
-// -
-import { analyticsService } from '../../../modules/analytics/services/analytics-core';
-import { logger } from '../../../../shared/utils/logger';
-
-// -
-import { logger } from '@shared/utils/logger';
-import { auth } from '../../../modules/auth/services/auth'; //
-```
-
-
-### 1:
-
-```typescript
-// src/modules/teams/services/team-service.ts
-
-//
+// 正確
+import { logger } from '@/utils/logger';
 import { AuthService } from '@auth/services/auth';
-import { ConversationService } from '@conversations/services/conversation-service';
-import { logger } from '@shared/utils/logger';
+import { helper } from './helper';
+
+// 錯誤（會被 pre-commit 擋下）
+import { logger } from '../../../utils/logger';
 ```
 
-### 2:
+## 批次遷移
 
-```typescript
-// src/modules/analytics/services/dashboard.ts
-
-// -
-import { AnalyticsCore } from './analytics-core';
-
-// -
-import { DashboardTypes } from '../types/dashboard-types';
-import { MetricsDefinitions } from '../constants/metrics-definitions';
-
-// -
-import { logger } from '@shared/utils/logger';
-import { MessageService } from '@messaging/services/message-service';
-```
-
-### 3: handlers modules
-
-```typescript
-// src/handlers/analytics-main.ts
-
-//
-import { AnalyticsService } from '@analytics/services/analytics-core';
-import { ReportsService } from '@modules/reports/services/reports-service';
-import { logger } from '@shared/utils/logger';
-```
-
-
-### tsconfig.json
-
-```json
-{
- "compilerOptions": {
- "baseUrl": "./src",
- "paths": {
- "@modules/*": ["modules/*"],
- "@shared/*": ["shared/*"],
- "@analytics/*": ["modules/analytics/*"],
- // ...
- }
- }
-}
-```
-
-### build.js (esbuild )
-
- esbuild Cloudflare Workers
-
+`scripts/migrate-to-path-aliases.ts` 可把相對路徑批次轉成別名，執行前先看其內建的別名對照表是否仍符合 `tsconfig.json`。
 
 ```bash
-
 bunx tsx scripts/migrate-to-path-aliases.ts src/modules/your-module --dry-run
-
-
 bunx tsx scripts/migrate-to-path-aliases.ts src/modules/your-module
-
-
-bunx tsx scripts/migrate-to-path-aliases.ts src/modules
-```
-
-### Pre-commit Hook
-
- pre-commit hook
-
-```bash
-# Hook
-git commit -m "your commit message"
-```
-
-
-```
-
-
- (./ ../)
-
-
- (@modules, @shared )
 ```
 
 ## IDE
 
-### VS Code
-
-VS Code `tsconfig.json`
-
-1. TypeScript
-2.
-3. VS Code
-
-### WebStorm / IntelliJ IDEA
-
-WebStorm
-
-
-### Q:
-
-**A:** VS Code IDE `tsconfig.json`
-
-### Q:
-
-**A:** 1-2
-
-### Q:
-
-**A:**
-
-
-- `src/modules/analytics` (46 )
-- `src/modules/reports` (3 )
-- `src/modules/*` (205 )
-- `src/shared/*` (8 )
-- `src/handlers/*` (14 )
-- `src/middleware/*` (2 )
-
-
-- ****: 337
-- ****: 103
-- ****: 278
-- ****: 44.48%
-
-
-- [TypeScript - Module Resolution](https://www.typescriptlang.org/docs/handbook/module-resolution.html)
-- [esbuild ](https://esbuild.github.io/api/#resolve-extensions)
-- [](../../scripts/migrate-to-path-aliases.ts)
-
----
-
-****: $(date +%Y-%m-%d)
-****: Development Team
+修改 `tsconfig.json` 後，在 VS Code 以「TypeScript: Restart TS Server」重新載入，別名才會生效。

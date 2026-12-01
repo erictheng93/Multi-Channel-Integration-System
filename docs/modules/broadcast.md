@@ -2,7 +2,7 @@
 
 > **位置**: `src/modules/broadcast/`
 > **角色**: 對「被打上特定標籤的客戶」主動推送 LINE 訊息(精準行銷群發),而非全體廣播。
-> **完整規格**: [`docs/development/BROADCAST_MESSAGING_SPEC.md`](../development/BROADCAST_MESSAGING_SPEC.md) — 本文件是使用者導向摘要,設計決策與 Phase 2/3 規劃請看該文件。
+> **完整規格**: [`docs/history/implementation/BROADCAST_MESSAGING_SPEC.md`](../history/implementation/BROADCAST_MESSAGING_SPEC.md) — 本文件是使用者導向摘要,設計決策與 Phase 2/3 規劃請看該文件。
 > **目前實作範圍**: Phase 1(MVP)已完成;Phase 2(Facebook 發送、多標籤 AND/OR、Queue 化、報表頁)尚未實作。
 
 ---
@@ -43,14 +43,15 @@
 | `BroadcastComposeCard.vue` | 選標籤 → 預覽人數 → 輸入內容 → 發送 |
 | `BroadcastHistoryList.vue` | 群發歷史列表(狀態、統計) |
 | `BroadcastDetailModal.vue` | 收件人明細(依 status 過濾) |
-| `stores/broadcasts.ts`(Pinia) | 狀態管理:`fetchPreview`、`createAndSend`、`fetchList`、`fetchDetail`、`fetchRecipients`,以及 `loading`/`previewLoading`/`sending`/`error` 旗標 |
-| `api/broadcasts.ts` | 對應六個後端端點的 API client |
+| `LineQuotaCard.vue` | LINE 月配額顯示與手動刷新 |
+| `stores/broadcasts.ts`(Pinia) | 狀態管理:`fetchPreview`、`createAndSend`、`fetchBroadcasts`、`fetchBroadcast`、`fetchRecipients`,以及 `loading`/`previewLoading`/`sending`/`error` 旗標 |
+| `api/broadcasts.ts` | 對應八個後端端點的 API client |
 
 側邊欄「群發訊息」入口對所有登入使用者顯示(見下方權限規則)。
 
 ## 5. 主要 API 端點
 
-全部掛 `jwtAuth`,路由前綴 `/api/broadcasts`(`src/index.ts:320`)。
+全部掛 `jwtAuth`,路由前綴 `/api/broadcasts`(`src/index.ts:195`)。
 
 | 方法 | 路徑 | 用途 |
 |---|---|---|
@@ -60,6 +61,8 @@
 | GET | `/api/broadcasts` | 歷史列表(分頁) |
 | GET | `/api/broadcasts/:id` | 單筆詳情 |
 | GET | `/api/broadcasts/:id/recipients` | 收件人明細(分頁,可 `?status=` 過濾) |
+| GET | `/api/broadcasts/line-quota` | LINE 月配額快照 |
+| POST | `/api/broadcasts/line-quota/refresh` | 手動刷新 LINE 配額 |
 
 **權限**:任何登入的客服都可群發(2026-10-27 起,不再要求 `lead`/`supervisor`)。受眾依標籤決定,不分客戶所屬團隊。非 admin 只看得到、只能發送自己建立的群發(其他人的回 `404`);admin 看得到全部。
 

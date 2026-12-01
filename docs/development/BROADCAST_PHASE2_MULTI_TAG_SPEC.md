@@ -1,7 +1,7 @@
 # Spec: 群發 Phase 2 — 多標籤受眾（AND / OR）
 
 > **狀態**: Phase 2（多標籤）待實作 ｜ **撰寫**: Claude（2026-07-16）｜ **實作**: Eric ｜ **驗收**: Claude
-> **母文件**: [`BROADCAST_MESSAGING_SPEC.md`](./BROADCAST_MESSAGING_SPEC.md)（Phase 1 全案 spec，含決策 D1–D6）
+> **母文件**: [`BROADCAST_MESSAGING_SPEC.md`](../history/implementation/BROADCAST_MESSAGING_SPEC.md)（Phase 1 全案 spec，已出貨，含決策 D1–D6；現況見 [`docs/modules/broadcast.md`](../modules/broadcast.md)）
 > **前置調查結論**: Phase 1 建表時已預留 `tag_ids`（JSON array）與 `match_mode`（default `'any'`）兩欄（`migrations/0051_add_broadcast_tables.sql`、`src/db/schema.ts:274-275`），**本階段不需任何 schema migration**；`customer_tags(tag_id)` 索引也已存在（`migrations/0018_add_customer_tags_indexes.sql`），**不需新增索引**。缺的只是受眾解析的多標籤查詢、驗證規則鬆綁與前端多選 UI。
 
 ---
@@ -78,7 +78,7 @@
 | 撰寫卡 | `frontend/src/components/broadcast/BroadcastComposeCard.vue:30-47,124` | `<select>` 單選（`selectedTagId: ref(0)`）；**改多選 + AND/OR 切換** |
 | 歷史列表 | `frontend/src/components/broadcast/BroadcastHistoryList.vue` | 目前不顯示標籤；**需加標籤膠囊 + 匹配模式徽章** |
 | 主頁 | `frontend/src/views/BroadcastView.vue` | props 佈線需隨 store 欄位改名微調 |
-| 既有測試 | `tests/modules/broadcast/`（audience-service / broadcast-main / broadcast-service / d1-chunks `.test.ts`） | 後端測試落點；前端測試慣例為 `frontend/src/**/__tests__/*.test.ts`（Vitest） |
+| 既有測試 | `tests/modules/broadcast/`（audience-service / broadcast-main / broadcast-service / d1-chunks `.test.ts`） | 後端測試落點；前端測試與元件同目錄（`*.test.ts`，Vitest） |
 
 ---
 
@@ -256,7 +256,7 @@ const perTag = await this.db
 | `tests/modules/broadcast/audience-service.test.ts` | 擴充 AND/OR/去重/空交集案例 |
 | `tests/modules/broadcast/broadcast-main.test.ts` | 擴充 matchMode/上限/去重驗證案例 |
 | `tests/modules/broadcast/broadcast-service.test.ts` | 擴充 create 寫入 matchMode/去重 tagIds 案例 |
-| `frontend/src/components/broadcast/__tests__/BroadcastComposeCard.test.ts` | 新增（元件測試，Vitest + Testing Library 慣例） |
+| `frontend/src/components/broadcast/BroadcastComposeCard.test.ts` | 擴充（既有元件測試，與元件同目錄；Vitest） |
 
 **不動**：`broadcast-sender-service.ts`、`d1-chunks.ts`、`src/db/schema.ts`、`src/index.ts`、`migrations/`。
 
@@ -283,7 +283,7 @@ const perTag = await this.db
 - create 持久化去重後 `tagIds` JSON 與傳入的 `matchMode`
 - AND 交集 0 人 → `EMPTY_AUDIENCE` 422 不落庫
 
-**前端元件測試（`frontend/src/components/broadcast/__tests__/BroadcastComposeCard.test.ts`）**
+**前端元件測試（`frontend/src/components/broadcast/BroadcastComposeCard.test.ts`）**
 - 多選/移除標籤觸發 preview 事件且 payload 含正確 `tagIds`+`matchMode`
 - 切換 AND/OR 重新觸發 preview
 - 達 10 個上限後不可再選
@@ -350,7 +350,7 @@ const perTag = await this.db
   - 內容：§5.3 的 `BroadcastComposeCard.vue` 全部——多選膠囊、segmented 切換、逐標籤 chips、交集 0 人警告、confirm 文案
   - 驗收：瀏覽器實走「多選→切模式→預覽變化→送出」；0 交集擋送出；上限 10 生效；設計符合 Design System §15 檢查表；無 `.btn*` 重定義（`bun run lint:scoped-btn`）
   - 驗證：`bun run type-check`；元件測試（§7）綠；目視
-  - 檔案：`BroadcastComposeCard.vue`、`frontend/src/components/broadcast/__tests__/BroadcastComposeCard.test.ts`
+  - 檔案：`BroadcastComposeCard.vue`、`frontend/src/components/broadcast/BroadcastComposeCard.test.ts`
 
 - [ ] **P2M-T6. 歷史列表 / 明細的多標籤顯示**
   - 內容：`BroadcastHistoryList.vue` + `BroadcastDetailModal.vue` 標籤膠囊與匹配模式徽章（含已刪標籤 fallback `標籤 #id`）

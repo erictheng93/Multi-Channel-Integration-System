@@ -14,6 +14,7 @@ Run backend and repository-wide commands from the repository root:
 ```powershell
 bun run check
 bun run check:backend
+bun run check:frontend
 bun run test:backend:ci
 bun run deploy
 ```
@@ -22,7 +23,7 @@ Run frontend commands from `frontend/`:
 
 ```powershell
 cd frontend
-bun run check:frontend
+bun run type-check
 bun run build
 bun run test:run
 bun run test:e2e

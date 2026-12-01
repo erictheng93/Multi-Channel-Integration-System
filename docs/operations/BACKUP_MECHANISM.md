@@ -94,7 +94,7 @@ D1 原生支援    wrangler d1 export    無原生增量匯出
 | 業務資料（對話、訊息、客戶、人員、團隊、標籤、設定） | D1 `mcis-db` | 是 | 每日完整匯出 |
 | 檔案索引 `file_attachments` | D1 | 是 | 在 D1 內，隨整庫匯出 |
 | 客戶上傳媒體 | R2 `mcis-files`（254 MB / 536 物件） | **否** | 目前最大的缺口 |
-| 頻道憑證（LINE 等） | KV `credentials:line:*`（以 `JWT_SECRET` 加密） | **否** | 不在 D1，匯出不含 |
+| 頻道憑證（LINE 等） | Worker secrets `LINE_CHANNEL_SECRET`、`LINE_CHANNEL_ACCESS_TOKEN`；D1 `channel_integrations.credentials`（以 `ENCRYPTION_KEY` 加密） | **部分** | D1 欄位隨整庫匯出；Worker secrets 不含 |
 | 工作階段、快取、限流 | KV | 否 | 可再生，不需備份 |
 | Durable Object 儲存 | DO | 否 | 見下方說明 |
 | 程式碼 | Git | 是 | Git 本身 |
@@ -300,7 +300,7 @@ mcis-files
 | 格式 | `.sql.gz` 需先 `gunzip`；`manual/` 與 2026-10-12 之前的物件是純 `.sql` |
 | 新資料庫 ID | 新建的 D1 會有新的 `database_id`，要改 `wrangler.toml` 並重新部署 Worker |
 | 局部還原 | 只還原 `members`、`tags` 或 `assignments` 時，匯入對應的局部備份即可 |
-| 不在備份內的東西 | KV 內的 LINE 憑證、Worker secrets 需另外還原或重新設定 |
+| 不在備份內的東西 | Worker secrets（含 LINE 憑證、`ENCRYPTION_KEY`）需另外重新設定 |
 | 媒體連結 | 檔案索引在 D1 內，隨備份還原；實際檔案在 R2 `mcis-files`，兩者要同時存在才能顯示 |
 | 約束與索引 | 生產庫在 2026-06-17 重建時遺失了多數索引與全部 CHECK 約束；備份是「當下實際狀態」，不會自動補回這些，需另以 `bun run check:migrations` 檢查 |
 
@@ -352,7 +352,7 @@ mcis-files
 | 4 | 備份失敗沒有主動通知 | 只在 GitHub Actions 頁面可見，依賴人工查看 | 中 |
 | 5 | 完整性檢查只驗證有 INSERT | 不能保證資料完整、不能證明可還原 | 中 |
 | 6 | 手動備份缺索引、非一致快照 | 不應當作唯一災難還原來源 | 低 |
-| 7 | KV 憑證與 Worker secrets 不在備份內 | 還原後要重新設定頻道憑證；`JWT_SECRET` 遺失會讓 KV 內加密憑證無法解開 | 中 |
+| 7 | Worker secrets 不在備份內 | 還原後要重新設定頻道 secrets；`ENCRYPTION_KEY` 遺失會讓 `channel_integrations.credentials` 無法解開 | 中 |
 | 8 | 匯出期間對生產 DB 的影響未在本文件驗證 | 目前 DB 小、在低流量時段，尚未觀察到問題；DB 成長後需重新評估 | 低 |
 
 ### 關於 Time Travel
@@ -390,7 +390,7 @@ gh api --paginate "repos/<owner>/<repo>/actions/artifacts?per_page=100" \
 ```
 
 wrangler 沒有「列出物件」的指令，要看某個 key 是否存在只能用 `r2 object get`。
-要列舉全部物件需使用 R2 API 或後台 `GET /api/data/backup`（上限 1000 筆）。
+要列舉全部物件需使用 R2 API 或後台 `GET /api/data/backup`（每個前綴最多 10 頁 × 1000 筆，超過時在 `incompletePrefixes` 回報）。
 
 ---
 

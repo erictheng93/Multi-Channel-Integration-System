@@ -14,20 +14,18 @@
 | 場景 | Tags 模組做什麼 |
 |---|---|
 | 想標出「需要跟進」的對話 | 貼 `待跟進` 標籤 |
-| 業務想知道本月有多少 VIP 來訊 | `GET /:id/customers` 列出帶 VIP 的人 |
-| 標籤名打錯字 | `PUT /:id` 改名（顏色、描述也能改） |
-| 想批次給 50 個對話加標籤 | `POST /bulk` |
-| 查看標籤使用趨勢 | `GET /:id/stats` 看每日指派 |
+| 業務想知道本月有多少 VIP 來訊 | `GET /api/tags/:id/customers` 列出帶 VIP 的人 |
+| 標籤名打錯字 | `PUT /api/tags/:id` 改名（顏色、描述也能改） |
+| 想批次給 50 個對話加標籤 | `POST /api/conversations/bulk`（`add_tags`，conversations 模組） |
+| 查看標籤使用情況 | `GET /api/tags/:id/stats` |
 
 ## 3. 主要功能
 
-- **建立與管理**：團隊範圍標籤、含名稱、顏色、描述
+- **建立與管理**：名稱、顏色、描述；新建標籤一律為全域（`teamId = null`）
 - **顏色標準化**：6 位 hex；3 位自動補成 6 位；無效預設藍 `#3B82F6`
 - **多重指派**：對話與客戶都可貼多個標籤
-- **使用統計**：客戶數、對話數、指派趨勢
-- **批次操作**：一次指派 / 取消多筆
+- **使用統計**：`GET /api/tags/:id/stats`
 - **軟刪除**：`isActive=false` 而非真刪
-- **排程使用統計**：每日指派趨勢、top 指派者
 
 ## 4. 操作介面入口
 
@@ -42,15 +40,15 @@
 
 ## 5. 主要 API 端點
 
+全部需 JWT。標籤列表由 customer 模組的 `GET /api/customers/tags/available` 提供。
+
 | 方法 | 路徑 | 用途 |
 |---|---|---|
-| GET / POST | `/api/tags` | 列表 / 建立 |
-| GET / PUT / DELETE | `/api/tags/:id` | CRUD |
-| GET | `/api/tags/:id/stats` | 詳細使用統計 |
-| GET | `/api/tags/:id/customers` | 帶此標籤的客戶分頁 |
-| GET | `/api/tags/:id/conversations` | 帶此標籤的對話分頁 |
-| POST | `/api/tags/bulk` | 批次指派 / 取消 |
-| GET | `/api/tags/health` | 健康檢查（公開） |
+| POST | `/api/tags` | 建立 |
+| PUT / DELETE | `/api/tags/:id` | 更新 / 軟刪除 |
+| GET | `/api/tags/:id/stats` | 使用統計 |
+| GET | `/api/tags/:id/customers` | 帶此標籤的客戶（依客戶團隊範圍） |
+| GET | `/api/tags/:id/conversations` | 帶此標籤的對話（依對話可見範圍） |
 
 ## 6. 涉及的 Durable Objects
 
@@ -58,18 +56,16 @@
 
 ## 7. 邊界案例與小細節
 
-- **顏色僅接受 hex 格式**：其他格式（rgb / hsl）不支援
+- **顏色僅接受 hex 格式**（`#RGB` / `#RRGGBB`）：其他格式（rgb / hsl）不支援
 - **軟刪除便於稽核**：被刪標籤管理員仍可查；一般 UI 過濾掉
-- **團隊範圍**：`team_id` 可空 → 全域標籤；admin 可看全部
-- **批次部分失敗可回滾**：回傳成功 / 失敗清單，呼叫端可選擇是否補償
-- **每次操作寫 activity log**：CRUD 與批次都會留下稽核痕跡
+- **團隊範圍**：`team_id` 可空 → 全域標籤；新建標籤都是全域
+- **每次操作寫 activity log**：建立 / 更新 / 刪除都經 `ActivityCapture` 留下稽核痕跡
 
 ## 8. 常見疑難
 
 | 症狀 | 排查方向 |
 |---|---|
 | 顏色顯示錯誤 | 檢查是否傳了 3 位 hex（會自動補但要確認） |
-| `conversationCount` = 0 | 已修復 — `getAvailableTags` 子查詢補上 conversationCount |
 | 標籤刪了還在用 | 軟刪除設計，要查 `isActive=false` |
 
 ---

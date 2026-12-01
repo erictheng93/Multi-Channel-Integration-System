@@ -19,7 +19,7 @@ The system uses a **dual role architecture** separating system-level and team-le
 │  │  ┌───────────────┐  │ │  ┌───────────────────────────┐  │ │
 │  │  │ ADMIN │  │ │  │ SUPERVISOR │  │ │
 │  │  │ (Full Access) │  │ │  │  • Update team settings │  │ │
-│  │  └───────┬───────┘  │ │  │  • Manage QR codes │  │ │
+│  │  └───────┬───────┘  │ │  │                    │  │ │
 │  │ │          │ │  │  • All Lead permissions │  │ │
 │  │ ▼          │ │  └─────────────┬─────────────┘  │ │
 │  │  ┌───────────────┐  │ │                │ │ │
@@ -57,30 +57,31 @@ The system uses a **dual role architecture** separating system-level and team-le
 
 | Role | Level | Permissions |
 |------|-------|-------------|
-| **Member** | 1 | View team, members, statistics |
+| **Member** | 1 | View team, members, QR stats |
 | **Lead** | 2 | + Add/update/remove members |
-| **Supervisor** | 3 | + Update team settings, manage QR codes |
+| **Supervisor** | 3 | + Update team settings |
+
+Levels and operation names live in `TEAM_ROLE_HIERARCHY` / `TEAM_PERMISSIONS` (`src/utils/auth.ts`). Which HTTP routes use which role is listed under "API Endpoints with Team Role Protection" below.
 
 ## Multi-Team Support
 
 Agents can belong to **multiple teams** with different roles in each team.
 
-### JWT Caching (Phase 1)
+### JWT Caching
 
-JWT tokens now cache team permissions for 50% reduction in database queries:
+JWT tokens cache team membership so route guards need no extra query (`JWTPayload` in `src/types/index.ts`). `POST /api/auth/refresh` re-reads `agent_teams` and re-encodes these fields, so team changes take effect on the next refresh:
 
 ```typescript
-// JWT Payload Structure
+// JWT Payload Structure (relevant fields)
 {
-  sub: "agent-uuid",
-  role: "agent",
-  teamId: "primary-team-uuid",
-  // NEW: Multi-team cache
-  allowedTeamIds: ["team-1", "team-2", "team-3"],
+  userId: "agent-id",
+  role: "agent",            // 'admin' | 'agent'
+  primaryTeamId: 1,
+  allowedTeamIds: [1, 2, 3],
   teamRoles: {
-    "team-1": "supervisor",
-    "team-2": "lead",
-    "team-3": "member"
+    1: "supervisor",
+    2: "lead",
+    3: "member"
   }
 }
 ```
@@ -89,8 +90,8 @@ JWT tokens now cache team permissions for 50% reduction in database queries:
 
 ```typescript
 // Backend (src/utils/auth.ts)
-hasTeamRole(userPayload, teamId, requiredRole)  // Check role hierarchy
-canPerformTeamOperation(userPayload, teamId, operation)  // Check operation permission
+hasTeamRole(user, teamId, requiredRole)  // Check role hierarchy (admin always true)
+canPerformTeamOperation(user, teamId, operation)  // operation: keyof TEAM_PERMISSIONS
 
 // Frontend (stores/auth.ts)
 authStore.canAccessTeam(teamId) // Check team membership
@@ -145,20 +146,20 @@ The team management UI features a flexible sorting system with both field-based 
 ├─────────────────────────────────────────────────────────────────┤
 │ │
 │  ┌─────────────────────────────────────────────────────────────┐│
-│  │ useListSorting.ts ││
+│  │ frontend/src/composables/useListSorting.ts ││
 │  │ (Core Sorting Logic) ││
 │  ├─────────────────────────────────────────────────────────────┤│
 │  │ ││
-│  │  useListSorting<T>() useSortMode() ││
-│  │  ├─ sortField (reactive) ├─ mode: 'auto'|'custom'││
-│  │  ├─ sortOrder: 'asc'|'desc' ├─ customOrder: string[]││
-│  │  ├─ toggleOrder() ├─ applyCustomOrder() ││
-│  │  ├─ resetToDefault() └─ saveCustomOrder() ││
-│  │  └─ sortItems(items[]) ││
+│  │  useListSorting<T>()        useSortMode() ││
+│  │  ├─ sortState {field,order} ├─ sortMode: 'auto'|'custom'││
+│  │  ├─ setSortField()          ├─ customOrder: string[] ││
+│  │  ├─ toggleSortOrder()       ├─ updateCustomOrder() ││
+│  │  ├─ resetSort()             ├─ clearCustomOrder() ││
+│  │  └─ sortFn(items, getter)   └─ applyCustomOrder() ││
 │  │ ││
 │  │  Pre-configured Hooks: ││
-│  │  ├─ useMemberListSorting() ││
-│  │  └─ useTeamListSorting() ││
+│  │  ├─ useMemberListSorting() / useMemberSortMode() ││
+│  │  └─ useTeamListSorting() / useTeamSortMode() ││
 │  │ ││
 │  └─────────────────────────────────────────────────────────────┘│
 │ │                                  │
@@ -185,10 +186,10 @@ The team management UI features a flexible sorting system with both field-based 
 │  │ localStorage ││
 │  ├─────────────────────────────────────────────────────────────┤│
 │  │ ││
-│  │  team-members-sort-field: "name" ││
-│  │  team-members-sort-order: "asc" ││
-│  │  team-members-sort-mode: "custom" ││
-│  │  team-members-custom-order: ["id1","id2","id3"] ││
+│  │  team-management-member-sort       {field, order} ││
+│  │  team-management-member-sort-mode  mode + custom order ││
+│  │  team-management-team-sort         {field, order} ││
+│  │  team-management-team-sort-mode    mode + custom order ││
 │  │ ││
 │  └─────────────────────────────────────────────────────────────┘│
 │ │
@@ -197,62 +198,32 @@ The team management UI features a flexible sorting system with both field-based 
 
 ### Sort Fields
 
-**Member List:**
-| Field | Label | Description |
-|-------|-------|-------------|
-| `name` | 名稱 | Agent display name |
-| `email` | 電子郵件 | Agent email address |
-| `roleInTeam` | 團隊角色 | Team role (member/lead/supervisor) |
-| `joinedAt` | 加入時間 | Date joined team |
+Default for both lists: `createdAt` descending.
 
-**Team List:**
-| Field | Label | Description |
-|-------|-------|-------------|
-| `name` | 名稱 | Team name |
-| `memberCount` | 成員數 | Number of team members |
-| `createdAt` | 建立時間 | Team creation date |
+**Member List** (`useMemberListSorting`):
+| Field | Label |
+|-------|-------|
+| `createdAt` | 建立時間 |
+| `name` | 名稱 |
+| `email` | Email |
+| `role` | 角色 |
+| `isActive` | 狀態 |
 
-### Usage Example
+**Team List** (`useTeamListSorting`):
+| Field | Label |
+|-------|-------|
+| `createdAt` | 建立時間 |
+| `name` | 名稱 |
+| `memberCount` | 成員數 |
+| `isActive` | 狀態 |
 
-```vue
-<script setup lang="ts">
-import { useMemberListSorting, useSortMode } from '@/composables/useListSorting'
+### Usage
 
-// Field-based sorting
-const { sortField, sortOrder, toggleOrder, sortItems } = useMemberListSorting()
-
-// Custom order mode
-const { mode, customOrder, applyCustomOrder } = useSortMode('team-members')
-
-// Apply sorting
-const sortedMembers = computed(() => {
-  if (mode.value === 'custom') {
-    return applyCustomOrder(members.value)
-  }
-  return sortItems(members.value)
-})
-</script>
-
-<template>
-  <SortDropdown
-    :fields="sortFields"
-    :current-field="sortField"
-    :current-order="sortOrder"
-    :is-custom-mode="mode === 'custom'"
-    @field-change="sortField = $event"
-    @order-toggle="toggleOrder"
-    @reset="mode = 'auto'"
-  />
-
-  <VueDraggable v-model="members" @end="saveCustomOrder">
-    <MemberCard v-for="member in sortedMembers" :key="member.id" />
-  </VueDraggable>
-</template>
-```
+The hooks are wired up in `frontend/src/composables/team-management/useTeamManagementController.ts` and consumed by `MemberListSection.vue` / `TeamListSection.vue` (`SortDropdown` + `VueDraggable` from `vue-draggable-plus`).
 
 ## Member Deletion
 
-When deleting a team member, the system performs comprehensive foreign key cleanup:
+`DELETE /api/teams/members/:memberId` (and `bulk-delete`) **hard-deletes** the agent via `MemberService.hardDeleteMember()` (`src/modules/teams/services/member-service.ts`), after cleaning up foreign key references. Main steps (the method's doc comment lists all of them, including reports, channel integrations and customer feedback):
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
@@ -267,41 +238,45 @@ When deleting a team member, the system performs comprehensive foreign key clean
 │ │                                                       │
 │ ├─── fileAttachments ────────► SET uploadedBy=null │
 │ │                                                       │
-│ ├─── tags ───────────────────► SET createdBy='deleted'  │
+│ ├─── tags ───────────────────► SET createdBy='deleted-user'│
 │ │                                                       │
-│ ├─── customerTags ───────────► SET assignedBy='deleted' │
+│ ├─── customerTags ───────────► SET assignedBy='deleted-user'│
 │ │                                                       │
-│ ├─── conversationTags ───────► SET assignedBy='deleted' │
+│ ├─── conversationTags ───────► SET assignedBy='deleted-user'│
 │ │                                                       │
-│ ├─── conversationTransfers ──► SET fields to null │
+│ ├─── conversationTransfers ──► SET transferredBy='deleted-user'│
 │ │                                                       │
 │ ├─── activities ─────────────► SET userId='deleted-user'│
 │ │                                                       │
-│ └─── agent_teams ────────────► DELETE (after all above) │
+│ └─── agent_teams ────────────► cascade on agent delete │
 │ │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
 ## API Endpoints with Team Role Protection
 
+`requireTeamRole()` (admin bypasses); see `docs/reference/api/ROUTE_TABLE.md` §3 for every teams route.
+
 ### Protected by `lead` role:
-- `PUT /api/teams/:id/members/:agentId` - Update member role
-- `DELETE /api/teams/:id/members/:agentId` - Remove member
-- `POST /api/teams/:id/members` - Add member
+- `POST /api/teams/:id/members/batch` - Add members
+- `POST /api/teams/:id/members/bulk-remove` - Remove members
+- `DELETE /api/teams/agent-teams/:agentId/leave/:teamId` - Remove from team (handler also checks rank)
+- `PUT /api/teams/agent-teams/:agentId/role/:teamId` - Change team role (only for members ranked below the caller)
+- `PUT /api/teams/agent-teams/:agentId/primary/:teamId` - Change primary team
 
 ### Protected by `supervisor` role:
 - `PUT /api/teams/:id` - Update team settings
-- `POST /api/teams/:id/qr-code` - Generate QR code
-- `PUT /api/teams/:id/qr-codes/:qrCodeId/deactivate` - Deactivate QR code
+
+Creating / deleting teams, generating the LIFF QR code (`POST /api/teams/:id/qr-code/liff`) and all `/api/teams/members*` account management are admin-only.
 
 ## Key Files
 
 | File | Purpose |
 |------|---------|
-| `src/middleware/auth.ts` | `requireTeamRole()`, `requireTeamPermission()` middleware |
+| `src/middleware/auth.ts` | `requireTeamRole()`, `requireTeamAccess()`, `requireTeamPermission()` middleware |
 | `src/utils/auth.ts` | `TEAM_ROLE_HIERARCHY`, `TEAM_PERMISSIONS`, helper functions |
 | `src/modules/teams/services/member-service.ts` | Member CRUD with FK cleanup |
-| `frontend/src/composables/useListSorting.ts` | Sorting composable with drag-and-drop |
+| `frontend/src/composables/useListSorting.ts` | Sorting and custom-order composables |
 | `frontend/src/components/ui/SortDropdown.vue` | Sort field/order selector UI |
 | `frontend/src/components/team/MemberListSection.vue` | Member list with sorting |
 | `frontend/src/components/team/TeamListSection.vue` | Team list with sorting |
