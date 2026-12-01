@@ -42,9 +42,11 @@ App「MCIS」（Seller In House System）是我們自行開發的客服工作台
 - 不將自動訊息偽裝為人工訊息。
 - 聊天資料僅用於回覆買家，並遵守 Shopee 資料保護政策；不申請買家 PII。
 
-申請開通的商店 ID：<shop_id>
+申請開通的商店：傑群工業補給站｜3M經銷商（Shop ID 254500366，台灣）
+Live Partner ID：2055612
+（本店由主帳號 1480832 授權；2026/12/01 已有 get_shop_info 等 API 呼叫紀錄）
 
 謝謝。
 ```
 
-`<shop_id>` 取自正式授權回跳網址的 `shop_id` 參數。
+Shop ID 取自正式授權（2026-12-01，主帳號授權回傳的 `shop_id_list`）。
