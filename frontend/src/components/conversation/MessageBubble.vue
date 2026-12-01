@@ -4,8 +4,8 @@
     :class="{
       'message-outgoing': isOutgoing,
       'message-incoming': !isOutgoing,
-      'message-delivered': delivered && isOutgoing,
-      'message-failed': !delivered && isOutgoing,
+      'message-delivered': isOutgoing && messageStatus !== MESSAGE_STATUS.FAILED,
+      'message-failed': isOutgoing && messageStatus === MESSAGE_STATUS.FAILED,
       'message-image': actualMessageType === 'image' && !isRecalledMessage,
       'message-file': actualMessageType === 'file',
       'message-recalled': isRecalledMessage,
@@ -469,11 +469,7 @@
 
         <!--  Sent/Delivered状态 -->
         <CheckIcon
-          v-else-if="
-            messageStatus === MESSAGE_STATUS.SENT ||
-              messageStatus === MESSAGE_STATUS.DELIVERED ||
-              delivered
-          "
+          v-else-if="messageStatus === MESSAGE_STATUS.SENT || messageStatus === MESSAGE_STATUS.DELIVERED"
           class="status-delivered"
           title="已送达"
         />
@@ -580,7 +576,6 @@
 
   interface Props {
     message: Message
-    delivered?: boolean
     showSender?: boolean
     /** Agent signature on an outgoing bubble; the list passes false inside a group so it shows once */
     showAttribution?: boolean
@@ -592,7 +587,6 @@
   }
 
   const props = withDefaults(defineProps<Props>(), {
-    delivered: true,
     showSender: false,
     showAttribution: true,
     showMeta: true,

@@ -96,7 +96,6 @@
                 { 'message-new': isNewMessage((virtualItems[virtualItem.index]?.data as Message).id) }
               ]"
               :message="virtualItems[virtualItem.index]?.data as Message"
-              :delivered="true"
               :show-attribution="!continuesGroup(virtualItem.index)"
               :show-meta="!continuesGroup(virtualItem.index + 1)"
               @copy="$emit('messageCopy', $event)"

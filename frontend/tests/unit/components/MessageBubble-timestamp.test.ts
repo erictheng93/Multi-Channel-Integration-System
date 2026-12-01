@@ -34,7 +34,7 @@ describe('MessageBubble - Timestamp Display', () => {
   })
 
   const renderTime = (message: Message): string => {
-    wrapper = mount(MessageBubble, { props: { message, delivered: true } })
+    wrapper = mount(MessageBubble, { props: { message } })
     // ICU versions differ on the separator between date and time (space vs thin space)
     return wrapper.find('.message-time').text().replace(/\s+/g, ' ')
   }

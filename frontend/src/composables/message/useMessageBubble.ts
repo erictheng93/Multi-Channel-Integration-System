@@ -20,7 +20,6 @@ import { useMessageContent } from './useMessageContent'
  */
 export interface MessageBubbleProps {
   message: Message
-  delivered?: boolean
   showSender?: boolean
   uploadProgress?: number
   attachmentUrl?: string
@@ -48,7 +47,6 @@ export interface MessageBubbleProps {
  * ```typescript
  * const props = ref({
  * message: myMessage,
- * delivered: true,
  * showSender: true
  * })
  *

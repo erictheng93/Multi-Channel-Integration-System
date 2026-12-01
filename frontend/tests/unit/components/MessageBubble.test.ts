@@ -46,7 +46,6 @@ describe('MessageBubble Component Integration', () => {
             senderType: 'customer',
             content: 'Hello from customer'
           }),
-          delivered: true,
           showSender: true
         }
       })
@@ -66,7 +65,6 @@ describe('MessageBubble Component Integration', () => {
             senderType: 'agent',
             content: 'Hello from agent'
           }),
-          delivered: true,
           showSender: true
         }
       })
@@ -93,9 +91,9 @@ describe('MessageBubble Component Integration', () => {
       const wrapper = mount(MessageBubble, {
         props: {
           message: createMessage({
-            senderType: 'agent'
-          }),
-          delivered: false
+            senderType: 'agent',
+            deliveryStatus: 'failed'
+          })
         }
       })
 
@@ -478,15 +476,15 @@ describe('MessageBubble Component Integration', () => {
       const wrapper = mount(MessageBubble, {
         props: {
           message: createMessage({
-            senderType: 'agent'
-          }),
-          delivered: false
+            senderType: 'agent',
+            deliveryStatus: 'failed'
+          })
         }
       })
 
       expect(wrapper.classes()).toContain('message-failed')
 
-      await wrapper.setProps({ delivered: true })
+      await wrapper.setProps({ message: createMessage({ senderType: 'agent', deliveryStatus: 'delivered' }) })
 
       expect(wrapper.classes()).toContain('message-delivered')
       expect(wrapper.classes()).not.toContain('message-failed')
@@ -558,7 +556,6 @@ describe('MessageBubble Component Integration', () => {
             senderType: 'customer',
             timestamp: new Date('2024-01-15T10:00:00Z')
           }),
-          delivered: true,
           showSender: true
         }
       })

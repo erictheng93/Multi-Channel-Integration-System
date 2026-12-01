@@ -329,17 +329,18 @@ describe('MessageBubble.vue', () => {
     })
 
     it('applies message-delivered class for delivered outgoing messages', () => {
-      const wrapper = mountBubble({ senderType: 'agent' }, { delivered: true })
+      const wrapper = mountBubble({ senderType: 'agent', deliveryStatus: 'delivered' })
       expect(wrapper.classes()).toContain('message-delivered')
     })
 
-    it('applies message-failed class for non-delivered outgoing messages', () => {
-      const wrapper = mountBubble({ senderType: 'agent' }, { delivered: false })
+    it('applies message-failed class when the delivery status is failed', () => {
+      const wrapper = mountBubble({ senderType: 'agent', deliveryStatus: 'failed' })
       expect(wrapper.classes()).toContain('message-failed')
+      expect(wrapper.classes()).not.toContain('message-delivered')
     })
 
     it('does not apply delivered/failed classes for incoming messages', () => {
-      const wrapper = mountBubble({ senderType: 'customer' }, { delivered: false })
+      const wrapper = mountBubble({ senderType: 'customer', deliveryStatus: 'failed' })
       // incoming messages should not have message-failed
       expect(wrapper.classes()).not.toContain('message-failed')
       expect(wrapper.classes()).not.toContain('message-delivered')
@@ -469,9 +470,21 @@ describe('MessageBubble.vue', () => {
     it('shows delivered check icon for delivered messages', () => {
       const wrapper = mountBubble(
         { senderType: 'agent', deliveryStatus: 'delivered' },
-        { delivered: true },
       )
       expect(wrapper.find('.status-delivered').exists()).toBe(true)
+    })
+
+    // Regression: the list always rendered bubbles as delivered, so a failed send (e.g. Shopee
+    // 「尚未開通」) showed ✓ and hid the reason and retry button.
+    it('shows ✗, the server reason and retry for a failed send, never ✓', () => {
+      const wrapper = mountBubble({
+        senderType: 'agent',
+        deliveryStatus: 'failed',
+        metadata: { error: '尚未開通 Shopee Chat API 發訊權限' },
+      })
+      expect(wrapper.find('.status-failed-wrapper').exists()).toBe(true)
+      expect(wrapper.find('.failed-reason').text()).toBe('尚未開通 Shopee Chat API 發訊權限')
+      expect(wrapper.find('.status-delivered').exists()).toBe(false)
     })
 
     it('shows failed icon for failed delivery status', () => {
@@ -481,7 +494,6 @@ describe('MessageBubble.vue', () => {
           deliveryStatus: 'failed',
           status: 'failed',
         },
-        { delivered: false },
       )
       const failedWrapper = wrapper.find('.status-failed-wrapper')
       expect(failedWrapper.exists()).toBe(true)
@@ -494,7 +506,6 @@ describe('MessageBubble.vue', () => {
           deliveryStatus: 'failed',
           status: 'failed',
         },
-        { delivered: false },
       )
       const retryBtn = wrapper.find('.retry-btn')
       expect(retryBtn.exists()).toBe(true)
