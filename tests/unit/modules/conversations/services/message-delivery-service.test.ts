@@ -55,6 +55,9 @@ vi.mock('@/db/drizzle-factory', () => ({
   })),
 }));
 
+const shopeeMocks = vi.hoisted(() => ({ sendShopeeReply: vi.fn() }));
+vi.mock('@/modules/integrations/services/shopee/shopee-chat-sender', () => shopeeMocks);
+
 vi.mock('@/utils/line', () => ({
   pushLineMessage: dbMocks.pushLineMessage,
   sendLineReply: dbMocks.sendLineReply,
@@ -198,26 +201,41 @@ describe('MessageDeliveryService.deliver', () => {
     }));
   });
 
-  it('fails a Shopee reply with the not-enabled message and makes no platform call', async () => {
-    dbMocks.selectResults = [
-      makeMessage({ deliveryStatus: 'pending' }),
-      [{ conversation: { id: 'conv-1', customerId: 'customer-1' }, customer: { id: 'customer-1', platform: 'shopee', platformUserId: 'shopee-user-1' } }],
-    ];
-    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+  const shopeeConversation = () => [{
+    conversation: { id: 'conv-1', customerId: 'customer-1' },
+    customer: { id: 'customer-1', platform: 'shopee', platformUserId: '254500366:176517475' },
+  }];
+
+  it('fails a Shopee reply with the sender error (e.g. Chat API not granted) and never touches LINE', async () => {
+    dbMocks.selectResults = [makeMessage({ deliveryStatus: 'pending' }), shopeeConversation()];
+    shopeeMocks.sendShopeeReply.mockResolvedValue({ sent: 0, total: 1, platformMessageId: null, error: '尚未開通 Shopee Chat API 發訊權限' });
 
     await new MessageDeliveryService(makeEnv()).deliver('msg-1');
 
+    expect(shopeeMocks.sendShopeeReply).toHaveBeenCalledWith(expect.anything(), '254500366:176517475', expect.objectContaining({ images: [], unsupportedFiles: [] }));
     expect(dbMocks.pushLineMessage).not.toHaveBeenCalled();
-    expect(fetchSpy).not.toHaveBeenCalled();
     expect(dbMocks.updateSet).toHaveBeenCalledWith(expect.objectContaining({
       isSent: false,
       deliveryStatus: 'failed',
+      platformMessageId: null,
       metadata: expect.stringContaining('尚未開通 Shopee Chat API 發訊權限'),
     }));
     expect(dbMocks.broadcastMessageEvent).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ deliveryStatus: 'failed', isSent: false }),
     }));
-    fetchSpy.mockRestore();
+  });
+
+  it('marks a Shopee reply sent with the namespaced Shopee message id', async () => {
+    dbMocks.selectResults = [makeMessage({ deliveryStatus: 'pending' }), shopeeConversation()];
+    shopeeMocks.sendShopeeReply.mockResolvedValue({ sent: 1, total: 1, platformMessageId: 'shopee:254500366:m-9' });
+
+    await new MessageDeliveryService(makeEnv()).deliver('msg-1');
+
+    expect(dbMocks.updateSet).toHaveBeenCalledWith(expect.objectContaining({
+      isSent: true,
+      deliveryStatus: 'sent',
+      platformMessageId: 'shopee:254500366:m-9',
+    }));
   });
 
   it('stamps first_response_at with the message time once the platform accepted the reply', async () => {

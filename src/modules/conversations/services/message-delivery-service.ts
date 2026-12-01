@@ -10,7 +10,7 @@ import { createDbClient, type Database } from '@/db/drizzle-factory';
 import { and, eq, gt, isNotNull, inArray } from 'drizzle-orm';
 import { messages, conversations, customers, fileAttachments } from '@/db/schema';
 import type { Bindings } from '@/types';
-import { SHOPEE_SEND_NOT_ENABLED_ERROR } from '@/modules/integrations/services/shopee/shopee-types';
+import { sendShopeeReply } from '@/modules/integrations/services/shopee/shopee-chat-sender';
 import type { LineReplyMessage } from '@/types';
 import { WebSocketBroadcastService } from '@/services/websocket-broadcast-service';
 import { nowISO, nowMs } from '@/utils/timestamp';
@@ -372,10 +372,31 @@ export class MessageDeliveryService {
           errorMessage = lineError instanceof Error ? lineError.message : 'LINE API error';
           log.error('LINE API error', {}, lineError instanceof Error ? lineError : String(lineError));
         }
-      } else if (customer.platform === 'shopee') {
-        // Shopee Chat API send permission not granted yet: fail visibly, never retried.
-        errorMessage = SHOPEE_SEND_NOT_ENABLED_ERROR;
-        log.warn('Shopee send not enabled', { messageId });
+      } else if (customer.platform === 'shopee' && customer.platformUserId) {
+        // Until the Chat API is granted Shopee answers with a permission error, shown as SHOPEE_SEND_NOT_ENABLED_ERROR.
+        const attachmentsData = attachmentIds.length > 0
+          ? await this.db.select().from(fileAttachments).where(inArray(fileAttachments.id, attachmentIds))
+          : [];
+        // Same "file-only caption" rule as LINE: a caption that only names the attachment is not sent as text.
+        const isFileOnlyContent = !!content && (
+          /^Sent a file:\s*.+$/i.test(content) || /^Sent \d+ files$/i.test(content) ||
+          /^\[(?:檔案|圖片)\]\s*.+$/.test(content) || /^📎\s*.+$/.test(content)
+        );
+        const result = await sendShopeeReply(this.bindings, customer.platformUserId, {
+          text: isFileOnlyContent && attachmentsData.length > 0 ? undefined : content ?? undefined,
+          images: attachmentsData
+            .filter(a => a.mimeType?.startsWith('image/'))
+            .map(a => ({ r2Key: a.r2Key, filename: a.filename, mimeType: a.mimeType })),
+          unsupportedFiles: attachmentsData.filter(a => !a.mimeType?.startsWith('image/')).map(a => a.filename),
+        });
+        if (attachmentsData.length < attachmentIds.length) {
+          result.error ??= `附件未找到: 請求了 ${attachmentIds.length} 個附件，找到 ${attachmentsData.length} 個`;
+        }
+        isSent = result.sent > 0;
+        deliveryStatus = result.sent === 0 ? 'failed' : result.sent < result.total || result.error ? 'partial' : 'sent';
+        platformMessageId = isSent ? (result.platformMessageId ?? `shopee_${nowMs()}`) : null;
+        errorMessage = result.error;
+        if (errorMessage) {log.warn('Shopee send incomplete', { messageId, sent: result.sent, total: result.total, errorMessage });}
       } else {
         // ponytail: LINE is the only outbound sender; add a branch here when Facebook sending lands.
         errorMessage = `尚未支援發送到此平台（${customer.platform}）`;

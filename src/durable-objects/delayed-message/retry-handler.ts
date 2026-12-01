@@ -9,6 +9,7 @@
 import type { Bindings } from '../../types';
 import { nowISO, nowMs } from '@/utils/timestamp';
 import { SHOPEE_SEND_NOT_ENABLED_ERROR } from '@/modules/integrations/services/shopee/shopee-types';
+import { sendShopeeReply } from '@/modules/integrations/services/shopee/shopee-chat-sender';
 import type { PendingMessage, SendResult, SchedulerLogger, SchedulerMetrics } from './types';
 
 // ---------------------------------------------------------------------------
@@ -173,7 +174,14 @@ export async function sendToPlatform(
     return sendFacebookMessage(message, env, logger);
   }
   if (message.platform === 'shopee') {
-    throw new NonRetryableSendError(SHOPEE_SEND_NOT_ENABLED_ERROR);
+    const result = await sendShopeeReply(env, message.recipientPlatformId, { text: message.content, images: [], unsupportedFiles: [] });
+    if (result.sent > 0) {return true;}
+    // No permission / dead authorization will not fix itself on retry; anything else goes through the retry loop.
+    if (result.error === SHOPEE_SEND_NOT_ENABLED_ERROR || result.error?.includes('授權')) {
+      throw new NonRetryableSendError(result.error);
+    }
+    logger.warn('Shopee send failed', { messageId: message.id, error: result.error });
+    return false;
   }
   throw new Error(`Unsupported platform: ${message.platform}`);
 }

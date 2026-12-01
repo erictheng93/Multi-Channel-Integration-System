@@ -6,6 +6,9 @@ import {
   sendToPlatform,
 } from '@/durable-objects/delayed-message/retry-handler';
 import type { PendingMessage, SchedulerLogger } from '@/durable-objects/delayed-message/types';
+
+const shopeeMocks = vi.hoisted(() => ({ sendShopeeReply: vi.fn() }));
+vi.mock('@/modules/integrations/services/shopee/shopee-chat-sender', () => shopeeMocks);
 import type { Bindings } from '@/types';
 
 const mockFetch = vi.fn();
@@ -108,8 +111,9 @@ describe('DelayedMessageScheduler platform delivery', () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
-  it('fails a Shopee delayed message permanently on the first attempt: no HTTP, no backoff', async () => {
+  it('fails a Shopee delayed message permanently when the Chat API is not granted: no backoff', async () => {
     vi.useFakeTimers();
+    shopeeMocks.sendShopeeReply.mockResolvedValue({ sent: 0, total: 1, platformMessageId: null, error: '尚未開通 Shopee Chat API 發訊權限' });
     const message = makeMessage({ platform: 'shopee' });
     const put = vi.fn();
     const deps = {

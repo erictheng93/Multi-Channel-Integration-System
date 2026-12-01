@@ -156,6 +156,43 @@ export async function getShopInfo(cfg: ShopeeAppConfig, accessToken: string, sho
   };
 }
 
+// shortcut: the SellerChat docs are permission-gated until the Chat API is granted ("You have no permission of this
+// document"), so the fields below follow Shopee's public v2 SDK conventions. Verify against the docs once granted.
+export type ShopeeChatMessage = { type: 'text'; text: string } | { type: 'image'; imageUrl: string };
+
+/** Sends one chat message to a buyer; returns Shopee's message id when it reports one. */
+export async function sendChatMessage(
+  cfg: ShopeeAppConfig,
+  shop: { accessToken: string; shopId: number },
+  toId: number,
+  message: ShopeeChatMessage,
+): Promise<string | undefined> {
+  const content = message.type === 'text' ? { text: message.text } : { image_url: message.imageUrl };
+  const body = await call(
+    await signedUrl(cfg, '/api/v2/sellerchat/send_message', shop),
+    postJson({ to_id: toId, message_type: message.type, content }),
+  );
+  const id = (body.response as Record<string, unknown> | undefined)?.message_id;
+  return typeof id === 'string' || typeof id === 'number' ? String(id) : undefined;
+}
+
+/** Uploads an image for chat; returns the Shopee-hosted URL to send with message_type 'image'. */
+export async function uploadChatImage(
+  cfg: ShopeeAppConfig,
+  shop: { accessToken: string; shopId: number },
+  file: Blob,
+  filename: string,
+): Promise<string> {
+  const form = new FormData();
+  form.append('file', file, filename);
+  const body = await call(await signedUrl(cfg, '/api/v2/sellerchat/upload_image', shop), { method: 'POST', body: form });
+  const url = (body.response as Record<string, unknown> | undefined)?.url;
+  if (typeof url !== 'string' || !url) {
+    throw new ShopeeApiError('invalid_upload_response', 200, typeof body.request_id === 'string' ? body.request_id : undefined);
+  }
+  return url;
+}
+
 /** Seller authorization link; Shopee echoes `state` back to `redirectUri` with `code` and `shop_id`. */
 export function buildAuthorizationUrl(cfg: ShopeeAppConfig, redirectUri: string, state: string): string {
   const params = new URLSearchParams({
