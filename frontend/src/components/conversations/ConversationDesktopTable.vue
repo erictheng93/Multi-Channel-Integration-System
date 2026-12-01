@@ -359,12 +359,17 @@ const formatFull = (date?: Date | number | string) => {
 .conversation-row:focus-visible {
   outline: none;
   background: color-mix(in srgb, var(--section-hue) 7%, var(--ui-surface));
-  box-shadow: inset 3px 0 0 var(--section-hue);
+  box-shadow: inset 0 0 0 2px var(--section-hue);
 }
 
 .conversation-row.is-selected {
   background: color-mix(in srgb, var(--section-hue) 8%, var(--ui-surface));
   box-shadow: var(--ui-sel-ring);
+}
+
+/* Selected + keyboard-focused: keep the focus ring (selected rule above would otherwise win). */
+.conversation-row.is-selected:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--section-hue), var(--ui-sel-ring);
 }
 
 /* Unread is ONE signal: the count badge beside the name, with the name and message set heavier. No rail, no wash. */
