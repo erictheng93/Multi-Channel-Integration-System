@@ -52,7 +52,7 @@ enabled = true
 [triggers]
 # scheduled() dispatches on event.cron; each entry runs exactly one kind of work:
 #   "*/5 * * * *"      reminders, reports, realtime metrics, message rollup
-#   "0 18 * * *"       nightly self-heal only (UTC 18:00 = Taipei 02:00); NIGHTLY_HEAL_CRON in src/runtime/worker-handlers.ts
+#   "0 18 * * *"       nightly self-heal + Shopee token keep-alive (UTC 18:00 = Taipei 02:00); NIGHTLY_HEAL_CRON in src/runtime/worker-handlers.ts
 #   "0 0,4,8,10 * * *" LINE quota poll + low-quota alerts only (Taipei 08:00/12:00/16:00/18:00);
 #                      LINE_QUOTA_CRON in src/modules/broadcast/services/line-quota-monitor-service.ts
 crons = ["*/5 * * * *", "0 18 * * *", "0 0,4,8,10 * * *"]

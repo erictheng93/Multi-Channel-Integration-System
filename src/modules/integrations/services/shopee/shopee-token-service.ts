@@ -8,8 +8,16 @@ import { createDbClient } from '@/db/drizzle-factory';
 import { getEncryptionService, type EncryptedData } from '@/services/encryption-service';
 import { DistributedLockService } from '@/services/distributed-lock-service';
 import { ShopeeApiError, refreshAccessToken, shopeeAppConfig } from './shopee-api-client';
-import { findShopeeChannelByShopId, saveShopeeCredentials, updateShopeeChannelConfig } from './shopee-channel-repository';
+import {
+  findShopeeChannelByShopId,
+  listRefreshableShopeeShopIds,
+  saveShopeeCredentials,
+  updateShopeeChannelConfig,
+} from './shopee-channel-repository';
+import { createContextLogger } from '@/utils/logger';
 import type { ShopeeChannelCredentials } from './shopee-types';
+
+const log = createContextLogger('ShopeeToken');
 
 /** Refresh when less than this is left on the access token. */
 const REFRESH_MARGIN_SECONDS = 5 * 60;
@@ -56,6 +64,33 @@ async function loadUsableChannel(env: Bindings, shopId: number) {
     throw new ShopeeReauthRequiredError(shopId, authStatusReason ?? authStatus);
   }
   return { channel, creds: await decryptShopeeCredentials(env, channel.credentials) };
+}
+
+/**
+ * Nightly keep-alive: a refresh_token dies after 30 days unused, and until the Chat API is granted nothing else
+ * calls Shopee. The 4-hour access token is always stale by the nightly run, so this rotates every shop's pair.
+ * One shop's failure never stops the others; an auth-gone error marks that shop reauth_required.
+ */
+export async function refreshAllShopeeTokens(env: Bindings): Promise<{ refreshed: number; failed: number }> {
+  if (!env.SHOPEE_PARTNER_ID || !env.SHOPEE_PARTNER_KEY) {return { refreshed: 0, failed: 0 };}
+  const shopIds = await listRefreshableShopeeShopIds(createDbClient(env.DB));
+  let refreshed = 0;
+  let failed = 0;
+  for (const shopId of shopIds) {
+    try {
+      await getValidAccessToken(env, shopId);
+      refreshed++;
+    } catch (error) {
+      failed++;
+      const e = error instanceof ShopeeApiError ? error : undefined;
+      log.warn('Shopee nightly token refresh failed', {
+        shopId,
+        code: e?.code ?? (error instanceof Error ? error.name : 'unknown'),
+        requestId: e?.requestId,
+      });
+    }
+  }
+  return { refreshed, failed };
 }
 
 /** A usable access token for the shop; refreshes (once, across workers) when < 5 min remain. */

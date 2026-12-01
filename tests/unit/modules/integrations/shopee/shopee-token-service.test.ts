@@ -19,6 +19,7 @@ vi.mock('@/services/distributed-lock-service', () => {
 
 const {
   getValidAccessToken,
+  refreshAllShopeeTokens,
   encryptShopeeCredentials,
   decryptShopeeCredentials,
   ShopeeReauthRequiredError,
@@ -87,6 +88,46 @@ describe('getValidAccessToken', () => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);
     await expect(getValidAccessToken(env, SHOP)).rejects.toBeInstanceOf(ShopeeReauthRequiredError);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('refreshAllShopeeTokens (nightly keep-alive)', () => {
+  const insert = async (id: number, shopId: number, authStatus: string, isActive = 1) => {
+    const creds = await encryptShopeeCredentials(env, { accessToken: `a-${shopId}`, refreshToken: `r-${shopId}`, accessExpireAt: now() - 60 });
+    db.prepare('INSERT INTO channel_integrations (id, team_id, platform, config, credentials, is_active) VALUES (?, 7, ?, ?, ?, ?)')
+      .run(id, 'shopee', JSON.stringify({ shopId, env: 'sandbox', authStatus }), creds, isActive);
+  };
+  const credsOf = async (id: number) =>
+    decryptShopeeCredentials(env, (db.prepare('SELECT credentials FROM channel_integrations WHERE id = ?').get(id) as { credentials: string }).credentials);
+
+  it('rotates every usable shop, skips revoked/reauth/inactive, and one failure does not stop the rest', async () => {
+    await insert(1, 101, 'active');
+    await insert(2, 102, 'expiring');
+    await insert(3, 103, 'revoked');
+    await insert(4, 104, 'reauth_required');
+    await insert(5, 105, 'active', 0);
+    await insert(6, 106, 'active');
+    const fetch = vi.fn(async (_u: string, init?: RequestInit) => {
+      const shopId = JSON.parse(String(init!.body)).shop_id;
+      if (shopId === 101) {return jsonResponse({ error: 'error_server', message: 'busy' }, 500);}
+      return jsonResponse({ access_token: `new-a-${shopId}`, refresh_token: `new-r-${shopId}`, expire_in: 14400 });
+    });
+    vi.stubGlobal('fetch', fetch);
+
+    expect(await refreshAllShopeeTokens(env)).toEqual({ refreshed: 2, failed: 1 });
+    const refreshedShops = fetch.mock.calls.map(([, i]) => JSON.parse(String(i!.body)).shop_id).sort();
+    expect(refreshedShops).toEqual([101, 102, 106]);
+    expect(await credsOf(2)).toMatchObject({ refreshToken: 'new-r-102' });
+    expect(await credsOf(6)).toMatchObject({ refreshToken: 'new-r-106' });
+    expect(await credsOf(1)).toMatchObject({ refreshToken: 'r-101' }); // transient failure keeps the old pair
+  });
+
+  it('does nothing when Shopee is not configured', async () => {
+    await insert(1, 101, 'active');
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    expect(await refreshAllShopeeTokens({ ...env, SHOPEE_PARTNER_KEY: undefined } as never)).toEqual({ refreshed: 0, failed: 0 });
     expect(fetch).not.toHaveBeenCalled();
   });
 });

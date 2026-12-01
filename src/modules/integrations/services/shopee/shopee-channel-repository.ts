@@ -45,6 +45,19 @@ export async function findShopeeChannelByShopId(db: Db, shopId: number): Promise
   };
 }
 
+/** Shop ids of active Shopee channels whose authorization is still usable (not revoked / reauth_required). */
+export async function listRefreshableShopeeShopIds(db: Db): Promise<number[]> {
+  const rows = await db
+    .select({ config: channelIntegrations.config })
+    .from(channelIntegrations)
+    .where(and(eq(channelIntegrations.platform, SHOPEE_PLATFORM), eq(channelIntegrations.isActive, true)));
+  return rows.flatMap(({ config }) => {
+    const cfg = config ? (JSON.parse(config) as Partial<ShopeeChannelConfig>) : {};
+    const usable = cfg.authStatus === 'active' || cfg.authStatus === 'expiring';
+    return usable && Number.isInteger(cfg.shopId) ? [cfg.shopId as number] : [];
+  });
+}
+
 /** Shallow-merges `patch` into the stored config (read-modify-write; callers own concurrency). */
 export async function updateShopeeChannelConfig(
   db: Db,

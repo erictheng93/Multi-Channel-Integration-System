@@ -13,6 +13,7 @@ import { healAwaitingSince } from '@modules/dashboard/services/awaiting-service'
 import { autoCloseIdleConversations } from '@modules/conversations/services/auto-close-service';
 import { checkSchemaTriggers } from '@/health-checkers/schema-integrity';
 import { RowsReadMeter } from '@/utils/d1-rows-read';
+import { refreshAllShopeeTokens } from '@modules/integrations/services/shopee/shopee-token-service';
 import { NotificationRepository } from '@modules/notifications/repositories/notification-repository';
 import type { Bindings } from '../types';
 import type { LineQueuePayload } from '../types/bindings';
@@ -20,7 +21,7 @@ import { createContextLogger } from '../utils/logger';
 
 const log = createContextLogger('WorkerRuntime');
 
-/** Nightly self-heal only, UTC 18:00 (Taipei 02:00). Must match an entry in wrangler.toml [triggers].crons. */
+/** Nightly self-heal and Shopee token keep-alive, UTC 18:00 (Taipei 02:00). Must match an entry in wrangler.toml [triggers].crons. */
 export const NIGHTLY_HEAL_CRON = '0 18 * * *';
 
 export async function queue(
@@ -53,6 +54,13 @@ export async function scheduled(
     // Nightly (02:00 Taipei) self-heal of the derived dashboard data. No Durable Object
     // alarm: a cron trigger that runs once a night, and each step is bounded.
     await runNightlyHeal(env);
+    // Keeps each Shopee shop's 30-day refresh_token alive; per-shop failures are logged inside.
+    try {
+      const result = await refreshAllShopeeTokens(env);
+      if (result.refreshed + result.failed > 0) {log.info('Shopee nightly token refresh', result);}
+    } catch (error) {
+      log.error('Shopee nightly token refresh crashed', {}, error instanceof Error ? error : new Error(String(error)));
+    }
     return;
   }
 
