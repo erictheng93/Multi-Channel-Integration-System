@@ -430,42 +430,6 @@ describe('Conversations API', () => {
       expect(result).toEqual(mockResponse)
     })
 
-    it('should set conversation tags', async () => {
-      const conversationId = 'conv-123'
-      const tags = ['urgent', 'vip']
-      const mockResponse = { success: true }
-      mockPut.mockResolvedValue(mockResponse)
-      
-      const result = await conversationApi.setTags(conversationId, tags)
-      
-      expect(mockPut).toHaveBeenCalledWith(
-        `/conversations/${conversationId}/tags`,
-        { tags }
-      )
-      expect(result).toEqual(mockResponse)
-    })
-
-    it('should add conversation tags', async () => {
-      const conversationId = 'conv-123'
-      mockPost.mockResolvedValue({ success: true })
-
-      const result = await conversationApi.addConversationTags(conversationId, [1, 2])
-
-      expect(mockPost).toHaveBeenCalledWith(`/conversations/${conversationId}/tags`, { tagIds: [1, 2] })
-      expect(result.success).toBe(true)
-    })
-
-    it('should remove conversation tags with DELETE body', async () => {
-      const conversationId = 'conv-123'
-      mockRequest.mockResolvedValue({ success: true })
-
-      const result = await conversationApi.removeConversationTags(conversationId, [1, 2])
-
-      expect(mockRequest).toHaveBeenCalledWith('DELETE', `/conversations/${conversationId}/tags`, {
-        tagIds: [1, 2]
-      })
-      expect(result.success).toBe(true)
-    })
   })
 
   describe('Search Operations', () => {

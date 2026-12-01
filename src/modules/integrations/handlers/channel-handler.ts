@@ -229,43 +229,6 @@ channelHandler.post('/:id/verify', requireIntId(), async (c: Context) => {
 });
 
 /**
- * GET /api/channels/:id
- * Get channel details by ID
- *
- * Route Order: Registered after specific /:id/* routes to prevent interception
- */
-channelHandler.get('/:id', requireIntId(), async (c: Context) => {
-  try {
-    const user = c.get('user');
-    const channelId = getValidatedParam<number>(c, 'id');
-    if (!user) {
-      return c.json({ error: 'Authentication required' }, HTTP_STATUS.UNAUTHORIZED);
-    }
-
-    const channelService = new ChannelService(c.env as Bindings);
-    const channel = await channelService.getChannel(channelId);
-
-    if (!channel) {
-      return c.json({ error: 'Channel not found' }, HTTP_STATUS.NOT_FOUND);
-    }
-
-    // Verify user has access to this channel (same team)
-    // Admin users without teamId can access any channel
-    if (user.primaryTeamId && channel.teamId !== user.primaryTeamId && user.role !== 'admin') {
-      return c.json({ error: 'Access denied' }, HTTP_STATUS.FORBIDDEN);
-    }
-
-    return contractJson(c, channelContracts.get, {
-      success: true,
-      data: sanitizeChannelForResponse(channel)
-    });
-
-  } catch (error) {
-    return globalErrorHandler.handleError(c, error);
-  }
-});
-
-/**
  * PUT /api/channels/:id
  * Update channel configuration
  */

@@ -138,36 +138,6 @@ export class ActivityValidator {
     return errors
   }
 
-  static validateCleanupParams(daysToKeep: number): ValidationError[] {
-    const errors: ValidationError[] = []
-
-    if (isNaN(daysToKeep) || daysToKeep < 1) {
-      errors.push({
-        field: 'daysToKeep',
-        message: 'Days to keep must be a positive integer',
-        value: daysToKeep
-      })
-    }
-
-    if (daysToKeep < 30) {
-      errors.push({
-        field: 'daysToKeep',
-        message: 'Must keep at least 30 days of activity logs',
-        value: daysToKeep
-      })
-    }
-
-    if (daysToKeep > 3650) { // 10 years
-      errors.push({
-        field: 'daysToKeep',
-        message: 'Cannot keep more than 10 years of activity logs',
-        value: daysToKeep
-      })
-    }
-
-    return errors
-  }
-
   private static isValidISODate(dateString: string): boolean {
     const date = new Date(dateString)
     return date instanceof Date && !isNaN(date.getTime()) && dateString.includes('T')

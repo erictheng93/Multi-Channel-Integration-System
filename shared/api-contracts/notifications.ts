@@ -83,63 +83,6 @@ export interface NotificationListParams {
   dateTo?: string
 }
 
-export interface CreateNotificationRequest {
-  userId?: number
-  type: NotificationType
-  title: string
-  content: string
-  data?: Record<string, unknown>
-  priority?: NotificationPriority
-  channels?: string[]
-  expiresAt?: string
-}
-
-export interface BulkCreateNotificationRequest {
-  notifications: CreateNotificationRequest[]
-  batchId?: string
-}
-
-export interface BulkCreateNotificationResponse {
-  successful: number
-  failed: number
-  successfulIds: string[]
-  failures: Array<{ index: number; error: string }>
-}
-
-export interface NotificationChannelStats {
-  enabled: boolean
-  type: string
-  stats?: unknown
-}
-
-export interface NewMessageNotificationParams {
-  userId: number
-  conversationId: number
-  senderName: string
-  content: string
-  channels?: string[]
-}
-
-export interface ConversationAssignedNotificationParams {
-  userId: number
-  conversationId: number
-  customerName: string
-  assignedBy: string
-}
-
-export interface SystemNotificationParams {
-  userIds: number[]
-  title: string
-  content: string
-  data?: Record<string, unknown>
-}
-
-export interface SystemNotificationResponse {
-  ids: string[]
-  count: number
-  broadcastedToAll?: boolean
-}
-
 export function buildNotificationQuery(params: NotificationListParams = {}): string {
   const queryParams = new URLSearchParams()
 
@@ -175,21 +118,6 @@ export const notificationContracts = {
     path: params => `/notifications${buildNotificationQuery(params)}`
   }),
 
-  getById: defineApiContract<{ id: string }, void, Notification>({
-    method: 'GET',
-    path: ({ id }) => `/notifications/${id}`
-  }),
-
-  create: defineApiContract<Record<string, never>, CreateNotificationRequest, { id: string }>({
-    method: 'POST',
-    path: () => '/notifications'
-  }),
-
-  createBulk: defineApiContract<Record<string, never>, BulkCreateNotificationRequest, BulkCreateNotificationResponse>({
-    method: 'POST',
-    path: () => '/notifications/bulk'
-  }),
-
   markAsRead: defineApiContract<{ id: string }, void, void>({
     method: 'PUT',
     path: ({ id }) => `/notifications/${id}/read`
@@ -218,31 +146,6 @@ export const notificationContracts = {
   recent: defineApiContract<{ limit: number }, void, { notifications: Notification[]; count: number; limit: number }>({
     method: 'GET',
     path: ({ limit }) => `/notifications/recent?limit=${limit}`
-  }),
-
-  cleanup: defineApiContract<Record<string, never>, void, { deleted: number }>({
-    method: 'DELETE',
-    path: () => '/notifications/cleanup'
-  }),
-
-  channelStats: defineApiContract<Record<string, never>, void, Record<string, NotificationChannelStats>>({
-    method: 'GET',
-    path: () => '/notifications/channels/stats'
-  }),
-
-  newMessage: defineApiContract<Record<string, never>, NewMessageNotificationParams, { id: string }>({
-    method: 'POST',
-    path: () => '/notifications/new-message'
-  }),
-
-  conversationAssigned: defineApiContract<Record<string, never>, ConversationAssignedNotificationParams, { id: string }>({
-    method: 'POST',
-    path: () => '/notifications/conversation-assigned'
-  }),
-
-  system: defineApiContract<Record<string, never>, SystemNotificationParams, SystemNotificationResponse>({
-    method: 'POST',
-    path: () => '/notifications/system'
   }),
 
   settings: defineApiContract<Record<string, never>, void, NotificationSettings>({

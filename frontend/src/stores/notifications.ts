@@ -9,8 +9,7 @@ import {
   type NotificationStats,
   type NotificationType,
   type NotificationPriority,
-  type NotificationListParams,
-  type CreateNotificationRequest
+  type NotificationListParams
 } from '@/api/notifications'
 import { isInformationalNotificationType } from '@shared/api-contracts'
 import { translateError } from '@/utils/error-handler'
@@ -340,25 +339,6 @@ export const useNotificationsStore = defineStore('notifications', () => {
     }
   }
 
-  // 創建通知
-  const createNotification = async (request: CreateNotificationRequest) => {
-    try {
-      const response = await notificationApi.create(request)
-      if (response.success && response.data) {
-        // 刷新列表以獲取新通知
-        await fetchRecentNotifications()
-        await fetchUnreadCount()
-        frontendLogger.debug(`[NotificationsStore] Created notification ${response.data.id}`)
-        return response.data.id
-      }
-      handleError(response.error, '創建通知失敗')
-      return null
-    } catch (err) {
-      handleError(err, '創建通知失敗')
-      return null
-    }
-  }
-
   // 添加新通知 (用於即時推送)
   const addNotification = (notification: Notification) => {
     // 檢查是否已存在
@@ -498,7 +478,6 @@ export const useNotificationsStore = defineStore('notifications', () => {
     markAsRead,
     markAllAsRead,
     deleteNotification,
-    createNotification,
     addNotification,
 
     // Polling
@@ -523,6 +502,5 @@ export type {
   NotificationStats,
   NotificationType,
   NotificationPriority,
-  NotificationListParams,
-  CreateNotificationRequest
+  NotificationListParams
 } from '@/api/notifications'

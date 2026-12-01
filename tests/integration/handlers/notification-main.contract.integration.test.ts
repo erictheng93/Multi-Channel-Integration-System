@@ -2,9 +2,6 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { Hono } from 'hono';
 
 const mocks = vi.hoisted(() => ({
-  mockCreate: vi.fn(),
-  mockCreateBulk: vi.fn(),
-  mockGetById: vi.fn(),
   mockGetByQuery: vi.fn(),
   mockMarkAsRead: vi.fn(),
   mockMarkAllAsRead: vi.fn(),
@@ -12,19 +9,11 @@ const mocks = vi.hoisted(() => ({
   mockGetStats: vi.fn(),
   mockGetUnreadCount: vi.fn(),
   mockGetRecentNotifications: vi.fn(),
-  mockCleanupExpired: vi.fn(),
-  mockNotifyNewMessage: vi.fn(),
-  mockNotifyConversationAssigned: vi.fn(),
-  mockGetChannelStats: vi.fn(),
-  mockTriggerSystemNotification: vi.fn(),
   mockKvGet: vi.fn(),
   mockKvPut: vi.fn()
 }));
 
 const {
-  mockCreate,
-  mockCreateBulk,
-  mockGetById,
   mockGetByQuery,
   mockMarkAsRead,
   mockMarkAllAsRead,
@@ -32,11 +21,6 @@ const {
   mockGetStats,
   mockGetUnreadCount,
   mockGetRecentNotifications,
-  mockCleanupExpired,
-  mockNotifyNewMessage,
-  mockNotifyConversationAssigned,
-  mockGetChannelStats,
-  mockTriggerSystemNotification,
   mockKvGet,
   mockKvPut
 } = mocks;
@@ -52,28 +36,20 @@ vi.mock('@/middleware/auth', () => ({
 vi.mock('@modules/notifications/services/notification-service', () => ({
   NotificationService: vi.fn().mockImplementation(function () {
     return {
-    create: mocks.mockCreate,
-    createBulk: mocks.mockCreateBulk,
-    getById: mocks.mockGetById,
     getByQuery: mocks.mockGetByQuery,
     markAsRead: mocks.mockMarkAsRead,
     markAllAsRead: mocks.mockMarkAllAsRead,
     delete: mocks.mockDelete,
     getStats: mocks.mockGetStats,
     getUnreadCount: mocks.mockGetUnreadCount,
-    getRecentNotifications: mocks.mockGetRecentNotifications,
-    cleanupExpired: mocks.mockCleanupExpired,
-    notifyNewMessage: mocks.mockNotifyNewMessage,
-    notifyConversationAssigned: mocks.mockNotifyConversationAssigned
+    getRecentNotifications: mocks.mockGetRecentNotifications
     };
   })
 }));
 
 vi.mock('@modules/notifications/services/notification-channel-service', () => ({
   NotificationChannelService: vi.fn().mockImplementation(function () {
-    return {
-    getChannelStats: mocks.mockGetChannelStats
-    };
+    return {};
   })
 }));
 
@@ -89,26 +65,9 @@ vi.mock('@modules/notifications/utils/notification-validator', () => ({
   NotificationValidator: vi.fn().mockImplementation(function () {
     return {
       validateQuery: vi.fn(),
-      sanitizeQuery: vi.fn(query => query),
-      validateCreateRequest: vi.fn(),
-      sanitizeCreateRequest: vi.fn(request => request),
-      validateBulkCreateRequest: vi.fn()
+      sanitizeQuery: vi.fn(query => query)
     };
   })
-}));
-
-vi.mock('@/utils/notification-trigger', () => ({
-  triggerSystemNotification: mocks.mockTriggerSystemNotification
-}));
-
-vi.mock('@/db/drizzle-factory', () => ({
-  createDbClient: vi.fn(() => ({
-    select: vi.fn(() => ({
-      from: vi.fn(() => ({
-        where: vi.fn().mockResolvedValue([{ id: '42' }, { id: '99' }])
-      }))
-    }))
-  }))
 }));
 
 vi.mock('@/utils/timestamp', () => ({
@@ -219,34 +178,6 @@ describe('notification-main shared contract routes', () => {
     }));
   });
 
-  test('creates and reads notifications through contract routes', async () => {
-    mockCreate.mockResolvedValueOnce('notification-2');
-    mockGetById.mockResolvedValueOnce(notification);
-
-    const createRes = await createTestApp().request('/api/notifications', {
-      method: 'POST',
-      body: JSON.stringify({
-        type: 'system',
-        title: 'Created',
-        content: 'Created notification'
-      }),
-      headers: { 'content-type': 'application/json' }
-    });
-    const createBody = (await createRes.json()) as any;
-
-    expect(createRes.status).toBe(201);
-    expect(createBody.success).toBe(true);
-    expect(createBody.data.id).toBe('notification-2');
-
-    const getRes = await createTestApp().request('/api/notifications/notification-1');
-    const getBody = (await getRes.json()) as any;
-
-    expect(getRes.status).toBe(200);
-    expect(getBody.success).toBe(true);
-    expect(getBody.data.id).toBe('notification-1');
-    expect(mockGetById).toHaveBeenCalledWith('notification-1', '42');
-  });
-
   test('returns notification stats and unread counts through contract routes', async () => {
     mockGetStats.mockResolvedValueOnce(stats);
     mockGetUnreadCount.mockResolvedValueOnce(3);
@@ -262,11 +193,10 @@ describe('notification-main shared contract routes', () => {
     expect(unreadBody.data).toEqual({ count: 3, type: 'system' });
   });
 
-  test('marks, bulk marks, deletes, and cleans up notifications through contract routes', async () => {
+  test('marks, bulk marks, and deletes notifications through contract routes', async () => {
     mockMarkAsRead.mockResolvedValueOnce(true);
     mockMarkAllAsRead.mockResolvedValueOnce(4);
     mockDelete.mockResolvedValueOnce(true);
-    mockCleanupExpired.mockResolvedValueOnce(2);
 
     const readRes = await createTestApp().request('/api/notifications/notification-1/read', {
       method: 'PUT'
@@ -285,81 +215,13 @@ describe('notification-main shared contract routes', () => {
       method: 'DELETE'
     });
     expect(deleteRes.status).toBe(200);
-
-    const cleanupRes = await createTestApp().request('/api/notifications/cleanup', {
-      method: 'DELETE'
-    });
-    const cleanupBody = (await cleanupRes.json()) as any;
-    expect(cleanupBody.data.deleted).toBe(2);
   });
 
-  test('supports bulk, recent, channel, and convenience notification contract routes', async () => {
-    mockCreateBulk.mockResolvedValueOnce({ successful: ['n1'], failed: [] });
+  test('returns recent notifications through the contract route', async () => {
     mockGetRecentNotifications.mockResolvedValueOnce([notification]);
-    mockGetChannelStats.mockReturnValueOnce({ websocket: { enabled: true, type: 'websocket' } });
-    mockNotifyNewMessage.mockResolvedValueOnce('new-message-1');
-    mockNotifyConversationAssigned.mockResolvedValueOnce('assigned-1');
-    mockTriggerSystemNotification.mockResolvedValueOnce(['sys-1', 'sys-2']);
-
-    const bulkRes = await createTestApp().request('/api/notifications/bulk', {
-      method: 'POST',
-      body: JSON.stringify({
-        notifications: [{
-          userId: 42,
-          type: 'system',
-          title: 'Bulk',
-          content: 'Bulk notification'
-        }]
-      }),
-      headers: { 'content-type': 'application/json' }
-    });
-    expect((await bulkRes.json() as any).data.successful).toBe(1);
 
     const recentRes = await createTestApp().request('/api/notifications/recent?limit=3');
     expect((await recentRes.json() as any).data.count).toBe(1);
-
-    const channelStatsRes = await createTestApp().request('/api/notifications/channels/stats');
-    expect((await channelStatsRes.json() as any).data.websocket.enabled).toBe(true);
-
-    const newMessageRes = await createTestApp().request('/api/notifications/new-message', {
-      method: 'POST',
-      body: JSON.stringify({
-        userId: 42,
-        conversationId: 7,
-        senderName: 'Agent',
-        content: 'Hello'
-      }),
-      headers: { 'content-type': 'application/json' }
-    });
-    expect((await newMessageRes.json() as any).data.id).toBe('new-message-1');
-
-    const assignedRes = await createTestApp().request('/api/notifications/conversation-assigned', {
-      method: 'POST',
-      body: JSON.stringify({
-        userId: 42,
-        conversationId: 7,
-        customerName: 'Customer',
-        assignedBy: 'Admin'
-      }),
-      headers: { 'content-type': 'application/json' }
-    });
-    expect((await assignedRes.json() as any).data.id).toBe('assigned-1');
-
-    const systemRes = await createTestApp().request('/api/notifications/system', {
-      method: 'POST',
-      body: JSON.stringify({
-        userIds: [42, 99],
-        title: 'System',
-        content: 'Broadcast'
-      }),
-      headers: { 'content-type': 'application/json' }
-    });
-    const systemBody = (await systemRes.json()) as any;
-    expect(systemBody.data).toEqual(expect.objectContaining({
-      ids: ['sys-1', 'sys-2'],
-      count: 2,
-      broadcastedToAll: false
-    }));
   });
 
   test('gets and updates notification settings at contract paths', async () => {

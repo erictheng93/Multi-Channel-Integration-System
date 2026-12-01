@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { Hono } from 'hono'
 
 // Every DB terminal (get/all/await) pops the next queued result.
 const queue: unknown[] = []
@@ -39,29 +38,10 @@ vi.mock('@/utils/file-url', () => ({
 }))
 vi.mock('@/services/websocket-broadcast-service', () => ({ WebSocketBroadcastService: class {} }))
 
-import conversationTagsHandler from '@/modules/conversations/handlers/conversation-tags'
-
-const app = new Hono()
-app.route('/c', conversationTagsHandler)
-const call = (path: string, init?: RequestInit) => app.request(path, init, {})
-const json = (method: string, body: unknown) => ({
-  method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
-})
-const denied = { allowed: false, conversation: { id: 'x' } }
-
 beforeEach(() => {
   queue.length = 0
   mockAccess.mockReset()
   currentUser = { id: 'a1', role: 'agent', allowedTeamIds: [1] }
-})
-
-describe('F04 messaging routes apply conversation visibility', () => {
-  it('conversation tags GET/POST/DELETE return 403 for a foreign conversation', async () => {
-    mockAccess.mockResolvedValue(denied)
-    expect((await call('/c/conv_b/tags')).status).toBe(403)
-    expect((await call('/c/conv_b/tags', json('POST', { tagIds: [1] }))).status).toBe(403)
-    expect((await call('/c/conv_b/tags', json('DELETE', { tagIds: [1] }))).status).toBe(403)
-  })
 })
 
 describe('F18 message-service attachment linking', () => {

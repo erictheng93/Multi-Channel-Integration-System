@@ -63,14 +63,6 @@ export const channelsApi = {
   },
 
   /**
-   * Get channel details by ID
-   * @param channelId - Channel ID
-   */
-  get: async (channelId: number): Promise<ApiResponse<ChannelIntegration>> => {
-    return callApiContract(channelContracts.get, { channelId })
-  },
-
-  /**
    * Update channel configuration
    * @param channelId - Channel ID
    * @param data - Update data

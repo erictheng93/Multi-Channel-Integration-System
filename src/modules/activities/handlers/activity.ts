@@ -14,20 +14,11 @@ const router = new Hono<{ Bindings: Bindings }>()
 
 // Register all activity routes
 // ==================== Priority 1: SPECIFIC routes (most specific first) ====================
-router.get('/user/:userId/stats', jwtAuth, moduleActivityHandler.getUserStats)
-router.get('/stats/resources', jwtAuth, moduleActivityHandler.getResourceStats)
-router.get('/stats/roles', jwtAuth, moduleActivityHandler.getRoleStats)
-router.get('/stats/custom', jwtAuth, moduleActivityHandler.getCustomStats)
-router.post('/cleanup', jwtAuth, moduleActivityHandler.cleanup)
 router.get('/overview', jwtAuth, moduleActivityHandler.getOverview)
-router.get('/trends', jwtAuth, moduleActivityHandler.getTrends)
-router.get('/heatmap', jwtAuth, moduleActivityHandler.getHeatmap)
-router.get('/metrics', jwtAuth, moduleActivityHandler.getMetrics)
 
 // ==================== Priority 2: PARAMETERIZED routes ====================
 router.use('/:id/restore', jwtAuth, requireIntId())
 router.route('/:id/restore', activityRestoreHandler)
-router.get('/:id', jwtAuth, requireIntId(), moduleActivityHandler.getById)
 
 // ==================== Priority 3: WILDCARD routes (must be last) ====================
 router.get('/', jwtAuth, moduleActivityHandler.list)

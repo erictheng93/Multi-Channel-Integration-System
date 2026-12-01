@@ -1,6 +1,6 @@
 // Team Member Management
-// Handles: GET/POST /:id/members, POST /:id/members/batch,
-// POST /:id/members/bulk-remove, PUT/DELETE /:id/members/:agentId
+// Handles: GET /:id/members, POST /:id/members/batch,
+// POST /:id/members/bulk-remove
 
 import { Hono } from 'hono';
 import { createContextLogger } from '@/utils/logger';
@@ -11,10 +11,6 @@ import { AgentTeamsService, checkTeamRoleAssignment, authorizeMembershipMutation
 import { ActivityService, ACTIVITY_ACTIONS, RESOURCE_TYPES } from '@/modules/activities';
 import { triggerTeamMemberChangeEvent } from '@/utils/notification-trigger';
 import { HTTP_STATUS } from '@/constants/http-status';
-import type {
-  TeamMemberAddRequest,
-  TeamMemberUpdateRequest
-} from '../types/team-types';
 import type { Bindings } from '@/types';
 import { globalErrorHandler } from '@/core/error-handler';
 import {
@@ -36,7 +32,7 @@ app.use('*', blockSystemAgentTarget());
 
 // ==================== 3-segment routes (most specific first) ====================
 // Static segment routes MUST come BEFORE dynamic parameter routes!
-// Order: bulk-remove, batch -> :agentId
+// Order: bulk-remove, batch
 
 // Bulk remove members from team (requires 'lead' role in team)
 app.post('/:id/members/bulk-remove', jwtAuth, requireTeamRole('lead'), requireIntId(), async (c) => {
@@ -196,82 +192,6 @@ app.post('/:id/members/batch', jwtAuth, requireTeamRole('lead'), requireIntId(),
   }
 });
 
-// Update team member (requires 'lead' role in team)
-app.put('/:id/members/:agentId', jwtAuth, requireTeamRole('lead'), requireIntId(), async (c) => {
-  try {
-    const user = c.get('user');
-    const teamId = getValidatedParam<number>(c, 'id');
-    const agentId = c.req.param('agentId');
-    const body = await c.req.json() as TeamMemberUpdateRequest;
-
-    // F06: role / isActive are GLOBAL agents columns; only system admins may change them
-    // (non-admins use team roles via agent-teams/:agentId/role/:teamId).
-    if (user.role !== 'admin' && (body.role !== undefined || body.isActive !== undefined)) {
-      return c.json({ success: false, error: 'Admin role required to change global role or active status' }, HTTP_STATUS.FORBIDDEN);
-    }
-
-    if (!agentId?.trim()) {
-      return c.json({
-        success: false,
-        error: 'Invalid agent ID'
-      }, HTTP_STATUS.BAD_REQUEST);
-    }
-
-    const denial = await authorizeMembershipMutation(
-      new AgentTeamsService(c.env.DB, c.env), user, teamId, [agentId], { allowSelf: true }
-    );
-    if (denial) return c.json({ success: false, error: denial.error }, denial.status);
-
-    const teamService = new TeamService(c.env.DB, c.env);
-    const member = await teamService.updateMember(teamId, agentId, body);
-
-    return c.json({ success: true, data: member });
-  } catch (error) {
-    return globalErrorHandler.handleError(c, error);
-  }
-});
-
-// Remove member from team (requires 'lead' role in team)
-app.delete('/:id/members/:agentId', jwtAuth, requireTeamRole('lead'), requireIntId(), async (c) => {
-  try {
-    const teamId = getValidatedParam<number>(c, 'id');
-    const agentId = c.req.param('agentId');
-
-    if (!agentId?.trim()) {
-      return c.json({
-        success: false,
-        error: 'Invalid agent ID'
-      }, HTTP_STATUS.BAD_REQUEST);
-    }
-
-    const user = c.get('user');
-    const denial = await authorizeMembershipMutation(
-      new AgentTeamsService(c.env.DB, c.env), user, teamId, [agentId], { allowSelf: true }
-    );
-    if (denial) return c.json({ success: false, error: denial.error }, denial.status);
-
-    const teamService = new TeamService(c.env.DB, c.env);
-    const success = await teamService.removeMember(teamId, agentId, {
-      id: String(user.id),
-      displayName: user.displayName,
-      role: user.role,
-      ipAddress: c.req.header('CF-Connecting-IP') ?? undefined,
-      userAgent: c.req.header('User-Agent') ?? undefined
-    });
-
-    if (!success) {
-      return c.json({
-        success: false,
-        error: 'Failed to remove team member'
-      }, HTTP_STATUS.INTERNAL_SERVER_ERROR);
-    }
-
-    return c.json({ success: true });
-  } catch (error) {
-    return globalErrorHandler.handleError(c, error);
-  }
-});
-
 // ==================== 2-segment routes ====================
 
 // Get team members (specific team)
@@ -286,31 +206,6 @@ app.get('/:id/members', jwtAuth, requireTeamAccess('id'), requireIntId(), async 
       success: true,
       data: members
     } as ContractResponse<typeof teamContracts.getTeamMembersByTeam>);
-  } catch (error) {
-    return globalErrorHandler.handleError(c, error);
-  }
-});
-
-// Add member to team (requires 'lead' role in team)
-app.post('/:id/members', jwtAuth, requireTeamRole('lead'), requireIntId(), async (c) => {
-  try {
-    const teamId = getValidatedParam<number>(c, 'id');
-    const body = await c.req.json() as TeamMemberAddRequest;
-
-    if (!body.agentId?.trim()) {
-      return c.json({
-        success: false,
-        error: 'Agent ID is required'
-      }, HTTP_STATUS.BAD_REQUEST);
-    }
-
-    const teamService = new TeamService(c.env.DB, c.env);
-    const member = await teamService.addMember(teamId, body);
-
-    return c.json({
-      success: true,
-      data: member
-    }, HTTP_STATUS.CREATED);
   } catch (error) {
     return globalErrorHandler.handleError(c, error);
   }

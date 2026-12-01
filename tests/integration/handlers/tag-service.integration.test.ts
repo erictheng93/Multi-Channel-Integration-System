@@ -4,14 +4,11 @@
  * Tests HTTP-level behavior of the tag-main.ts handler endpoints:
  *
  * CRUD:
- * GET /api/tags — list tags (pagination, search)
  * POST /api/tags — create tag (validation, duplicate check)
- * GET /api/tags/:id — get tag details
  * PUT /api/tags/:id — update tag (partial, duplicate name check)
  * DELETE /api/tags/:id — soft-delete tag
  *
  * Specialized:
- * POST /api/tags/bulk — bulk activate/deactivate/update_color
  * GET /api/tags/:id/stats — usage statistics
  * GET /api/tags/:id/customers — customer list for tag
  *
@@ -220,65 +217,6 @@ describe('Tag Service Handler', () => {
   });
 
   // =========================================================================
-  // GET / — list tags
-  // =========================================================================
-
-  describe('GET / — list tags', () => {
-    test('returns paginated tag list', async () => {
-      resetMockState({
-        allResults: [[
-          { id: 1, name: 'VIP', color: '#FF0000', description: null, team_id: null, is_active: 1, created_by: 'admin', created_at: '2026-01-01', updated_at: '2026-01-01', customer_count: 3, conversation_count: 2 },
-          { id: 2, name: 'Premium', color: '#00FF00', description: 'High tier', team_id: null, is_active: 1, created_by: 'admin', created_at: '2026-01-02', updated_at: '2026-01-02', customer_count: 0, conversation_count: 0 },
-        ]],
-        getResults: [{ total: 2 }],
-      });
-
-      const res = await app.request('/api/tags');
-      expect(res.status).toBe(200);
-      const json = await res.json() as any;
-      expect(json.success).toBe(true);
-      // paginatedResponse wraps data as { items, page, pageSize, total, totalPages, ... }
-      expect(json.data.items).toHaveLength(2);
-      expect(json.data.items[0].name).toBe('VIP');
-      expect(json.data.items[0].customerCount).toBe(3);
-      expect(json.data.items[0].conversationCount).toBe(2);
-      expect(json.data.items[1].name).toBe('Premium');
-    });
-
-    test('maps isActive as boolean from integer', async () => {
-      resetMockState({
-        allResults: [[
-          { id: 1, name: 'Active', color: '#CCC', description: null, team_id: null, is_active: 1, created_by: 'admin', created_at: '2026-01-01', updated_at: '2026-01-01', customer_count: 0, conversation_count: 0 },
-        ]],
-        getResults: [{ total: 1 }],
-      });
-
-      const res = await app.request('/api/tags');
-      const json = await res.json() as any;
-      expect(json.data.items[0].isActive).toBe(true);
-    });
-
-    test('returns empty list when no tags exist', async () => {
-      resetMockState({
-        allResults: [[]],
-        getResults: [{ total: 0 }],
-      });
-
-      const res = await app.request('/api/tags');
-      expect(res.status).toBe(200);
-      const json = await res.json() as any;
-      expect(json.data.items).toHaveLength(0);
-    });
-
-    test('handles database errors gracefully', async () => {
-      resetMockState({ dbError: new Error('DB connection failed') });
-
-      const res = await app.request('/api/tags');
-      expect(res.status).toBe(500);
-    });
-  });
-
-  // =========================================================================
   // POST / — create tag
   // =========================================================================
 
@@ -376,42 +314,6 @@ describe('Tag Service Handler', () => {
   });
 
   // =========================================================================
-  // GET /:id — get tag details
-  // =========================================================================
-
-  describe('GET /:id — get tag details', () => {
-    test('returns tag details with counts', async () => {
-      resetMockState({
-        getResults: [{
-          id: 1, name: 'VIP', color: '#FF0000', description: 'Top tier',
-          team_id: null, team_name: null, is_active: 1,
-          created_by: 'admin', created_by_name: 'Admin User',
-          customer_count: 5, conversation_count: 3,
-          created_at: '2026-01-01', updated_at: '2026-01-15',
-        }],
-      });
-
-      const res = await app.request('/api/tags/1');
-      expect(res.status).toBe(200);
-      const json = await res.json() as any;
-      expect(json.data.name).toBe('VIP');
-      expect(json.data.customerCount).toBe(5);
-      expect(json.data.conversationCount).toBe(3);
-      expect(json.data.createdByName).toBe('Admin User');
-      expect(json.data.isActive).toBe(true);
-    });
-
-    test('returns 404 when tag not found', async () => {
-      resetMockState({
-        getResults: [null],
-      });
-
-      const res = await app.request('/api/tags/999');
-      expect(res.status).toBe(404);
-    });
-  });
-
-  // =========================================================================
   // PUT /:id — update tag
   // =========================================================================
 
@@ -501,71 +403,6 @@ describe('Tag Service Handler', () => {
 
       const res = await app.request('/api/tags/999', { method: 'DELETE' });
       expect(res.status).toBe(404);
-    });
-  });
-
-  // =========================================================================
-  // POST /bulk — bulk operations
-  // =========================================================================
-
-  describe('POST /bulk — bulk operations', () => {
-    function bulkReq(body: unknown) {
-      return app.request('/api/tags/bulk', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-    }
-
-    test('activates tags in bulk', async () => {
-      const res = await bulkReq({ operation: 'activate', tagIds: [1, 2, 3] });
-      expect(res.status).toBe(200);
-      const json = await res.json() as any;
-      expect(json.message).toContain('activate');
-    });
-
-    test('deactivates tags in bulk', async () => {
-      const res = await bulkReq({ operation: 'deactivate', tagIds: [1, 2] });
-      expect(res.status).toBe(200);
-    });
-
-    test('updates color in bulk', async () => {
-      const res = await bulkReq({ operation: 'update_color', tagIds: [1], data: { color: '#00FF00' } });
-      expect(res.status).toBe(200);
-    });
-
-    test('rejects update_color without color data', async () => {
-      const res = await bulkReq({ operation: 'update_color', tagIds: [1] });
-      expect(res.status).toBe(422);
-    });
-
-    test('rejects empty tagIds array', async () => {
-      const res = await bulkReq({ operation: 'activate', tagIds: [] });
-      expect(res.status).toBe(422);
-    });
-
-    test('rejects missing tagIds', async () => {
-      const res = await bulkReq({ operation: 'activate' });
-      expect(res.status).toBe(422);
-    });
-
-    test('rejects invalid operation type', async () => {
-      const res = await bulkReq({ operation: 'invalid_op', tagIds: [1] });
-      expect(res.status).toBe(422);
-    });
-
-    test('rejects non-numeric tag IDs', async () => {
-      const res = await bulkReq({ operation: 'activate', tagIds: [1, 'abc', 3] });
-      expect(res.status).toBe(400);
-    });
-
-    test('handles invalid JSON with 400', async () => {
-      const res = await app.request('/api/tags/bulk', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: '{ broken json',
-      });
-      expect(res.status).toBe(400);
     });
   });
 

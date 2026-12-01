@@ -113,29 +113,6 @@ export interface TeamScopedStatsResponse extends TeamStatsResponse {
   pendingInvitations: number
 }
 
-export interface TeamDetailedStatsResponse {
-  teamId: number
-  teamName: string
-  totalMembers: number
-  activeMembers: number
-  conversationsHandled: number
-  messagesCount: number
-  avgResponseTime: number
-  memberStats?: Array<{
-    agentId: string
-    displayName: string
-    conversationsHandled: number
-    messagesCount: number
-    avgResponseTime: number
-    lastActive: string | null
-  }>
-  qrCodeScans: number
-  period: {
-    from: string
-    to: string
-  }
-}
-
 export interface LiffQRResponseBase {
   id: string
   liffUrl: string

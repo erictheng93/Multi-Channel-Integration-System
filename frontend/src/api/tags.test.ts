@@ -23,16 +23,12 @@ vi.mock('./base', () => ({
 import {
   getTags,
   createTag,
-  getTagById,
   updateTag,
   deleteTag,
   getTagConversations,
   getTagUsageStats,
-  bulkOperateTags,
   getTagCustomers,
   getCustomerTags,
-  addTagsToCustomer,
-  removeTagsFromCustomer,
   setCustomerTags,
   type TagConversation,
   type TagCustomer,
@@ -218,19 +214,6 @@ describe('createTag', () => {
   })
 })
 
-describe('getTagById', () => {
-  beforeEach(() => vi.clearAllMocks())
-
-  it('calls GET /tags/:id', async () => {
-    const mockTag = { id: 5, name: 'Test' }
-    mockGet.mockResolvedValue({ success: true, data: mockTag, message: 'ok' })
-
-    const result = await getTagById(5)
-    expect(mockGet).toHaveBeenCalledWith('/tags/5')
-    expect(result.data).toEqual(mockTag)
-  })
-})
-
 describe('updateTag', () => {
   beforeEach(() => vi.clearAllMocks())
 
@@ -292,60 +275,6 @@ describe('getTagUsageStats', () => {
   it('throws when data is null', async () => {
     mockGet.mockResolvedValue({ success: true, data: null, message: 'ok' })
     await expect(getTagUsageStats(1)).rejects.toThrow('Failed to fetch tag stats')
-  })
-})
-
-// ===========================================================================
-// bulkOperateTags
-// ===========================================================================
-
-describe('bulkOperateTags', () => {
-  beforeEach(() => vi.clearAllMocks())
-
-  it('calls POST /tags/bulk with activate operation', async () => {
-    mockPost.mockResolvedValue({ success: true, message: 'ok' })
-
-    const result = await bulkOperateTags({
-      operation: 'activate',
-      tagIds: [1, 2, 3],
-    })
-    expect(mockPost).toHaveBeenCalledWith('/tags/bulk', {
-      operation: 'activate',
-      tagIds: [1, 2, 3],
-    })
-    expect(result.success).toBe(true)
-  })
-
-  it('calls POST /tags/bulk with deactivate operation', async () => {
-    mockPost.mockResolvedValue({ success: true, message: 'ok' })
-
-    await bulkOperateTags({ operation: 'deactivate', tagIds: [4, 5] })
-    expect(mockPost).toHaveBeenCalledWith('/tags/bulk', {
-      operation: 'deactivate',
-      tagIds: [4, 5],
-    })
-  })
-
-  it('calls POST /tags/bulk with update_color operation and data', async () => {
-    mockPost.mockResolvedValue({ success: true, message: 'ok' })
-
-    await bulkOperateTags({
-      operation: 'update_color',
-      tagIds: [1],
-      data: { color: '#00FF00' },
-    })
-    expect(mockPost).toHaveBeenCalledWith('/tags/bulk', {
-      operation: 'update_color',
-      tagIds: [1],
-      data: { color: '#00FF00' },
-    })
-  })
-
-  it('throws when API returns failure', async () => {
-    mockPost.mockResolvedValue({ success: false, error: 'Invalid operation' })
-    await expect(
-      bulkOperateTags({ operation: 'activate', tagIds: [] })
-    ).rejects.toThrow('Invalid operation')
   })
 })
 
@@ -451,48 +380,6 @@ describe('getCustomerTags', () => {
   it('throws when API returns failure', async () => {
     mockGet.mockResolvedValue({ success: false, error: 'Customer not found', data: null })
     await expect(getCustomerTags(999)).rejects.toThrow('Customer not found')
-  })
-})
-
-// ===========================================================================
-// addTagsToCustomer
-// ===========================================================================
-
-describe('addTagsToCustomer', () => {
-  beforeEach(() => vi.clearAllMocks())
-
-  it('calls POST /customers/:id/tags with tagIds', async () => {
-    mockPost.mockResolvedValue({ success: true, message: 'ok' })
-
-    const result = await addTagsToCustomer(100, [1, 2, 3])
-    expect(mockPost).toHaveBeenCalledWith('/customers/100/tags', { tagIds: [1, 2, 3] })
-    expect(result.success).toBe(true)
-  })
-
-  it('throws when API returns failure', async () => {
-    mockPost.mockResolvedValue({ success: false, error: 'Invalid tag IDs' })
-    await expect(addTagsToCustomer(1, [999])).rejects.toThrow('Invalid tag IDs')
-  })
-})
-
-// ===========================================================================
-// removeTagsFromCustomer
-// ===========================================================================
-
-describe('removeTagsFromCustomer', () => {
-  beforeEach(() => vi.clearAllMocks())
-
-  it('calls DELETE /customers/:id/tags via request method with tagIds', async () => {
-    mockRequest.mockResolvedValue({ success: true, message: 'ok' })
-
-    const result = await removeTagsFromCustomer(100, [1, 2])
-    expect(mockRequest).toHaveBeenCalledWith('DELETE', '/customers/100/tags', { tagIds: [1, 2] })
-    expect(result.success).toBe(true)
-  })
-
-  it('throws when API returns failure', async () => {
-    mockRequest.mockResolvedValue({ success: false, error: 'Failed to remove' })
-    await expect(removeTagsFromCustomer(1, [1])).rejects.toThrow('Failed to remove')
   })
 })
 

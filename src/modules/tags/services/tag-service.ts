@@ -4,7 +4,6 @@
 import { Context } from 'hono';
 import type { Bindings } from '@/types';
 import {
-  paginatedResponse,
   errorResponse,
   validationErrorResponse,
   badRequestResponse,
@@ -16,28 +15,11 @@ import { contractJson } from '@/utils/api-contract-response';
 import { tags } from '@/db/schema';
 import type { DbUser } from '@/types';
 import { createDbClient } from '@/db/drizzle-factory';
-import { sql, eq, and, inArray } from 'drizzle-orm';
+import { sql, eq, and } from 'drizzle-orm';
 import { nowISO } from '@/utils/timestamp'
 import { ActivityCapture, ACTIVITY_ACTIONS, RESOURCE_TYPES } from '@modules/activities';
 
 // ── Raw SQL result type interfaces ──────────────────────────────────────────
-
-/** Shape returned by the tag detail query with JOINs (get endpoint) */
-interface TagDetailRow {
-  id: number;
-  name: string;
-  color: string | null;
-  description: string | null;
-  team_id: number | null;
-  team_name: string | null;
-  is_active: number;
-  created_by: string | null;
-  created_by_name: string | null;
-  customer_count: number;
-  conversation_count: number;
-  created_at: string;
-  updated_at: string;
-}
 
 /** Shape returned by the tag row query (SELECT * FROM tags) */
 interface TagRow {
@@ -51,21 +33,6 @@ interface TagRow {
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
-}
-
-/** Shape returned by the tag list query with usage counts */
-interface TagListRow {
-  id: number;
-  name: string;
-  color: string | null;
-  description: string | null;
-  team_id: number | null;
-  is_active: number;
-  created_by: string | null;
-  created_at: string;
-  updated_at: string;
-  customer_count: number;
-  conversation_count: number;
 }
 
 /** Shape returned by the updated tag query with counts (update endpoint) */
@@ -178,88 +145,6 @@ const customerScope = (c: Context<{ Bindings: Bindings }>, col: 'c.source_team_i
 const conversationScope = (c: Context<{ Bindings: Bindings }>, col: 'conv.assigned_team_id') => teamScope(c, col)
 
 export const tagHandler = {
-  // Get tag list (simplified model: all tags visible to all agents)
-  async list(c: Context<{ Bindings: Bindings }>) {
-    const drizzleDb = createDbClient(c.env.DB);
-    try {
-      const {
-        page = '1',
-        pageSize = '50',
-        search
-      } = c.req.query();
-
-      const pageNum = Math.max(1, parseInt(page) || 1);
-      const limit = Math.min(parseInt(pageSize) || 50, 100);
-      const offset = (pageNum - 1) * limit;
-
-      // Build WHERE clause for search
-      const searchCondition = search
-        ? sql`AND (t.name LIKE ${'%' + search + '%'} OR t.description LIKE ${'%' + search + '%'})`
-        : sql``;
-
-      // Run main query and count query in parallel
-      const [result, countResult] = await Promise.all([
-        drizzleDb.all(sql`
-          SELECT
-            t.id,
-            t.name,
-            t.color,
-            t.description,
-            t.team_id,
-            t.is_active,
-            t.created_by,
-            t.created_at,
-            t.updated_at,
-            (SELECT COUNT(*) FROM customer_tags ct2
-              JOIN customers c2 ON ct2.customer_id = c2.id
-              WHERE ct2.tag_id = t.id AND c2.deleted_at IS NULL) as customer_count,
-            (SELECT COUNT(DISTINCT cv2.id) FROM customer_tags ct3
-              JOIN customers c3 ON ct3.customer_id = c3.id
-              JOIN conversations cv2 ON cv2.customer_id = c3.id
-              WHERE ct3.tag_id = t.id AND c3.deleted_at IS NULL AND cv2.deleted_at IS NULL) as conversation_count
-          FROM tags t
-          WHERE t.is_active = 1
-          AND t.deleted_at IS NULL
-          ${searchCondition}
-          ORDER BY t.name ASC
-          LIMIT ${limit} OFFSET ${offset}
-        `),
-        drizzleDb.get(sql`
-          SELECT COUNT(*) as total
-          FROM tags t
-          WHERE t.is_active = 1
-          AND t.deleted_at IS NULL
-          ${searchCondition}
-        `)
-      ]);
-
-      const tagsResult = (result as TagListRow[]).map((row: TagListRow) => ({
-        id: row.id,
-        name: row.name,
-        color: row.color,
-        description: row.description,
-        teamId: row.team_id,
-        teamName: null as string | null,
-        isActive: Boolean(row.is_active),
-        createdBy: row.created_by,
-        createdByName: null as string | null,
-        customerCount: row.customer_count || 0,
-        conversationCount: row.conversation_count || 0,
-        createdAt: row.created_at,
-        updatedAt: row.updated_at
-      }));
-
-      return paginatedResponse(c, tagsResult, {
-        page: pageNum,
-        limit,
-        total: (countResult as CountRow | undefined)?.total || 0
-      }, 'Tags retrieved successfully');
-
-    } catch (error) {
-      return handleApiError(error, c);
-    }
-  },
-
   // Create tag
   async create(c: Context<{ Bindings: Bindings }>) {
     const drizzleDb = createDbClient(c.env.DB);
@@ -365,66 +250,6 @@ export const tagHandler = {
       if (error instanceof SyntaxError) {
         return badRequestResponse(c, 'Invalid JSON');
       }
-      return handleApiError(error, c);
-    }
-  },
-
-  // Get single tag details
-  async get(c: Context<{ Bindings: Bindings }>) {
-    const drizzleDb = createDbClient(c.env.DB);
-    try {
-      const tagId = c.req.param('id');
-
-      const tag = await drizzleDb.get(sql`
-        SELECT t.*,
-               team.name as team_name,
-               creator.display_name as created_by_name,
-               COALESCE(customer_count.count, 0) as customer_count,
-               COALESCE(conversation_count.count, 0) as conversation_count
-        FROM tags t
-        LEFT JOIN teams team ON t.team_id = team.id
-        LEFT JOIN agents creator ON t.created_by = creator.id
-        LEFT JOIN (
-          SELECT tag_id, COUNT(DISTINCT customer_id) as count
-          FROM customer_tags
-          WHERE tag_id = ${tagId}
-        ) customer_count ON t.id = customer_count.tag_id
-        LEFT JOIN (
-          SELECT ct3.tag_id, COUNT(DISTINCT cv2.id) as count
-          FROM customer_tags ct3
-          JOIN customers c3 ON ct3.customer_id = c3.id
-          JOIN conversations cv2 ON cv2.customer_id = c3.id
-          WHERE ct3.tag_id = ${tagId} AND c3.deleted_at IS NULL AND cv2.deleted_at IS NULL
-        ) conversation_count ON t.id = conversation_count.tag_id
-        WHERE t.id = ${tagId}
-      `);
-
-      if (!tag) {
-        return notFoundResponse(c, 'Tag');
-      }
-
-      const row = tag as TagDetailRow;
-      return contractJson(c, tagContracts.getById, {
-        success: true,
-        data: {
-        id: row.id,
-        name: row.name,
-        color: row.color || '#3B82F6',
-        description: row.description,
-        teamId: row.team_id,
-        teamName: row.team_name,
-        isActive: Boolean(row.is_active),
-        createdBy: row.created_by,
-        createdByName: row.created_by_name,
-        customerCount: row.customer_count,
-        conversationCount: row.conversation_count,
-        createdAt: row.created_at,
-        updatedAt: row.updated_at
-        },
-        message: 'Tag retrieved successfully'
-      });
-
-    } catch (error) {
       return handleApiError(error, c);
     }
   },
@@ -774,89 +599,6 @@ export const tagHandler = {
       });
 
     } catch (error) {
-      return handleApiError(error, c);
-    }
-  },
-
-  // Bulk operations on tags
-  async bulkOperation(c: Context<{ Bindings: Bindings }>) {
-    const drizzleDb = createDbClient(c.env.DB);
-    try {
-      const { operation, tagIds, data } = await c.req.json();
-      // const payload = c.get('jwtPayload');
-
-      if (!Array.isArray(tagIds) || tagIds.length === 0) {
-        return validationErrorResponse(c, [
-          { field: 'tagIds', message: 'Tag IDs array is required' }
-        ]);
-      }
-
-      // SECURITY FIX: Validate tag IDs are numeric and sanitize
-      const validatedIds = tagIds.filter(id => {
-        return typeof id === 'number' ||
-               (typeof id === 'string' && /^[0-9]+$/.test(id));
-      });
-
-      if (validatedIds.length !== tagIds.length) {
-        return badRequestResponse(c, 'Invalid tag ID format detected');
-      }
-
-      // Convert to integers for parameterized queries
-      const idArray = validatedIds.map(id => parseInt(id.toString(), 10));
-
-      // SECURITY FIX: Use parameterized queries with Drizzle ORM
-      switch (operation) {
-        case 'activate':
-          await drizzleDb
-            .update(tags)
-            .set({
-              isActive: true,
-              updatedAt: nowISO()
-            })
-            .where(inArray(tags.id, idArray));
-          break;
-
-        case 'deactivate':
-          await drizzleDb
-            .update(tags)
-            .set({
-              isActive: false,
-              updatedAt: nowISO()
-            })
-            .where(inArray(tags.id, idArray));
-          break;
-
-        case 'update_color':
-          if (!data?.color) {
-            return validationErrorResponse(c, [
-              { field: 'data.color', message: 'Color is required for color update' }
-            ]);
-          }
-          await drizzleDb
-            .update(tags)
-            .set({
-              color: data.color,
-              updatedAt: nowISO()
-            })
-            .where(inArray(tags.id, idArray));
-          break;
-
-        default:
-          return validationErrorResponse(c, [
-            { field: 'operation', message: 'Invalid operation' }
-          ]);
-      }
-
-      return contractJson(c, tagContracts.bulkOperate, {
-        success: true,
-        message: `Bulk ${operation} completed successfully`
-      });
-
-    } catch (error) {
-      // Handle JSON parsing errors
-      if (error instanceof SyntaxError) {
-        return badRequestResponse(c, 'Invalid JSON');
-      }
       return handleApiError(error, c);
     }
   },

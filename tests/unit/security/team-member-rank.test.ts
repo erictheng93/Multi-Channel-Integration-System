@@ -13,11 +13,9 @@ vi.mock('@/middleware/auth', () => ({
 
 // Roles of the target agents inside team 1, as the DB would report them
 let rolesInTeam1: Record<string, string>
-const removeMember = vi.fn(async () => true)
 const bulkRemoveMembers = vi.fn(async (_t: number, ids: string[]) => ({ removed: ids, failed: [] }))
-const updateMember = vi.fn(async () => ({ id: 'x' }))
 vi.mock('@modules/teams/services/team-service', () => ({
-  TeamService: class { removeMember = removeMember; bulkRemoveMembers = bulkRemoveMembers; updateMember = updateMember }
+  TeamService: class { bulkRemoveMembers = bulkRemoveMembers }
 }))
 
 const updateAgentTeamRole = vi.fn(async () => ({ roleInTeam: 'member', isPrimary: false }))
@@ -79,34 +77,6 @@ beforeEach(() => {
   rolesInTeam1 = { sup1: 'supervisor', lead2: 'lead', member1: 'member', lead1: 'lead' }
 })
 
-describe('DELETE /:id/members/:agentId', () => {
-  it('lead cannot remove a supervisor', async () => {
-    currentUser = lead
-    expect((await call(members, 'DELETE', '/1/members/sup1')).status).toBe(403)
-    expect(removeMember).not.toHaveBeenCalled()
-  })
-  it('lead cannot remove another lead', async () => {
-    currentUser = lead
-    expect((await call(members, 'DELETE', '/1/members/lead2')).status).toBe(403)
-    expect(removeMember).not.toHaveBeenCalled()
-  })
-  it('lead may remove a plain member', async () => {
-    currentUser = lead
-    expect((await call(members, 'DELETE', '/1/members/member1')).status).toBe(200)
-    expect(removeMember).toHaveBeenCalledTimes(1)
-  })
-  it('supervisor may remove a lead; non-member target is 404', async () => {
-    currentUser = supervisor
-    expect((await call(members, 'DELETE', '/1/members/lead2')).status).toBe(200)
-    expect((await call(members, 'DELETE', '/1/members/ghost')).status).toBe(404)
-  })
-  it('admin may remove a supervisor', async () => {
-    currentUser = admin
-    expect((await call(members, 'DELETE', '/1/members/sup1')).status).toBe(200)
-    expect(removeMember).toHaveBeenCalledTimes(1)
-  })
-})
-
 describe('POST /:id/members/bulk-remove', () => {
   it('one higher-ranked target denies the whole request', async () => {
     currentUser = lead
@@ -127,6 +97,26 @@ describe('DELETE /:agentId/leave/:teamId', () => {
     currentUser = lead
     expect((await call(agentTeamsApp, 'DELETE', '/sup1/leave/1')).status).toBe(403)
     expect(removeAgentFromTeam).not.toHaveBeenCalled()
+  })
+  it('lead cannot remove another lead', async () => {
+    currentUser = lead
+    expect((await call(agentTeamsApp, 'DELETE', '/lead2/leave/1')).status).toBe(403)
+    expect(removeAgentFromTeam).not.toHaveBeenCalled()
+  })
+  it('lead may remove a plain member', async () => {
+    currentUser = lead
+    expect((await call(agentTeamsApp, 'DELETE', '/member1/leave/1')).status).toBe(200)
+    expect(removeAgentFromTeam).toHaveBeenCalledTimes(1)
+  })
+  it('supervisor may remove a lead; non-member target is 404', async () => {
+    currentUser = supervisor
+    expect((await call(agentTeamsApp, 'DELETE', '/lead2/leave/1')).status).toBe(200)
+    expect((await call(agentTeamsApp, 'DELETE', '/ghost/leave/1')).status).toBe(404)
+  })
+  it('admin may remove a supervisor', async () => {
+    currentUser = admin
+    expect((await call(agentTeamsApp, 'DELETE', '/sup1/leave/1')).status).toBe(200)
+    expect(removeAgentFromTeam).toHaveBeenCalledTimes(1)
   })
 })
 

@@ -42,10 +42,6 @@ tagMainHandler.get('/health', (c) => {
   });
 });
 
-// ==================== Priority 1: SPECIFIC multi-segment routes ====================
-// Bulk tag operations (must be before /:id routes)
-tagMainHandler.post('/bulk', tagHandler.bulkOperation);
-
 // ==================== Priority 2: PARAMETERIZED multi-segment routes ====================
 // Get tag usage statistics
 tagMainHandler.get('/:id/stats', tagHandler.getUsageStats);
@@ -57,9 +53,6 @@ tagMainHandler.get('/:id/customers', tagHandler.getTagCustomers);
 tagMainHandler.get('/:id/conversations', tagHandler.getTagConversations);
 
 // ==================== Priority 3: PARAMETERIZED single-segment routes ====================
-// Get single tag details
-tagMainHandler.get('/:id', tagHandler.get);
-
 // Update tag
 tagMainHandler.put('/:id', tagHandler.update);
 
@@ -67,9 +60,6 @@ tagMainHandler.put('/:id', tagHandler.update);
 tagMainHandler.delete('/:id', tagHandler.delete);
 
 // ==================== Priority 4: WILDCARD routes ====================
-// Get tag list
-tagMainHandler.get('/', tagHandler.list);
-
 // Create tag
 tagMainHandler.post('/', tagHandler.create);
 

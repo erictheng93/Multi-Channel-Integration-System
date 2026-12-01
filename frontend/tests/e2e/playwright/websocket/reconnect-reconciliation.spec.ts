@@ -262,7 +262,7 @@ async function installApiMocks(
       return
     }
 
-    if (url.pathname === '/api/tags') {
+    if (url.pathname === '/api/customers/tags/available') {
       await route.fulfill({
         contentType: 'application/json',
         body: JSON.stringify({

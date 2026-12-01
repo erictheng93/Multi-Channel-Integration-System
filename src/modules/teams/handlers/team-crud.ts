@@ -1,8 +1,6 @@
-// Team CRUD Operations, Stats, Transfer, Search, and Health
-// Handles: GET/POST /, GET/PUT/DELETE /:id, GET /:id/stats, GET /stats/all,
-// POST /transfer, GET /search/:query, GET /health, GET /info
+// Team CRUD Operations and Health
+// Handles: GET/POST /, PUT/DELETE /:id, GET /health
 
-import { notSystemAgentSql } from '@/constants/system-agent';
 import { Hono, type Context } from 'hono';
 import { createContextLogger } from '@/utils/logger'
 
@@ -15,17 +13,13 @@ import { HTTP_STATUS } from '@/constants/http-status';
 import type {
   TeamListRequest,
   TeamCreateRequest,
-  TeamUpdateRequest,
-  TeamTransferRequest,
-  TeamStatsRequest
+  TeamUpdateRequest
 } from '../types/team-types';
 import type { DbUser } from '@/types';
 import type { Bindings } from '@/types';
-import { ERROR_MESSAGES } from '@/utils/error-messages';
 import { globalErrorHandler } from '@/core/error-handler';
 import {
   jwtAuth,
-  requireTeamAccess,
   requireTeamRole,
   requireManagerOrAdmin,
   requireAdmin
@@ -111,171 +105,7 @@ app.get('/health', (c) => {
   });
 });
 
-app.get('/info', (c) => {
-  return c.json({
-    success: true,
-    data: {
-      module: 'teams',
-      version: '1.1.0',
-      endpoints: [
-        'GET /health - Health check',
-        'GET /info - Module information',
-        'GET / - List teams',
-        'GET /members - Get all team members (admin/team only)',
-        'GET /:id - Get team details',
-        'POST / - Create team',
-        'PUT /:id - Update team',
-        'DELETE /:id - Delete team',
-        'GET /:id/members - Get specific team members',
-        'POST /:id/members - Add team member',
-        'GET /:id/stats - Get team statistics'
-      ]
-    },
-    timestamp: nowISO()
-  });
-});
-
-// ==================== Priority 2: SPECIFIC routes ====================
-
-// Get all teams statistics
-app.get('/stats/all', jwtAuth, requireAdmin(), async (c) => {
-  try {
-    const dateFromParam = c.req.query('dateFrom');
-    const dateToParam = c.req.query('dateTo');
-    const params: TeamStatsRequest = {
-      ...(dateFromParam && { dateFrom: dateFromParam }),
-      ...(dateToParam && { dateTo: dateToParam }),
-      includeMembers: c.req.query('includeMembers') === 'true'
-    };
-
-    const teamService = new TeamService(c.env.DB, c.env);
-    const stats = await teamService.getAllTeamsStats(params);
-
-    return c.json({ success: true, data: stats });
-  } catch (error) {
-    return globalErrorHandler.handleError(c, error);
-  }
-});
-
-// Get aggregate team-member statistics expected by the frontend contract
-app.get('/stats', jwtAuth, requireAdmin(), async (c) => {
-  try {
-    const row = await c.env.DB.prepare(`
-      SELECT
-        COUNT(*) as totalMembers,
-        COALESCE(SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END), 0) as activeMembers,
-        COALESCE(SUM(CASE WHEN role = 'admin' THEN 1 ELSE 0 END), 0) as adminCount
-      FROM agents
-      WHERE deleted_at IS NULL AND ${notSystemAgentSql('id')}
-    `).first<{ totalMembers: number; activeMembers: number; adminCount: number }>();
-
-    return contractJson(c, teamContracts.getTeamStats, {
-      success: true,
-      data: {
-        totalMembers: row?.totalMembers ?? 0,
-        activeMembers: row?.activeMembers ?? 0,
-        adminCount: row?.adminCount ?? 0
-      }
-    });
-  } catch (error) {
-    return globalErrorHandler.handleError(c, error);
-  }
-});
-
-// Transfer members between teams - admin only
-app.post('/transfer', jwtAuth, requireAdmin(), async (c) => {
-  try {
-    const body = await c.req.json() as TeamTransferRequest;
-
-    if (!body.fromTeamId || !body.toTeamId || !body.agentIds?.length) {
-      return c.json({
-        success: false,
-        error: 'From team ID, to team ID, and agent IDs are required'
-      }, HTTP_STATUS.BAD_REQUEST);
-    }
-
-    const teamService = new TeamService(c.env.DB, c.env);
-    const result = await teamService.transferMembers(body);
-
-    return c.json({ success: true, data: result });
-  } catch (error) {
-    return globalErrorHandler.handleError(c, error);
-  }
-});
-
-// ==================== Priority 3: SPECIFIC PARAMETERIZED ====================
-
-// Search teams - requires authentication
-app.get('/search/:query', jwtAuth, async (c) => {
-  try {
-    const query = c.req.param('query');
-
-    if (!query?.trim()) {
-      return c.json({
-        success: false,
-        error: 'Search query is required'
-      }, HTTP_STATUS.BAD_REQUEST);
-    }
-
-    const teamService = new TeamService(c.env.DB, c.env);
-    const teams = await teamService.searchTeams(query);
-
-    return c.json({ success: true, data: teams });
-  } catch (error) {
-    return globalErrorHandler.handleError(c, error);
-  }
-});
-
-// ==================== Priority 4: MULTI-SEGMENT (/:id/stats) ====================
-
-// Get team statistics
-app.get('/:id/stats', jwtAuth, requireTeamAccess('id'), requireIntId(), async (c) => {
-  try {
-    const teamId = getValidatedParam<number>(c, 'id');
-    const dateFromParam = c.req.query('dateFrom');
-    const dateToParam = c.req.query('dateTo');
-    const params: TeamStatsRequest = {
-      ...(dateFromParam && { dateFrom: dateFromParam }),
-      ...(dateToParam && { dateTo: dateToParam }),
-      includeMembers: c.req.query('includeMembers') === 'true'
-    };
-
-    const teamService = new TeamService(c.env.DB, c.env);
-    const stats = await teamService.getTeamStats(teamId, params);
-
-    return contractJson(c, teamContracts.getTeamStatsByTeam, {
-      success: true,
-      data: stats
-    } satisfies ContractResponse<typeof teamContracts.getTeamStatsByTeam>);
-  } catch (error) {
-    return globalErrorHandler.handleError(c, error);
-  }
-});
-
 // ==================== Priority 5: SINGLE PARAMETERIZED (:id only) ====================
-
-// Get single team by ID
-app.get('/:id', jwtAuth, requireTeamAccess('id'), requireIntId(), async (c) => {
-  try {
-    const teamId = getValidatedParam<number>(c, 'id');
-    const teamService = new TeamService(c.env.DB, c.env);
-    const team = await teamService.getTeam(teamId);
-
-    if (!team) {
-      return c.json({
-        success: false,
-        error: ERROR_MESSAGES.TEAM_NOT_FOUND
-      }, HTTP_STATUS.NOT_FOUND);
-    }
-
-    return contractJson(c, teamContracts.getTeamDetail, {
-      success: true,
-      data: team
-    } as ContractResponse<typeof teamContracts.getTeamDetail>);
-  } catch (error) {
-    return globalErrorHandler.handleError(c, error);
-  }
-});
 
 // Update team (requires 'supervisor' role in team)
 app.put('/:id', jwtAuth, requireTeamRole('supervisor'), requireIntId(), async (c) => {

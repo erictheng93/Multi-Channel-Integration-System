@@ -448,31 +448,6 @@ export async function getCustomerById(
 }
 
 /**
- * 根據平台和平台用戶ID獲取客戶
- * F10: filter soft-deleted rows. Also prevents the platform-lookup
- * endpoint from leaking the existence of tombstoned customer records.
- */
-export async function getCustomerByPlatformId(
-  db: D1Database,
-  platform: string,
-  platformUserId: string
-): Promise<Customer | null> {
-  const drizzleDb = createDbClient(db);
-
-  const customer = await drizzleDb
-    .select()
-    .from(customers)
-    .where(and(
-      eq(customers.platform, platform),
-      eq(customers.platformUserId, platformUserId),
-      isNull(customers.deletedAt)
-    ))
-    .get();
-
-  return customer ? convertCustomer(customer) : null;
-}
-
-/**
  * 更新客戶資訊
  */
 export async function updateCustomer(

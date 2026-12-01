@@ -181,8 +181,7 @@ export function registerPreRegistryRoutes(app: Hono<{ Bindings: Bindings }>): vo
     endpoints: [
       'GET /api/customer-ws (WebSocket upgrade)',
       'GET /api/customer-conversations/:id/messages',
-      'POST /api/customer-conversations/:id/messages',
-      'POST /api/customer-conversations/:id/upload'
+      'POST /api/customer-conversations/:id/messages'
     ]
   });
 
@@ -193,7 +192,6 @@ export function registerPreRegistryRoutes(app: Hono<{ Bindings: Bindings }>): vo
     endpoints: [
       'GET /api/channels',
       'POST /api/channels (Admin only)',
-      'GET /api/channels/:id',
       'PUT /api/channels/:id (Admin only)',
       'DELETE /api/channels/:id (Admin only)',
       'POST /api/channels/:id/verify',

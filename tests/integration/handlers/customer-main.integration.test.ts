@@ -4,7 +4,6 @@
  * Tests HTTP-level behavior of customer-main.ts endpoints:
  * - GET /api/customers — list all customers
  * - GET /api/customers/:customerId — single customer with conversations
- * - GET /api/customers/platform/:platform/:platformUserId — lookup by platform
  * - Route priority — static/specific routes not captured by parameterized routes
  *
  * Mock strategy:
@@ -36,13 +35,11 @@ vi.mock('@/middleware/auth', () => ({
 
 const mockGetAllCustomers = vi.fn();
 const mockGetCustomerById = vi.fn();
-const mockGetCustomerByPlatformId = vi.fn();
 const mockGetCustomerConversations = vi.fn();
 
 vi.mock('@/utils/database', () => ({
   getAllCustomers: (...args: any[]) => mockGetAllCustomers(...args),
   getCustomerById: (...args: any[]) => mockGetCustomerById(...args),
-  getCustomerByPlatformId: (...args: any[]) => mockGetCustomerByPlatformId(...args),
   getCustomerConversations: (...args: any[]) => mockGetCustomerConversations(...args),
 }));
 
@@ -118,7 +115,7 @@ describe('Customer Main Handler — Integration Tests', () => {
   beforeEach(() => {
     // clearAllMocks keeps queued *Once values; a test whose route returns before
     // consuming one (e.g. 404) would leak it into the next test. Reset drops them.
-    for (const m of [mockGetAllCustomers, mockGetCustomerById, mockGetCustomerByPlatformId, mockGetCustomerConversations]) {
+    for (const m of [mockGetAllCustomers, mockGetCustomerById, mockGetCustomerConversations]) {
       m.mockReset();
     }
     env = createMockEnv();
@@ -232,57 +229,6 @@ describe('Customer Main Handler — Integration Tests', () => {
   });
 
   // =========================================================================
-  // GET /api/customers/platform/:platform/:platformUserId
-  // =========================================================================
-  describe('GET /api/customers/platform/:platform/:platformUserId', () => {
-    test('should return 200 with customer and conversations', async () => {
-      mockGetCustomerByPlatformId.mockResolvedValueOnce(SAMPLE_CUSTOMER);
-      mockGetCustomerConversations.mockResolvedValueOnce(SAMPLE_CONVERSATIONS);
-
-      const res = await app.request('/api/customers/platform/line/U1234567890');
-      expect(res.status).toBe(200);
-
-      const body = await res.json() as any;
-      expect(body.success).toBe(true);
-      expect(body.data.customer).toEqual(SAMPLE_CUSTOMER);
-      expect(body.data.conversationCount).toBe(2);
-    });
-
-    test('should return 404 when platform customer not found', async () => {
-      mockGetCustomerByPlatformId.mockResolvedValueOnce(null);
-
-      const res = await app.request('/api/customers/platform/line/NONEXISTENT');
-      expect(res.status).toBe(404);
-
-      const body = await res.json() as any;
-      expect(body.success).toBe(false);
-    });
-
-    test('should pass correct platform and platformUserId params', async () => {
-      mockGetCustomerByPlatformId.mockResolvedValueOnce(SAMPLE_CUSTOMER);
-      mockGetCustomerConversations.mockResolvedValueOnce([]);
-
-      await app.request('/api/customers/platform/facebook/FB_USER_42');
-
-      expect(mockGetCustomerByPlatformId).toHaveBeenCalledWith(
-        expect.anything(), // DB object
-        'facebook',
-        'FB_USER_42'
-      );
-    });
-
-    test('should return 500 on database error', async () => {
-      mockGetCustomerByPlatformId.mockRejectedValueOnce(new Error('timeout'));
-
-      const res = await app.request('/api/customers/platform/line/U123');
-      expect(res.status).toBe(500);
-
-      const body = await res.json() as any;
-      expect(body.success).toBe(false);
-    });
-  });
-
-  // =========================================================================
   // Route Priority
   // =========================================================================
   describe('Route Priority', () => {
@@ -294,17 +240,6 @@ describe('Customer Main Handler — Integration Tests', () => {
       // Should not 404 — the tags/available endpoint is registered
       expect(res.status).not.toBe(404);
       // The mock for getAllCustomers should NOT have been called
-      expect(mockGetCustomerById).not.toHaveBeenCalled();
-    });
-
-    test('/platform/:p/:pid should NOT be captured by /:customerId', async () => {
-      mockGetCustomerByPlatformId.mockResolvedValueOnce(SAMPLE_CUSTOMER);
-      mockGetCustomerConversations.mockResolvedValueOnce([]);
-
-      const res = await app.request('/api/customers/platform/line/U123');
-
-      // Should use platform handler, not the /:customerId handler
-      expect(mockGetCustomerByPlatformId).toHaveBeenCalled();
       expect(mockGetCustomerById).not.toHaveBeenCalled();
     });
 

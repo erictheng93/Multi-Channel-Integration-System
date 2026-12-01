@@ -141,20 +141,12 @@ describe('backend shared/api-contracts adoption', () => {
     expect(source).toContain('contractJson')
     for (const contractKey of [
       'list',
-      'getById',
-      'create',
-      'createBulk',
       'markAsRead',
       'markAllAsRead',
       'delete',
       'stats',
       'unreadCount',
       'recent',
-      'cleanup',
-      'channelStats',
-      'newMessage',
-      'conversationAssigned',
-      'system',
       'settings',
       'updateSettings'
     ]) {
@@ -181,11 +173,9 @@ describe('backend shared/api-contracts adoption', () => {
     expect(tagSource).toContain('contractJson')
     for (const contractKey of [
       'create',
-      'getById',
       'update',
       'delete',
       'getUsageStats',
-      'bulkOperate',
       'getCustomers',
       'getConversations'
     ]) {
@@ -197,8 +187,6 @@ describe('backend shared/api-contracts adoption', () => {
     for (const contractKey of [
       'list',
       'getCustomerTags',
-      'addTagsToCustomer',
-      'removeTagsFromCustomer',
       'setCustomerTags'
     ]) {
       expect(customerTagSource).toContain(`tagContracts.${contractKey}`)
@@ -270,7 +258,7 @@ describe('backend shared/api-contracts adoption', () => {
 
     expect(source).toContain('activityContracts')
     expect(source).toContain('contractJson')
-    for (const contractKey of ['list', 'getUserStats', 'getOverview', 'cleanup']) {
+    for (const contractKey of ['list', 'getOverview']) {
       expect(source).toContain(`activityContracts.${contractKey}`)
     }
   })
@@ -283,7 +271,6 @@ describe('backend shared/api-contracts adoption', () => {
     for (const contractKey of [
       'list',
       'create',
-      'get',
       'update',
       'delete',
       'verify',
@@ -354,13 +341,10 @@ describe('backend shared/api-contracts adoption', () => {
       'updateMemberRole',
       'updateMemberStatus',
       'updateMember',
-      'getTeamStats',
       'getTeams',
       'createTeam',
       'updateTeam',
       'deleteTeam',
-      'getTeamDetail',
-      'getTeamStatsByTeam',
       'getTeamMembersByTeam',
       'generateLiffQR',
       'getLiffQRCode',

@@ -28,7 +28,7 @@ vi.mock('@modules/system/handlers/kv-optimization-monitoring', () => ({
 
 import { jwtAuth, requireAdmin } from '@/middleware/auth';
 import { ActivityHandler } from '@modules/activities/handlers/ActivityHandler';
-import { ActivityService } from '@modules/activities/services/ActivityService';
+import { ActivityStatsService } from '@modules/activities/services/ActivityStatsService';
 
 const env = {
   JWT_SECRET: 'test-secret',
@@ -54,14 +54,17 @@ const dbUser = (over: Record<string, unknown>) => ({
 });
 
 function makeApp() {
-  const cleanupSpy = vi.spyOn(ActivityService.prototype, 'cleanupOldActivities').mockResolvedValue(5);
+  const overviewSpy = vi.spyOn(ActivityStatsService.prototype, 'getOverview').mockResolvedValue({
+    totalActivities: 0, activeUserCount: 0, restorableCount: 0, actionStats: {}, topUsers: [], dailyStats: [],
+    period: { days: 7, startDate: '', endDate: '' }
+  });
   const handler = new ActivityHandler({} as D1Database);
   const app = new Hono<{ Bindings: typeof env }>();
-  app.post('/cleanup', jwtAuth as never, (c) => handler.cleanup(c as never) as never);
+  app.get('/overview', jwtAuth as never, (c) => handler.getOverview(c as never) as never);
   app.get('/admin-only', jwtAuth as never, requireAdmin() as never, (c) => c.json({
     payload: c.get('jwtPayload')
   }));
-  return { app, cleanupSpy };
+  return { app, overviewSpy };
 }
 
 const call = (app: Hono<{ Bindings: typeof env }>, path: string, method = 'GET') =>
@@ -79,18 +82,18 @@ describe('jwtAuth refreshes authorization claims from the database', () => {
 
   it('refuses admin-only handlers when a signed admin has been demoted to agent', async () => {
     mockGetUserById.mockResolvedValue(dbUser({ role: 'agent' }));
-    const { app, cleanupSpy } = makeApp();
+    const { app, overviewSpy } = makeApp();
 
-    expect((await call(app, '/cleanup', 'POST')).status).toBe(403);
-    expect(cleanupSpy).not.toHaveBeenCalled();
+    expect((await call(app, '/overview')).status).toBe(403);
+    expect(overviewSpy).not.toHaveBeenCalled();
     expect((await call(app, '/admin-only')).status).toBe(403);
   });
 
   it('still allows a user who is genuinely an admin', async () => {
     mockGetUserById.mockResolvedValue(dbUser({ role: 'admin' }));
-    const { app, cleanupSpy } = makeApp();
-    expect((await call(app, '/cleanup', 'POST')).status).toBe(200);
-    expect(cleanupSpy).toHaveBeenCalled();
+    const { app, overviewSpy } = makeApp();
+    expect((await call(app, '/overview')).status).toBe(200);
+    expect(overviewSpy).toHaveBeenCalled();
   });
 
   it('overwrites role and team claims but keeps signed identity fields', async () => {
@@ -110,6 +113,6 @@ describe('jwtAuth refreshes authorization claims from the database', () => {
     mockGetUserById.mockResolvedValue(dbUser({ role: 'agent', allowedTeamIds: [3] }));
     const { app } = makeApp();
     expect((await call(app, '/admin-only')).status).toBe(403);
-    expect((await call(app, '/cleanup', 'POST')).status).toBe(403);
+    expect((await call(app, '/overview')).status).toBe(403);
   });
 });

@@ -1,11 +1,7 @@
 // Team QR Code Management
-// Handles: POST /:id/qr-code, GET /:id/qr-codes, GET /:id/qr-code/latest,
-// GET /:id/qr-code/fast,
-// PUT /:id/qr-codes/:qrCodeId/deactivate,
-// GET/POST /:id/qr-code/liff, GET /:id/qr-code/liff/stats
+// Handles: GET/POST /:id/qr-code/liff, GET /:id/qr-code/liff/stats
 
 import { Hono } from 'hono';
-import { TeamQRService } from '@modules/teams/services/qr-service';
 import { generateTeamQRCode } from '@/services/liff-qrcode-service';
 import { HTTP_STATUS } from '@/constants/http-status';
 import type { Bindings } from '@/types';
@@ -13,20 +9,16 @@ import { globalErrorHandler } from '@/core/error-handler';
 import {
   jwtAuth,
   requireTeamAccess,
-  requireTeamRole,
   requireManagerOrAdmin
 } from '@/middleware/auth';
 import { requireIntId, getValidatedParam } from '@/middleware/param-validator';
 import { createDbClient } from '@/db/drizzle-factory';
-import { teams, qrCodes, teamLiffQrCodes } from '@/db/schema';
-import { eq, and, desc } from 'drizzle-orm';
-import { nowISO } from '@/utils/timestamp';
-import { createContextLogger } from '@/utils/logger';
+import { teams, teamLiffQrCodes } from '@/db/schema';
+import { eq } from 'drizzle-orm';
 import { getSignedFileUrl } from '@/utils/file-url';
 import { teamContracts, type ContractResponse } from '@shared/api-contracts';
 import { contractJson } from '@/utils/api-contract-response';
 
-const log = createContextLogger('TeamQR');
 const signLiffQrCodeUrl = async (env: Bindings, qrCodeUrl: string): Promise<string> => {
   if (!qrCodeUrl) {
     return qrCodeUrl;
@@ -134,32 +126,6 @@ app.get('/:id/qr-code/liff/stats', jwtAuth, requireTeamAccess('id'), requireIntI
   }
 });
 
-// Deactivate QR code (requires 'supervisor' role in team)
-app.put('/:id/qr-codes/:qrCodeId/deactivate', jwtAuth, requireTeamRole('supervisor'), requireIntId(), async (c) => {
-  try {
-    const teamId = getValidatedParam<number>(c, 'id');
-    const qrCodeId = c.req.param('qrCodeId');
-
-    if (!qrCodeId?.trim()) {
-      return c.json({
-        success: false,
-        error: 'Invalid QR code ID'
-      }, HTTP_STATUS.BAD_REQUEST);
-    }
-
-    const qrService = new TeamQRService(c.env.DB, c.env.CACHE, c.env.LINE_BOT_ID, c.env.FRONTEND_URL);
-    await qrService.deactivateQRCode(teamId, qrCodeId);
-
-    return c.json({
-      success: true,
-      message: 'QR code deactivated successfully',
-      timestamp: nowISO()
-    });
-  } catch (error) {
-    return globalErrorHandler.handleError(c, error);
-  }
-});
-
 // ==================== 3-segment routes ====================
 
 // Get team LIFF QR Code
@@ -237,227 +203,6 @@ app.post('/:id/qr-code/liff', jwtAuth, requireManagerOrAdmin(), requireIntId(), 
         isActive: true
       }
     } as ContractResponse<typeof teamContracts.generateLiffQR>);
-  } catch (error) {
-    return globalErrorHandler.handleError(c, error);
-  }
-});
-
-// Get latest QR code (fast read from teams.qrCode with fallback)
-app.get('/:id/qr-code/latest', jwtAuth, requireTeamAccess('id'), requireIntId(), async (c) => {
-  try {
-    const teamId = getValidatedParam<number>(c, 'id');
-
-    const drizzleDb = createDbClient(c.env.DB);
-
-    // Step 1: Read from teams.qrCode directly (Optimal Path - 50x faster)
-    const teamData = await drizzleDb
-      .select({ qrCode: teams.qrCode })
-      .from(teams)
-      .where(eq(teams.id, teamId))
-      .get();
-
-    if (teamData?.qrCode) {
-      log.info(`[QR Latest] Optimal path: from teams.qrCode (teamId=${teamId})`);
-      const lineUrl = teamData.qrCode.includes('line.me')
-        ? teamData.qrCode.replace('api.qrserver.com/v1/create-qr-code/?data=', '')
-        : `https://line.me/R/ti/p/@${c.env.LINE_BOT_ID || 'unknown'}`;
-
-      return c.json({
-        success: true,
-        data: {
-          qrCode: teamData.qrCode,
-          lineUrl: lineUrl,
-          fromCache: false
-        },
-        timestamp: nowISO()
-      });
-    }
-
-    // Step 2: Fallback - query from qr_codes table
-    log.info(`[QR Latest] Fallback: teams.qrCode is empty, using qrService (teamId=${teamId})`);
-
-    const qrService = new TeamQRService(c.env.DB, c.env.CACHE, c.env.LINE_BOT_ID, c.env.FRONTEND_URL);
-    const result = await qrService.getLatestQRCodeFast(teamId);
-
-    if (!result) {
-      return c.json({
-        success: false,
-        error: 'No QR code found for this team'
-      }, HTTP_STATUS.NOT_FOUND);
-    }
-
-    // Step 3: Async sync to teams.qrCode
-    c.executionCtx.waitUntil(
-      drizzleDb
-        .update(teams)
-        .set({
-          qrCode: result.qrCodeImageUrl,
-          updatedAt: nowISO()
-        })
-        .where(eq(teams.id, teamId))
-        .then(() => {
-          log.info(`[QR Latest] Synced to teams.qrCode: teamId=${teamId}`);
-        })
-        .catch(err => {
-          log.error(`[QR Latest] Sync failed: teamId=${teamId}`, {}, err instanceof Error ? err : new Error(String(err)));
-        })
-    );
-
-    return c.json({
-      success: true,
-      data: {
-        qrCode: result.qrCodeImageUrl,
-        lineUrl: result.lineUrl,
-        fromCache: result.fromCache
-      },
-      timestamp: nowISO()
-    });
-  } catch (error) {
-    return globalErrorHandler.handleError(c, error);
-  }
-});
-
-// Fast QR query - reads directly from teams.qrCode (with async sync fallback)
-app.get('/:id/qr-code/fast', jwtAuth, requireTeamAccess('id'), requireIntId(), async (c) => {
-  try {
-    const teamId = getValidatedParam<number>(c, 'id');
-    const drizzleDb = createDbClient(c.env.DB);
-
-    // Step 1: Read directly from teams table (fastest)
-    const teamData = await drizzleDb
-      .select({ qrCode: teams.qrCode })
-      .from(teams)
-      .where(eq(teams.id, teamId))
-      .get();
-
-    if (teamData?.qrCode) {
-      log.info(`[Fast QR Query] Direct read from teams table teamId=${teamId}`);
-      return c.json({
-        success: true,
-        data: {
-          qrCode: teamData.qrCode,
-          source: 'teams_table',
-          performance: 'optimal'
-        },
-        timestamp: nowISO()
-      });
-    }
-
-    // Step 2: Fallback - query from qr_codes table and sync to teams
-    log.info(`[Fast QR Query] teams.qrCode is empty, querying qr_codes table teamId=${teamId}`);
-
-    const latestQR = await drizzleDb
-      .select()
-      .from(qrCodes)
-      .where(
-        and(
-          eq(qrCodes.teamId, teamId),
-          eq(qrCodes.isActive, true)
-        )
-      )
-      .orderBy(desc(qrCodes.createdAt))
-      .limit(1)
-      .get();
-
-    if (latestQR) {
-      // Async sync to teams table (non-blocking)
-      c.executionCtx.waitUntil(
-        drizzleDb
-          .update(teams)
-          .set({
-            qrCode: latestQR.qrCodeImageUrl,
-            updatedAt: nowISO()
-          })
-          .where(eq(teams.id, teamId))
-          .then(() => {
-            log.info(`[Fast QR Query] Synced to teams.qrCode: teamId=${teamId}`);
-          })
-          .catch(err => {
-            log.error(`[Fast QR Query] Sync failed: teamId=${teamId}`, {}, err instanceof Error ? err : new Error(String(err)));
-          })
-      );
-
-      return c.json({
-        success: true,
-        data: {
-          qrCode: latestQR.qrCodeImageUrl,
-          lineUrl: latestQR.lineUrl,
-          source: 'qr_codes_table',
-          performance: 'fallback'
-        },
-        timestamp: nowISO()
-      });
-    }
-
-    // Step 3: No QR Code found
-    return c.json({
-      success: false,
-      error: 'No QR code found for this team',
-      timestamp: nowISO()
-    }, HTTP_STATUS.NOT_FOUND);
-
-  } catch (error) {
-    return globalErrorHandler.handleError(c, error);
-  }
-});
-
-// ==================== 2-segment routes ====================
-
-// Generate QR Code for team (requires 'supervisor' role in team)
-app.post('/:id/qr-code', jwtAuth, requireTeamRole('supervisor'), requireIntId(), async (c) => {
-  try {
-    const teamId = getValidatedParam<number>(c, 'id');
-    const { campaignName, description, expiresAt, maxUses } = await c.req.json().catch(() => ({}));
-
-    const qrService = new TeamQRService(c.env.DB, c.env.CACHE, c.env.LINE_BOT_ID, c.env.FRONTEND_URL);
-    const qrCodeParams: {
-      teamId: number;
-      campaignName?: string;
-      description?: string;
-      expiresAt?: Date;
-      maxUses?: number;
-      metadata?: { description?: string; teamId: number; createdBy: number };
-    } = {
-      teamId,
-      campaignName,
-      description,
-      maxUses,
-      metadata: {
-        description,
-        teamId,
-        createdBy: 0
-      }
-    };
-
-    if (expiresAt) {
-      qrCodeParams.expiresAt = new Date(expiresAt);
-    }
-
-    const qrCode = await qrService.generateTeamQRCode(qrCodeParams);
-
-    return c.json({
-      success: true,
-      data: qrCode,
-      timestamp: nowISO()
-    }, HTTP_STATUS.CREATED);
-  } catch (error) {
-    return globalErrorHandler.handleError(c, error);
-  }
-});
-
-// Get team QR codes
-app.get('/:id/qr-codes', jwtAuth, requireTeamAccess('id'), requireIntId(), async (c) => {
-  try {
-    const teamId = getValidatedParam<number>(c, 'id');
-
-    const qrService = new TeamQRService(c.env.DB, c.env.CACHE, c.env.LINE_BOT_ID, c.env.FRONTEND_URL);
-    const qrCodes = await qrService.getTeamQRCodes(teamId);
-
-    return c.json({
-      success: true,
-      data: qrCodes,
-      timestamp: nowISO()
-    });
   } catch (error) {
     return globalErrorHandler.handleError(c, error);
   }

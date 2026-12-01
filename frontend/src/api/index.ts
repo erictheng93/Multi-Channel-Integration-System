@@ -14,6 +14,5 @@ export type {
   NotificationStats,
   NotificationType,
   NotificationPriority,
-  NotificationListParams,
-  CreateNotificationRequest
+  NotificationListParams
 } from './notifications'

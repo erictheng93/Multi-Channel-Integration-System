@@ -5,8 +5,8 @@ import {
   activityContracts,
   authContracts,
   channelContracts,
+  conversationMessageContracts,
   defineApiContract,
-  tagContracts,
   teamMembershipContracts
 } from '@shared/api-contracts'
 import type { CreateChannelResponse, ListChannelsResponse } from '@shared/api-contracts'
@@ -171,10 +171,10 @@ describe('callApiContract', () => {
   it('uses request transport for DELETE contracts with a body', async () => {
     vi.mocked(apiClient.request).mockResolvedValueOnce({ success: true })
 
-    await callApiContract(tagContracts.removeTagsFromCustomer, { customerId: 42 }, { tagIds: [1, 2] })
+    await callApiContract(conversationMessageContracts.recall, { conversationId: 'c1', messageId: 'm1' }, { reason: 'typo' })
 
-    expect(apiClient.request).toHaveBeenCalledWith('DELETE', '/customers/42/tags', {
-      tagIds: [1, 2]
+    expect(apiClient.request).toHaveBeenCalledWith('DELETE', '/conversations/c1/messages/m1', {
+      reason: 'typo'
     })
   })
 

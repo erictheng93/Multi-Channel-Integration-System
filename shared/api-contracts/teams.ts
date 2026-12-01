@@ -139,29 +139,6 @@ export interface TeamScopedStatsApiDto extends TeamStatsApiDto {
   pendingInvitations: number
 }
 
-export interface TeamDetailedStatsApiDto {
-  teamId: number
-  teamName: string
-  totalMembers: number
-  activeMembers: number
-  conversationsHandled: number
-  messagesCount: number
-  avgResponseTime: number
-  memberStats?: Array<{
-    agentId: string
-    displayName: string
-    conversationsHandled: number
-    messagesCount: number
-    avgResponseTime: number
-    lastActive: string | null
-  }>
-  qrCodeScans: number
-  period: {
-    from: string
-    to: string
-  }
-}
-
 export interface LiffQRCodeCreatedDto {
   id: string
   liffUrl: string
@@ -277,19 +254,9 @@ export const teamContracts = {
     path: ({ memberId }) => `/teams/members/${memberId}/reset`
   }),
 
-  getMember: defineApiContract<{ memberId: string }, void, TeamMemberApiDto>({
-    method: 'GET',
-    path: ({ memberId }) => `/teams/members/${memberId}`
-  }),
-
   updateMember: defineApiContract<{ memberId: string }, Partial<TeamMemberApiDto>, TeamMemberApiDto>({
     method: 'PUT',
     path: ({ memberId }) => `/teams/members/${memberId}`
-  }),
-
-  getTeamStats: defineApiContract<void, void, TeamStatsApiDto>({
-    method: 'GET',
-    path: () => '/teams/stats'
   }),
 
   getTeams: defineApiContract<{ includeInactive?: boolean }, void, TeamApiDto[]>({
@@ -316,19 +283,9 @@ export const teamContracts = {
     path: ({ teamId }) => `/teams/${teamId}`
   }),
 
-  getTeamDetail: defineApiContract<{ teamId: number }, void, TeamApiDto>({
-    method: 'GET',
-    path: ({ teamId }) => `/teams/${teamId}`
-  }),
-
   getTeamMembersByTeam: defineApiContract<{ teamId: number }, void, TeamMemberApiDto[]>({
     method: 'GET',
     path: ({ teamId }) => `/teams/${teamId}/members`
-  }),
-
-  getTeamStatsByTeam: defineApiContract<{ teamId: number }, void, TeamDetailedStatsApiDto>({
-    method: 'GET',
-    path: ({ teamId }) => `/teams/${teamId}/stats`
   }),
 
   generateLiffQR: defineApiContract<{ teamId: number }, void, LiffQRCodeCreatedDto>({
@@ -349,11 +306,6 @@ export const teamContracts = {
   getTeamMembers: defineApiContract<{ teamId?: number }, void, TeamMemberApiDto[]>({
     method: 'GET',
     path: ({ teamId }) => (teamId ? `/teams/${teamId}/members` : '/teams/members')
-  }),
-
-  getAvailableAssignees: defineApiContract<void, void, TeamMemberApiDto[]>({
-    method: 'GET',
-    path: () => '/teams/assignees'
   }),
 
   bulkRemoveMembersFromTeam: defineApiContract<

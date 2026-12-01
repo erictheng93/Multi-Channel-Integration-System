@@ -106,14 +106,10 @@ describe('F19 tag listings', () => {
 describe('F20 customer tag routes', () => {
   it('foreign customer tags are 404 for read and write; own customer is allowed', async () => {
     expect((await get('/api/customers/2/tags', agent1)).status).toBe(404)
-    const post = await app().request('/api/customers/2/tags', {
-      method: 'POST', headers: { ...hdr(agent1), 'content-type': 'application/json' }, body: JSON.stringify({ tagIds: [5] })
+    const put = await app().request('/api/customers/2/tags', {
+      method: 'PUT', headers: { ...hdr(agent1), 'content-type': 'application/json' }, body: JSON.stringify({ tagIds: [5] })
     }, env())
-    expect(post.status).toBe(404)
-    const del = await app().request('/api/customers/2/tags', {
-      method: 'DELETE', headers: { ...hdr(agent1), 'content-type': 'application/json' }, body: JSON.stringify({ tagIds: [5] })
-    }, env())
-    expect(del.status).toBe(404)
+    expect(put.status).toBe(404)
     expect((await get('/api/customers/2/tags', admin)).status).not.toBe(404)
   })
 })

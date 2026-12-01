@@ -31,7 +31,7 @@ const target = (path: string, id: string) =>
 
 describe('path targets', () => {
   it('finds the member routes (guards against an empty table)', () => {
-    expect(unique.length).toBeGreaterThanOrEqual(12);
+    expect(unique.length).toBeGreaterThanOrEqual(10);
   });
 
   it.each(unique.map(r => [r.method, r.path] as const))('%s %s refuses the system actor, not another member', async (method, path) => {
@@ -45,7 +45,6 @@ describe('body targets', () => {
     ['POST', '/api/teams/members/bulk-delete', id => ({ memberIds: [id] })],
     ['POST', '/api/teams/members/bulk-update', id => ({ memberIds: [id], updates: { role: 'admin' } })],
     ['POST', '/api/teams/members/batch-edit', id => ({ members: [{ memberId: id }] })],
-    ['POST', '/api/teams/1/members', id => ({ agentId: id })],
     ['POST', '/api/teams/1/members/batch', id => ({ agentIds: [id] })],
     ['POST', '/api/teams/1/members/bulk-remove', id => ({ agentIds: [id] })]
   ];
