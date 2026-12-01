@@ -57,6 +57,8 @@ describe('processShopeePush', () => {
     expect(args[8]).toBe('shopee');
     expect(conv.notifyNewConversation).toHaveBeenCalledTimes(1);
     expect(broadcastNewMessage).toHaveBeenCalledTimes(1);
+    // Routed to the team picked when the shop was authorized (channel.teamId).
+    expect(conv.findOrCreateConversation).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'shopee', expect.objectContaining({ assignedTeamId: 1 }));
   });
 
   it('writes nothing and does not broadcast for a redelivered message', async () => {

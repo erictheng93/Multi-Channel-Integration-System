@@ -158,10 +158,10 @@ export async function processShopeePush(env: Bindings, rawBody: string): Promise
 
   const parsed = parseShopeeWebchat(shopId, push.data);
   if (!parsed) return;
-  await saveShopeeMessage(env, shopId, parsed);
+  await saveShopeeMessage(env, shopId, channel.teamId, parsed);
 }
 
-async function saveShopeeMessage(env: Bindings, shopId: number, msg: ParsedShopeeMessage): Promise<void> {
+async function saveShopeeMessage(env: Bindings, shopId: number, teamId: number, msg: ParsedShopeeMessage): Promise<void> {
   const platformMessageId = shopeePlatformMessageId(shopId, msg.messageId);
   // EARLY DEDUPE (same contract as LINE/Facebook): a redelivery must not touch the conversation.
   if (await isDuplicateMessage(env, platformMessageId, 'shopee')) return;
@@ -172,7 +172,8 @@ async function saveShopeeMessage(env: Bindings, shopId: number, msg: ParsedShope
   if (!customer) throw new Error('Shopee push: failed to find or create customer');
 
   const preview = { messageContent: msg.content.substring(0, 100), customerDisplayName: customer.displayName || 'Shopee 買家' };
-  const conversation = await findOrCreateConversation(env, customer.id, 'shopee', preview);
+  // New conversations go to the team chosen when the shop was authorized; an existing assignment is never overwritten.
+  const conversation = await findOrCreateConversation(env, customer.id, 'shopee', { ...preview, assignedTeamId: teamId });
   if (!conversation) throw new Error('Shopee push: failed to find or create conversation');
 
   const saved: { duplicate?: boolean } = {};
