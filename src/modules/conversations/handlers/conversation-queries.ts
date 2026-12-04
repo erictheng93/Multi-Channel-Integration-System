@@ -380,7 +380,8 @@ conversationQueriesHandler.get('/:id', jwtAuth, async (c) => {
 
     // Query unread count for this conversation, for the requesting agent only.
     // "Unread" = customer messages after
-    // MAX(last_agent_reply, this agent's last_read_at).
+    // MAX(last_agent_reply, this agent's last_read_at, conversations.unread_floor_at),
+    // the same threshold as the list query (createConversationUnreadCountQuery).
     let unreadCount = 0;
     let oldestUnreadAt: string | null = null;
     // Per-agent manual unread override (Migration 0060). Read separately from
@@ -419,9 +420,13 @@ conversationQueriesHandler.get('/:id', jwtAuth, async (c) => {
               (SELECT last_read_at FROM conversation_read_states
                WHERE conversation_id = ? AND agent_id = ?),
               '1970-01-01'
+            ),
+            COALESCE(
+              (SELECT c2.unread_floor_at FROM conversations c2 WHERE c2.id = ?),
+              '1970-01-01'
             )
           )
-      `).bind(conversationId, conversationId, conversationId, user.id).first<UnreadCountRow>();
+      `).bind(conversationId, conversationId, conversationId, user.id, conversationId).first<UnreadCountRow>();
 
       if (unreadResult) {
         unreadCount = Number(unreadResult.unreadCount) || 0;
@@ -773,7 +778,7 @@ conversationQueriesHandler.get('/', jwtAuth, async (c) => {
 
     // Batch query: count unread customer messages per conversation, for THIS
     // agent. "Unread" = customer messages after
-    // MAX(last_agent_reply, this agent's last_read_at).
+    // MAX(last_agent_reply, this agent's last_read_at, conversations.unread_floor_at).
     let unreadStateMap = new Map<string, ConversationUnreadState>();
 
     if (conversationIds.length > 0) {
