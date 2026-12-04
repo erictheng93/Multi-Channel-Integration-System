@@ -46,6 +46,9 @@ export interface RealtimeHandlerDeps {
   ) => boolean
   updateConversationsIncrementally: (_newConversations: Conversation[], _logChanges?: boolean) => void
   updateStatsFromConversations: () => void
+  /** Per-conversation counter the store bumps on every local unread write; returns the new value */
+  bumpUnreadGeneration: (_conversationId: string) => number
+  getUnreadGeneration: (_conversationId: string) => number
 }
 
 // Delay before follow-up poll to reconcile pending conversations
@@ -65,7 +68,9 @@ export function createRealtimeHandler(deps: RealtimeHandlerDeps) {
     updateConversationFromWebSocketMessage,
     updateConversationStatus,
     updateConversationsIncrementally,
-    updateStatsFromConversations
+    updateStatsFromConversations,
+    bumpUnreadGeneration,
+    getUnreadGeneration
   } = deps
 
   // Pending reconciliation timer (debounced)
@@ -724,10 +729,16 @@ export function createRealtimeHandler(deps: RealtimeHandlerDeps) {
   /**
    * A reopen restores unread_floor_at, so messages this agent never read count again, but close set the
    * badge to 0 and no status payload carries a per-agent count. Re-read it from the detail endpoint.
+   *
+   * The response is dropped if any local unread write (mark read/unread, a WebSocket increment, a status
+   * patch) or a newer refresh happened while the GET was in flight: the server count it carries is older
+   * than the value now on screen.
    */
   const refreshUnreadCount = async (conversationId: string): Promise<void> => {
+    const generation = bumpUnreadGeneration(conversationId)
     try {
       const response = await conversationApi.getConversation(conversationId)
+      if (getUnreadGeneration(conversationId) !== generation) { return }
       if (response.success && response.data && response.data.status !== 'closed') {
         updateConversationStatus(conversationId, { unreadCount: response.data.unreadCount ?? 0 })
         updateStatsFromConversations()

@@ -198,6 +198,15 @@ export const useConversationsStore = defineStore('conversations', () => {
     stats.value = computeStatsFromConversations(conversations.value)
   }
 
+  // Bumped by every local unread write, so an in-flight refreshUnreadCount can tell its response is stale
+  const unreadGenerations = new Map<string, number>()
+  const bumpUnreadGeneration = (conversationId: string): number => {
+    const next = (unreadGenerations.get(conversationId) ?? 0) + 1
+    unreadGenerations.set(conversationId, next)
+    return next
+  }
+  const getUnreadGeneration = (conversationId: string): number => unreadGenerations.get(conversationId) ?? 0
+
   const updateConversationFromWebSocketMessage = (
     conversationId: string,
     messageData: {
@@ -234,6 +243,9 @@ export const useConversationsStore = defineStore('conversations', () => {
           : new Date(messageData.timestamp).getTime())
       : Date.now()
 
+    const incremented = incrementUnread && messageData.senderType === 'customer'
+    if (incremented) { bumpUnreadGeneration(conversationId) }
+
     const updatedConversation: Conversation = {
       ...conversation,
       lastMessageAt: nowTimestamp,
@@ -258,7 +270,7 @@ export const useConversationsStore = defineStore('conversations', () => {
       // The backend reads the trigger-maintained marker into the event; without it keep ours
       // until the next sync rather than guessing (recall window, first-contact sign-off).
       awaitingSince: messageData.awaitingSince !== undefined ? messageData.awaitingSince : conversation.awaitingSince,
-      unreadCount: incrementUnread && messageData.senderType === 'customer'
+      unreadCount: incremented
         ? (conversation.unreadCount || 0) + 1
         : conversation.unreadCount || 0
     }
@@ -289,6 +301,9 @@ export const useConversationsStore = defineStore('conversations', () => {
   ) => {
     let listUpdated = false
     let currentUpdated = false
+
+    // refreshUnreadCount's own write lands here too; harmless, it has already checked its generation
+    if ('unreadCount' in updates) { bumpUnreadGeneration(conversationId) }
 
     const index = conversations.value.findIndex(c => c.id === conversationId)
 
@@ -359,7 +374,9 @@ export const useConversationsStore = defineStore('conversations', () => {
     updateConversationFromWebSocketMessage,
     updateConversationStatus,
     updateConversationsIncrementally,
-    updateStatsFromConversations
+    updateStatsFromConversations,
+    bumpUnreadGeneration,
+    getUnreadGeneration
   })
 
   // ═══════════════════════════════════════════════════════════════════
@@ -647,6 +664,7 @@ export const useConversationsStore = defineStore('conversations', () => {
     try {
       const response = await conversationApi.markAsRead(conversationId)
       if (response.success) {
+        bumpUnreadGeneration(conversationId)
         const conversationIndex = conversations.value.findIndex(c => c.id === conversationId)
         if (conversationIndex !== -1) {
           const current = conversations.value[conversationIndex]
@@ -687,6 +705,7 @@ export const useConversationsStore = defineStore('conversations', () => {
       if (response.success) {
         // 後端保證回傳值 >= 1（手動未讀下限）；防禦性地在前端也套用同樣下限
         const unreadCount = Math.max(response.data?.unreadCount ?? 1, 1)
+        bumpUnreadGeneration(conversationId)
 
         const conversationIndex = conversations.value.findIndex(c => c.id === conversationId)
         if (conversationIndex !== -1) {

@@ -478,6 +478,61 @@ describe('Conversations Store', () => {
     })
   })
 
+  describe('Unread refresh after reopen (stale response guard)', () => {
+    const closedConv = {
+      id: 'conv-1', userId: '1', status: 'closed', platform: 'line', unreadCount: 0,
+      lastMessageAt: Date.now(), createdAt: Date.now(), updatedAt: Date.now()
+    }
+    const flush = () => new Promise(resolve => setTimeout(resolve, 0))
+
+    // Reopens conv-1 and leaves the unread refresh GET pending until the returned resolver is called
+    const reopenWithPendingRefresh = async () => {
+      let resolveGet: (_value: unknown) => void = () => undefined
+      mockConversationApi.reopenConversation.mockResolvedValue({ success: true, data: { status: 'active' } })
+      mockConversationApi.getConversation.mockReturnValue(new Promise(resolve => { resolveGet = resolve }))
+
+      const { useConversationsStore } = await import('./conversations')
+      const store = useConversationsStore()
+      store.setConversations([{ ...closedConv }] as never)
+
+      expect(await store.setConversationClosed('conv-1', false)).toBe(true)
+      expect(mockConversationApi.getConversation).toHaveBeenCalledWith('conv-1')
+      const respond = async (unreadCount: number) => {
+        resolveGet({ success: true, data: { id: 'conv-1', status: 'active', unreadCount } })
+        await flush()
+      }
+      return { store, respond }
+    }
+
+    it('keeps 0 when the agent marks it read while the refresh is in flight', async () => {
+      mockConversationApi.markAsRead.mockResolvedValue({ success: true })
+      const { store, respond } = await reopenWithPendingRefresh()
+
+      expect(await store.markAsRead('conv-1')).toBe(true)
+      await respond(4)
+
+      expect(store.conversations[0]?.unreadCount).toBe(0)
+    })
+
+    it('does not apply a stale count over a WebSocket increment made while the refresh is in flight', async () => {
+      const { store, respond } = await reopenWithPendingRefresh()
+
+      store.updateConversationFromWebSocketMessage('conv-1', { content: 'hi', senderType: 'customer' })
+      expect(store.conversations[0]?.unreadCount).toBe(1)
+      await respond(3)
+
+      expect(store.conversations[0]?.unreadCount).toBe(1)
+    })
+
+    it('applies the refreshed count when nothing changed in between', async () => {
+      const { store, respond } = await reopenWithPendingRefresh()
+
+      await respond(4)
+
+      expect(store.conversations[0]?.unreadCount).toBe(4)
+    })
+  })
+
   describe('Wait marker (awaitingSince) comes from the backend event', () => {
     const base = { id: 'conv-1', status: 'active', unreadCount: 0, firstResponseAt: 1 }
     const cases: Array<[string, string | null, Record<string, unknown>, string | null]> = [
