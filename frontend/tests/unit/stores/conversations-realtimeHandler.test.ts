@@ -79,6 +79,8 @@ function makeDeps(overrides: Partial<RealtimeHandlerDeps> = {}): RealtimeHandler
     updateConversationStatus: vi.fn().mockReturnValue(true),
     updateConversationsIncrementally: vi.fn(),
     updateStatsFromConversations: vi.fn(),
+    bumpUnreadGeneration: vi.fn((): number => 1),
+    getUnreadGeneration: vi.fn((): number => 1),
     ...overrides
   }
 }
