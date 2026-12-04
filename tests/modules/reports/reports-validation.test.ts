@@ -33,6 +33,24 @@ describe('Reports Validation Middleware', () => {
       expect(sanitizeString('<b>hi</b>')).toBe('bhi/b');
       expect(sanitizeString('A'.repeat(2500))).toBe('A'.repeat(2000));
     });
+
+    test('should stay linear on nested scheme input (CPU DoS guard)', () => {
+      const n = 20000;
+      const adversarial = 'java'.repeat(n) + 'script:'.repeat(n);
+      const started = performance.now();
+      const result = sanitizeString(adversarial);
+      const elapsed = performance.now() - started;
+      expect(elapsed).toBeLessThan(200);
+      expect(result.toLowerCase()).not.toContain('javascript:');
+      expect(result.length).toBeLessThanOrEqual(2000);
+    });
+
+    test('should neutralize split tags and event handlers', () => {
+      const split = sanitizeString('<scr<script>ipt>alert(1)</script>');
+      expect(split).not.toMatch(/[<>]/);
+      expect(sanitizeString('img src=x onerror=alert(1)')).not.toContain('onerror');
+      expect(sanitizeString('x ONERROR = alert(1)')).not.toMatch(/onerror/i);
+    });
   });
 
   describe('validateRequestSize', () => {

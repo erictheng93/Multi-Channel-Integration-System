@@ -21,13 +21,18 @@ const log = createContextLogger('ReportsValidation');
 
 // ======================== 基礎驗證函數 ========================
 
+const SANITIZE_MAX_LENGTH = 2000;
+
 /**
  * 清理字符串，移除潛在的XSS攻擊字符
  */
 export function sanitizeString(input: string): string {
   if (!input || typeof input !== 'string') return '';
 
-  let sanitized = input.trim().replace(/[<>]/g, '');
+  // Cap BEFORE the fixed-point loops: each pass removes one nesting level, so
+  // 'java'.repeat(n) + 'script:'.repeat(n) costs O(n^2) on unbounded input.
+  // Removal only shrinks the string, so capping first keeps the output limit.
+  let sanitized = input.trim().substring(0, SANITIZE_MAX_LENGTH).replace(/[<>]/g, '');
   let prev: string;
   do {
     prev = sanitized;
@@ -39,7 +44,7 @@ export function sanitizeString(input: string): string {
     sanitized = sanitized.replace(/\bon\w+\s*=\s*[^\s>]*/gi, '');
   } while (sanitized !== prev);
 
-  return sanitized.substring(0, 2000);
+  return sanitized;
 }
 
 /**
@@ -325,24 +330,27 @@ export async function validateReportGenerationParams(c: Context<{ Bindings: Bind
     }
 
     // 清理字符串欄位
-    body.title = sanitizeString(body.title);
-    if (body.title.length > 200) {
+    // Length limits are checked on the raw input BEFORE sanitizing so oversized
+    // payloads are rejected without running the sanitizer's fixed-point loops.
+    // Sanitizing only removes characters, so the result stays within the limit.
+    if (typeof body.title === 'string' && body.title.trim().length > 200) {
       return c.json({
         success: false,
         error: 'Title cannot exceed 200 characters',
         timestamp: nowISO()
       }, HTTP_STATUS.BAD_REQUEST);
     }
+    body.title = sanitizeString(body.title);
 
     if (body.description) {
-      body.description = sanitizeString(body.description);
-      if (body.description.length > 1000) {
+      if (typeof body.description === 'string' && body.description.trim().length > 1000) {
         return c.json({
           success: false,
           error: 'Description cannot exceed 1000 characters',
           timestamp: nowISO()
         }, HTTP_STATUS.BAD_REQUEST);
       }
+      body.description = sanitizeString(body.description);
     }
 
     // 驗證篩選條件

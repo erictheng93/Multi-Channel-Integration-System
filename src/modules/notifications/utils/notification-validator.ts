@@ -24,6 +24,8 @@ export class NotificationValidator {
   private readonly MAX_CONTENT_LENGTH = 1000;
   private readonly MAX_BULK_SIZE = 1000;
   private readonly MAX_PAGE_SIZE = 100;
+  // Bounds the fixed-point tag-stripping loops in sanitizeData (CPU DoS guard).
+  private readonly MAX_DATA_STRING_LENGTH = 10_000;
 
   private readonly VALID_TYPES: NotificationType[] = [
     'new_message',
@@ -352,7 +354,8 @@ export class NotificationValidator {
     for (const [key, value] of Object.entries(data)) {
       if (typeof value === 'string') {
         // 基本的 XSS 防護
-        let cleaned = value;
+        // Cap before looping: unbounded input makes the passes below quadratic.
+        let cleaned = value.substring(0, this.MAX_DATA_STRING_LENGTH);
         let prev: string;
         do {
           prev = cleaned;
@@ -363,6 +366,9 @@ export class NotificationValidator {
           prev = cleaned;
           cleaned = cleaned.replace(/<[^>]+>/g, '');
         } while (cleaned !== prev);
+        // Strip any dangling angle bracket so a partial tag such as '<script'
+        // can never survive the passes above.
+        cleaned = cleaned.replace(/[<>]/g, '');
         sanitized[key] = cleaned.trim();
       } else if (isRecord(value)) {
         sanitized[key] = this.sanitizeData(value);
