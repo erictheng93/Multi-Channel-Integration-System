@@ -124,7 +124,6 @@
 - ⚠️ **斷路器** — 只涵蓋 **WebSocket DO 的派送**（`src/services/websocket-circuit-breaker.ts`），不是一般 HTTP 流量的斷路器；手動開啟 / 重置的 HTTP 端點已刪除，狀態只由 `GET /api/monitoring/health` 回報。
 - ⚠️ **稽核日誌「所有動作完整可追溯」** — 角色可見性是真的，但覆蓋範圍其實只有約 20 個特定的寫入操作點，不是「所有動作」（沒有讀取記錄、沒有系統設定變更、沒有備份/監控管理員操作）。另外 `src/enterprise/audit-logger.ts` 的 `EnterpriseAuditLogger` 沒有被引用，是閒置程式碼。可逆的紀錄可由 admin 透過 `POST /api/activities/:id/restore` 復原。
 - ⚠️ **資料庫管理「備份、還原、快取清除」** — 備份可用：`/api/data/backup`（admin）把 D1 dump 到 R2，另有每日 GitHub Actions 備份（`.github/workflows/backup.yml`）。**沒有還原端點**（還原步驟見 `docs/operations/BACKUP_AND_RESTORE.md`），也沒有一般性的快取清除端點。
-- ✅ **Web Installer** — 獨立專案，位於 repo 根目錄 `web-installer/`（`backend/` + `frontend/`）
 
 ---
 
