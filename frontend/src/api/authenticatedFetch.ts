@@ -15,14 +15,22 @@ function getCookieValue(name: string): string | null {
   return cookie ? decodeURIComponent(cookie.slice(encodedName.length)) : null
 }
 
+/**
+ * CSRF double-submit token for a request, or null for safe methods / no cookie.
+ * The only place the frontend reads the mcis_csrf cookie (ApiClient uses it too).
+ */
+export function getCsrfTokenFor(method: string = 'GET'): string | null {
+  return UNSAFE_METHODS.has(method.toUpperCase()) ? getCookieValue(CSRF_COOKIE_NAME) : null
+}
+
 export function buildAuthenticatedHeaders(
   method: string = 'GET',
   headers?: ConstructorParameters<typeof globalThis.Headers>[0]
 ): globalThis.Headers {
   const nextHeaders = new globalThis.Headers(headers)
 
-  if (UNSAFE_METHODS.has(method.toUpperCase()) && !nextHeaders.has('X-CSRF-Token')) {
-    const csrfToken = getCookieValue(CSRF_COOKIE_NAME)
+  if (!nextHeaders.has('X-CSRF-Token')) {
+    const csrfToken = getCsrfTokenFor(method)
     if (csrfToken) {
       nextHeaders.set('X-CSRF-Token', csrfToken)
     }
