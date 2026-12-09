@@ -16,10 +16,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/utils/auth', () => ({
   verifyJWT: mocks.verifyJWT,
-  getUserById: mocks.getUserById
-}))
-
-vi.mock('@/modules/auth/services/auth', () => ({
+  getUserById: mocks.getUserById,
   hashPassword: mocks.hashPassword,
   verifyPassword: mocks.verifyPassword
 }))

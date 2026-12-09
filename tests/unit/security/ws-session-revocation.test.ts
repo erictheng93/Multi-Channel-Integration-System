@@ -27,7 +27,9 @@ vi.mock('@/utils/auth', () => ({
   createSession: vi.fn(),
   verifyJWT: mocks.verifyJWT,
   getUserById: mocks.getUserById,
-  UserNotFoundError: class UserNotFoundError extends Error {}
+  UserNotFoundError: class UserNotFoundError extends Error {},
+  hashPassword: vi.fn(async () => 'hash'),
+  verifyPassword: vi.fn(async () => true)
 }))
 
 vi.mock('@/utils/auth-jwt', async importOriginal => ({
@@ -40,11 +42,6 @@ vi.mock('@modules/activities', () => ({
   ActivityService: vi.fn(function () { return { logActivity: vi.fn() } }),
   ACTIVITY_ACTIONS: { USER_LOGOUT: 'user_logout', USER_UPDATE: 'user_update', USER_LOGIN: 'user_login' },
   RESOURCE_TYPES: { USER: 'user' }
-}))
-
-vi.mock('@/modules/auth/services/auth', () => ({
-  hashPassword: vi.fn(async () => 'hash'),
-  verifyPassword: vi.fn(async () => true)
 }))
 
 vi.mock('@/db/drizzle-factory', () => ({

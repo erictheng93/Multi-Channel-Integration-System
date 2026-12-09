@@ -4,7 +4,7 @@
 import { Hono, type Context, type Next } from 'hono';
 import type { Bindings } from '@/types';
 import { jwtAuth, requireManagerOrAdmin } from '@/middleware/auth';
-import { getUserById, verifyJWT } from '@/utils/auth';
+import { getUserById, verifyJWT, hashPassword, verifyPassword } from '@/utils/auth';
 import { bumpTokensValidAfter } from '@/utils/auth-jwt';
 import { revokeUserWebSocketSessions } from '@/services/websocket-access-revocation';
 import { createDbClient } from '@/db/drizzle-factory';
@@ -12,7 +12,6 @@ import { and, eq } from 'drizzle-orm';
 import { notSystemAgent } from '@/constants/system-agent';
 import { blockSystemAgentTarget } from '@/middleware/block-system-agent';
 import { agents } from '@/db/schema';
-import { hashPassword, verifyPassword } from '@/modules/auth/services/auth';
 import { HTTP_STATUS } from '@/constants/http-status';
 import { globalErrorHandler } from '@/core/error-handler';
 import { ActivityService, ACTIVITY_ACTIONS, RESOURCE_TYPES } from '@modules/activities';
