@@ -8,14 +8,13 @@
 //
 // Architecture: Thin facade delegating to 5 service/handler classes:
 // - RoomHelpers: Shared context type, utility methods
-// - RoomAuthService: Challenge-response auth, JWT verification
+// - RoomAuthService: JWT verification
 // - RoomStorageService: Debounced storage writes, state initialization
 // - RoomMessageService: Broadcasting, message ordering, sync
 // - RoomConnectionManager: Connection lifecycle, WebSocket handlers, participant tracking
 // - RoomShardingHandler: Sharding RPC endpoints
 
 import type { WebSocketConnection } from '../types/websocket-types';
-import type { WebSocketAuthChallenge } from '../services/websocket-auth-service';
 import { testSafeLog, testSafeError, getEmojiPrefix } from '../utils/test-logger';
 
 // Service imports
@@ -112,7 +111,6 @@ export class ConversationRoom implements DurableObject {
 
       // Full mode only
       messageHistory: [],
-      challenges: new Map<string, WebSocketAuthChallenge>(),
 
       // Storage optimization
       messageDirty: false,
@@ -123,7 +121,6 @@ export class ConversationRoom implements DurableObject {
       MAX_CONNECTIONS: maxConnections,
       MAX_MESSAGE_HISTORY: maxMessageHistory,
       INACTIVITY_TIMEOUT: inactivityTimeout,
-      CHALLENGE_TTL: 30000, // 30 seconds for challenge expiration
       STORAGE_WRITE_DEBOUNCE_MS: 5000, // 5 second debounce
     };
 
@@ -179,12 +176,6 @@ export class ConversationRoom implements DurableObject {
           return this.shardingHandler.handleCrossShardBroadcast(request);
 
         // Existing endpoints
-        case '/challenge':
-          // Full mode only
-          if (!this.helpers.isFullMode()) {
-            return new Response('Challenge endpoint not available in simplified mode', { status: 404 });
-          }
-          return this.authService.handleGenerateChallenge(request);
         case '/connect':
           return this.connectionManager.handleConnect(request);
         case '/disconnect':
@@ -222,7 +213,7 @@ export class ConversationRoom implements DurableObject {
       let userId: string;
       let role: string;
 
-      // Every room authenticates the same way (token or challenge-response),
+      // Every room authenticates the same way (forwarded access token),
       // whatever its mode. The old simplified mode trusted userId/role from the
       // query string without any check; mode now only toggles room features.
       {

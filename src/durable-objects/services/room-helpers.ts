@@ -6,7 +6,6 @@ import type {
   WebSocketMessage,
 } from '../../types/websocket-types';
 import type { RealtimeEvent } from '../../types';
-import type { WebSocketAuthChallenge } from '../../services/websocket-auth-service';
 import type { ConversationRoomConfig } from '../ConversationRoom';
 import { testSafeError, getEmojiPrefix } from '../../utils/test-logger';
 import { nowMs } from '@/utils/timestamp'
@@ -58,7 +57,6 @@ export interface RoomContext {
 
   // Full mode only
   messageHistory: RealtimeEvent[];
-  challenges: Map<string, WebSocketAuthChallenge>;
 
   // Storage optimization
   messageDirty: boolean;
@@ -71,7 +69,6 @@ export interface RoomContext {
   MAX_CONNECTIONS: number;
   MAX_MESSAGE_HISTORY: number;
   INACTIVITY_TIMEOUT: number;
-  CHALLENGE_TTL: number;
   STORAGE_WRITE_DEBOUNCE_MS: number;
 }
 
