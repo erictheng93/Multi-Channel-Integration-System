@@ -615,26 +615,9 @@ export class LineIntegrationService implements IPlatformAdapter {
   }
 
   /**
-   * 驗證 Webhook 簽章
-   *
-   * IMPLEMENTATION NOTE: Full webhook security verification is handled by
-   * WebhookSecurityService in the webhook-handler layer. This method is kept
-   * for backward compatibility and direct integration service calls.
-   *
-   * For production webhooks, use:
-   * webhook-handler.ts → WebhookValidator → WebhookSecurityService
-   *
-   * The WebhookSecurityService provides:
-   * - HMAC-SHA256 signature verification (X-Line-Signature header)
-   * - Timestamp validation (anti-replay protection)
-   * - Request ID deduplication
-   * - Rate limiting (100 req/min per integration, 500 req/min global)
-   * - Security event logging
-   * - Source verification (User-Agent, optional IP whitelist)
-   *
-   * @see src/modules/integrations/services/webhook-security-service.ts:290-344
-   * @see src/modules/integrations/handlers/webhook-handler.ts:41-100
-   * @deprecated Use WebhookSecurityService.validateWebhookSecurity() instead
+   * 驗證 Webhook 簽章 (legacy stub, always rejects).
+   * Live webhooks are verified in handlers/webhook.ts via
+   * services/webhook-signature-service.ts.
    */
   private verifyWebhookSignature(_webhookData: unknown): boolean {
     // Fail closed. This method only sees the parsed payload, without the raw
