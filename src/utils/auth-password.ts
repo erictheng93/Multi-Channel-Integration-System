@@ -22,7 +22,8 @@ export async function hashPassword(password: string): Promise<string> {
 }
 
 /**
- * Constant-time string equality. Both inputs must be the same length to
+ * Constant-time string equality. The only implementation in the backend:
+ * webhook signatures (timingSafeEqual) and signed file URLs reuse it. Both inputs must be the same length to
  * avoid leaking length via early return; we length-check up front, then
  * accumulate XOR diffs over the full length so timing depends only on the
  * common length, not the position of the first mismatch.
