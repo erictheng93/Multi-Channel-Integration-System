@@ -98,30 +98,27 @@
   "overrides": {
     "esbuild": "^0.25.9",
     "picomatch": "^4.0.7",
-    "postcss": "^8.5.10",
+    "postcss": "^8.5.34",
     "rollup": "^4.59.0",
-    "vite": "^8.1.5",
+    "vite": "^8.4.2",
     "@esbuild-kit/core-utils": {
       "esbuild": "^0.25.9"
     }
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1185.0",
-    "@aws-sdk/s3-request-presigner": "^3.1185.0",
-    "@hono/zod-validator": "^0.9.1",
+    "@aws-sdk/client-s3": "^3.1187.0",
+    "@aws-sdk/s3-request-presigner": "^3.1187.0",
     "bcryptjs": "^3.0.3",
     "drizzle-orm": "^0.45.4",
-    "hono": "^4.13.23",
+    "hono": "^4.13.24",
     "ipaddr.js": "^2.5.0",
     "jsonwebtoken": "^9.0.3",
-    "node-fetch": "^3.3.2",
     "qrcode": "^1.5.4",
     "uuid": "^14.0.3",
-    "vue-i18n": "^11.4.25",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261203.1",
+    "@cloudflare/workers-types": "^5.20261207.1",
     "@types/bcryptjs": "^3.0.0",
     "@types/better-sqlite3": "^9.6.0",
     "@types/bun": "1.4.5",
