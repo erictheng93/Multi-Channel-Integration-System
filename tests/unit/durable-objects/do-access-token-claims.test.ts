@@ -49,6 +49,11 @@ describe('ConversationRoom DO token check', () => {
   it('takes identity from the verified token, not the query string', async () => {
     expect(await connect(await access())).toMatchObject({ success: true, userId: 'agent-1', role: 'agent' })
   })
+  it('no longer accepts a challenge id + signature instead of a token', async () => {
+    const result = await service.authenticateFullMode(
+      new URL('https://conversation-room/connect?challengeId=c&signature=s&userId=spoofed&role=admin'), new Request('https://x'))
+    expect(result).toMatchObject({ success: false, status: 400 })
+  })
   it('rejects a refresh token and a jti-less token', async () => {
     expect(await connect(await refresh())).toMatchObject({ success: false, status: 401 })
     expect(await connect(await noJti())).toMatchObject({ success: false, status: 401 })
