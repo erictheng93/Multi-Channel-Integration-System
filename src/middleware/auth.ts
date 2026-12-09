@@ -42,7 +42,8 @@ export function parseCookieHeader(cookieHeader: string | undefined): Record<stri
   }, {});
 }
 
-function csrfMatches(cookies: Record<string, string>, csrfHeader: string | undefined): boolean {
+/** Double-submit CSRF check: the readable CSRF cookie must equal the X-CSRF-Token header. The only implementation; reuse it. */
+export function csrfMatches(cookies: Record<string, string>, csrfHeader: string | undefined): boolean {
   const csrfCookie = cookies[AUTH_COOKIE_NAMES.csrf];
   return Boolean(csrfCookie && csrfHeader && csrfCookie === csrfHeader);
 }
