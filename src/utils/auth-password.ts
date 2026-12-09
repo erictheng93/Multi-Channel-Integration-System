@@ -11,8 +11,8 @@
  * in constant time and (b) callers should auto-upgrade matched legacy hashes
  * to bcrypt on next login using `isLegacySha256Hash` + `hashPassword`.
  *
- * CRITICAL: There is a dual verifyPassword in src/modules/auth/services/auth.ts
- * that must stay in sync with this one. Any logic changes here must be mirrored there.
+ * This is the only implementation: src/modules/auth/services/auth.ts re-exports
+ * it, so a change here covers every caller.
  */
 
 // 密碼哈希 - 統一使用 bcrypt
