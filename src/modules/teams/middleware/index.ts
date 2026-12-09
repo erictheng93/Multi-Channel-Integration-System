@@ -2,17 +2,6 @@
 // Team Middleware Export
 
 export {
-  teamAuthMiddleware,
-  requireAdminRole,
-  requireTeamLeaderOrAdmin,
-  checkTeamAccess,
-  checkTeamManagementAccess,
-  checkTeamMembership,
-  createTeamPermissionMiddleware,
-  teamErrorHandler
-} from './team-auth';
-
-export {
   teamValidationMiddleware,
   validateCreateTeamData,
   validateUpdateTeamData,

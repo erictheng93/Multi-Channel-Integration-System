@@ -13,7 +13,7 @@ export * from './services/auth';
 // Active handler: auth-main.ts (registered via src/handlers/index.ts)
 
 // ======================== 中間件導出 ========================
-export * from './middleware/auth';
+// Auth middleware lives in src/middleware/auth.ts (jwtAuth, requireAdmin).
 
 // ======================== 工具函數導出 ========================
 // 如有需要，未來可擴展

@@ -147,10 +147,4 @@ export type {
   TeamServiceInterface
 } from './types/team-types';
 
-export {
-  teamAuthMiddleware,
-  requireAdminRole as teamRequireAdminRole,
-  requireTeamLeaderOrAdmin,
-  checkTeamAccess,
-  teamValidationMiddleware
-} from './middleware';
+export { teamValidationMiddleware } from './middleware';
