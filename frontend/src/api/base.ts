@@ -4,11 +4,9 @@
 // Created by: API Client Developer
 
 import type { ApiResponse } from '@/types';
-import { buildAuthenticatedHeaders } from './authenticatedFetch'
+import { buildAuthenticatedHeaders, getCsrfTokenFor } from './authenticatedFetch'
 import { clearAuthStorageItems, removeStoredAuthItem } from '@/utils/authStorage'
 
-const CSRF_COOKIE_NAME = 'mcis_csrf'
-const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
 const MAX_READ_RETRIES = 3
 const RETRY_DELAY_MS = 1000
@@ -140,20 +138,6 @@ class ApiClient {
     }
   }
 
-  private getCookieValue(name: string): string | null {
-    if (typeof document === 'undefined') {
-      return null
-    }
-
-    const encodedName = `${name}=`
-    const cookie = document.cookie
-      .split(';')
-      .map(part => part.trim())
-      .find(part => part.startsWith(encodedName))
-
-    return cookie ? decodeURIComponent(cookie.slice(encodedName.length)) : null
-  }
-
   private getHeaders(method: string = 'GET'): Record<string, string> {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json'
@@ -164,11 +148,9 @@ class ApiClient {
       headers['X-Context-Team-ID'] = this.contextTeamId.toString();
     }
 
-    if (UNSAFE_METHODS.has(method.toUpperCase())) {
-      const csrfToken = this.getCookieValue(CSRF_COOKIE_NAME)
-      if (csrfToken) {
-        headers['X-CSRF-Token'] = csrfToken
-      }
+    const csrfToken = getCsrfTokenFor(method)
+    if (csrfToken) {
+      headers['X-CSRF-Token'] = csrfToken
     }
 
     return headers;
