@@ -216,11 +216,10 @@ config.global.mocks = {
 }
 config.global.stubs = {
   ...(config.global.stubs ?? {}),
+  // One PascalCase key covers <router-link> too (VTU matches both casings).
+  // Do not add a 'router-link' twin: since VTU 2.6 an exact kebab key wins
+  // over a test's own `stubs: { RouterLink }`, silently replacing it.
   RouterLink: {
-    props: ['to'],
-    template: '<a><slot /></a>'
-  },
-  'router-link': {
     props: ['to'],
     template: '<a><slot /></a>'
   }
