@@ -172,7 +172,7 @@ The repo splits safety checks into a **fast pre-commit** and a **full pre-push**
 All seven run concurrently via background jobs (`&` + `wait`). Type-check and ESLint are intentionally NOT here — they live in pre-push.
 
 **`.husky/pre-push`** (~105s warm, ~340s cold) — full correctness gate, parallel:
-- `bunx tsc --noEmit` (backend, incremental via `tsBuildInfoFile`)
+- `bunx tsc --noEmit` (backend, TypeScript 7, incremental via `tsBuildInfoFile`)
 - `cd frontend && bunx vue-tsc --noEmit` (frontend SFCs, incremental)
 - `cd frontend && bunx eslint . --cache` (ESLint with content-strategy cache)
 - `bun run type-check:scripts` (`tsc -p tsconfig.scripts.json`: `scripts/`, `database/` with Bun types; also a CI step)
@@ -207,8 +207,20 @@ Desktop-first: phone is `max-width: 768px`, tablet is 769-1024px. CSS cannot rea
 
 | Subproject | Correct tool | Reason |
 |------------|--------------|--------|
-| Backend (`src/`) | `tsc --noEmit` | No `.vue` SFCs |
-| Frontend (`frontend/`) | `vue-tsc --noEmit` (via `bun run type-check`) | Needs Volar to read `<script setup>` named exports |
+| Backend (`src/`, `scripts/`, `database/`) | `tsc --noEmit` = **TypeScript 7** (native) | No `.vue` SFCs |
+| Frontend (`frontend/`) | `vue-tsc --noEmit` (via `bun run type-check`) on **TypeScript 6** | Needs Volar to read `<script setup>` named exports |
+
+**Root has two TypeScripts side by side** (Microsoft's documented TS 7 bridge layout, root `package.json` only):
+
+| Package entry | Resolves to | Used by |
+|---|---|---|
+| `"@typescript/native": "npm:typescript@^7.0.2"` | the `tsc` bin (TS 7.0, ~1 s warm, ~7 s cold) | `bun run build`, `type-check:scripts`, pre-push, CI, health-check hook |
+| `"typescript": "npm:@typescript/typescript6@^6.0.2"` | `import ts from 'typescript'` and the `tsc6` bin | `scripts/check-sql-raw.ts` and `scripts/check-type-debt.ts` (they use the compiler AST API, which TS 7.0 does not ship), plus any tool that `require('typescript')` |
+
+- Do **not** set root `typescript` to plain `typescript@7`: TS 7.0 has no programmatic JS API, so the two AST scripts break.
+- `frontend/` stays on plain `typescript@6`. vue-tsc and typescript-eslint need the TS 6 API, and typescript-eslint 8.x declares `typescript <6.1.0`.
+- Move the frontend (and drop the alias) only when TS 7.1 ships its API **and** both vue-tsc and typescript-eslint support it (typescript-eslint #10940 / #13294).
+- To compare against the old compiler, run `bunx tsc6 --noEmit`.
 
 **Rule:** Never run plain `tsc` against `frontend/` — it cannot see named type exports inside `<script setup lang="ts">` blocks (the `*.vue` shim from `vite/client` only declares the default component export). It will produce phantom `TS2614 Module '"*.vue"' has no exported member 'X'` errors that do not exist under `vue-tsc`. Always use `bun run type-check` (or `bunx vue-tsc --noEmit`).
 
