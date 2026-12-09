@@ -100,9 +100,6 @@ export default defineConfig({
             if (id.includes('pinia')) {
               return 'pinia-vendor'
             }
-            if (id.includes('date-fns')) {
-              return 'date-vendor'
-            }
             return 'vendor'
           }
           
@@ -152,9 +149,7 @@ export default defineConfig({
     include: [
       'vue',
       'vue-router',
-      'pinia',
-      '@vueuse/core',
-      'date-fns'
+      'pinia'
     ],
     exclude: ['@vue/devtools-api']
   },
