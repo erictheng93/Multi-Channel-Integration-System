@@ -7,7 +7,6 @@
 // ======================== 服務導出 ========================
 export { LineIntegrationService } from './services/line-integration-service';
 export { FacebookIntegrationService } from './services/facebook-integration-service';
-export { CredentialManagementService } from './services/credential-management-service';
 export { WebhookRouterService } from './services/webhook-router-service';
 
 // ======================== 內部導入 ========================
@@ -74,7 +73,6 @@ export type {
 // - webhook.ts (LINE + Facebook webhook handlers)
 // - channel-handler.ts (channel management)
 import { WebhookRouterService } from '@modules/integrations/services/webhook-router-service';
-import { CredentialManagementService } from '@modules/integrations/services/credential-management-service';
 
 // Import types for local use
 import type { Bindings } from '../../types';
@@ -185,12 +183,10 @@ export function createIntegrationModule(
   env: Bindings
 ) {
   const webhookRouter = new WebhookRouterService(env, db, cache);
-  const credentialManager = new CredentialManagementService(cache, env);
 
   return {
     services: {
-      webhookRouter,
-      credentialManager
+      webhookRouter
     },
     moduleInfo: INTEGRATION_MODULE_INFO,
 
