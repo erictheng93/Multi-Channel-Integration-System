@@ -5,7 +5,7 @@ import { Hono, type Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { Bindings } from '@/types';
 import { globalErrorHandler } from '@/core/error-handler';
-import { AUTH_COOKIE_NAMES, parseCookieHeader } from '@/middleware/auth';
+import { AUTH_COOKIE_NAMES, csrfMatches, parseCookieHeader } from '@/middleware/auth';
 import { verifyConversationAccess } from '../utils/conversation-auth';
 import { createContextLogger } from '@/utils/logger';
 import { eq } from 'drizzle-orm';
@@ -50,10 +50,7 @@ function getSessionToken(c: CustomerMessageContext): {
 }
 
 function hasValidCsrf(c: CustomerMessageContext): boolean {
-  const cookies = parseCookieHeader(c.req.header('Cookie'));
-  const csrfCookie = cookies[AUTH_COOKIE_NAMES.csrf];
-  const csrfHeader = c.req.header('X-CSRF-Token');
-  return Boolean(csrfCookie && csrfHeader && csrfCookie === csrfHeader);
+  return csrfMatches(parseCookieHeader(c.req.header('Cookie')), c.req.header('X-CSRF-Token'));
 }
 
 // Whether an agent reply sent now can still use the free LINE Reply API.

@@ -12,6 +12,7 @@ import {
 import { isIssuedBeforeTokenEpoch } from '@/utils/auth-jwt';
 import {
   AUTH_COOKIE_NAMES,
+  csrfMatches,
   jwtAuth,
   parseCookieHeader,
 } from '@/middleware/auth';
@@ -174,9 +175,7 @@ function getRequestCookies(c: AuthContext): Record<string, string> {
 }
 
 function csrfCookieMatches(c: AuthContext, cookies: Record<string, string>): boolean {
-  const csrfCookie = cookies[AUTH_COOKIE_NAMES.csrf];
-  const csrfHeader = c.req.header('X-CSRF-Token');
-  return Boolean(csrfCookie && csrfHeader && csrfCookie === csrfHeader);
+  return csrfMatches(cookies, c.req.header('X-CSRF-Token'));
 }
 
 type RefreshUserRow = Pick<
