@@ -5,6 +5,7 @@ import type { WebSocketAuthChallenge } from '../../services/websocket-auth-servi
 import type { RoomContext, RoomHelpers } from './room-helpers';
 import { testSafeLog, testSafeError, getEmojiPrefix } from '../../utils/test-logger';
 import { nowMs } from '@/utils/timestamp'
+import { assertAccessTokenClaims } from '@/utils/auth-jwt';
 
 interface RoomAuthEnv {
   JWT_SECRET: string;
@@ -20,7 +21,6 @@ interface StoredRoomAuthChallenge extends WebSocketAuthChallenge {
 /**
  * Handles all authentication logic for ConversationRoom:
  * - Full mode: Token-based + Challenge-Response authentication
- * - Simplified mode: Query parameter authentication
  * - Challenge generation and verification
  * - HMAC signature generation
  */
@@ -58,6 +58,7 @@ export class RoomAuthService {
           throw new Error('JWT_SECRET environment variable is required');
         }
         const payload = await verifyJWT(token, this.env.JWT_SECRET);
+        assertAccessTokenClaims(payload);
 
         testSafeLog(`${getEmojiPrefix('CHECK')}[ConversationRoom] Token valid for user ${payload.userId} with role ${payload.role}`);
         return {
@@ -104,35 +105,6 @@ export class RoomAuthService {
   }
 
   /**
-   * Simplified mode authentication: Query parameters only
-   */
-  async authenticateSimplifiedMode(url: URL): Promise<{
-    success: boolean;
-    userId?: string;
-    role?: string;
-    error?: string;
-    status?: number;
-  }> {
-    const userId = url.searchParams.get('userId');
-    const token = url.searchParams.get('token');
-    const role = url.searchParams.get('role') as 'admin' | 'agent';
-
-    if (!userId || !token || !role) {
-      return {
-        success: false,
-        error: 'Missing required parameters (userId, token, role)',
-        status: 400
-      };
-    }
-
-    return {
-      success: true,
-      userId,
-      role
-    };
-  }
-
-  /**
    * Generate authentication challenge for WebSocket connection (Full Mode Only)
    * Called via HTTP before WebSocket upgrade
    */
@@ -152,6 +124,7 @@ export class RoomAuthService {
       // Verify JWT token
       const { verifyJWT } = await import('../../utils/auth');
       const payload = await verifyJWT(token, this.env.JWT_SECRET);
+      assertAccessTokenClaims(payload);
 
       if (!payload || !payload.userId) {
         return new Response(JSON.stringify({ error: 'Invalid or expired token' }), {

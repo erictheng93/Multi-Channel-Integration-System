@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/utils/auth', () => ({
   verifyJWT: vi.fn(async (token: string) => ({
-    userId: token.replace('token-for-', '')
+    userId: token.replace('token-for-', ''),
+    type: 'access',
+    jti: `jti-${token}`
   }))
 }))
 

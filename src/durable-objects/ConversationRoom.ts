@@ -222,17 +222,11 @@ export class ConversationRoom implements DurableObject {
       let userId: string;
       let role: string;
 
-      // Full mode: Support both token and challenge-response authentication
-      // Simplified mode: Only query parameter authentication
-      if (this.helpers.isFullMode()) {
+      // Every room authenticates the same way (token or challenge-response),
+      // whatever its mode. The old simplified mode trusted userId/role from the
+      // query string without any check; mode now only toggles room features.
+      {
         const authResult = await this.authService.authenticateFullMode(url, request);
-        if (!authResult.success) {
-          return new Response(authResult.error, { status: authResult.status });
-        }
-        userId = authResult.userId!;
-        role = authResult.role!;
-      } else {
-        const authResult = await this.authService.authenticateSimplifiedMode(url);
         if (!authResult.success) {
           return new Response(authResult.error, { status: authResult.status });
         }

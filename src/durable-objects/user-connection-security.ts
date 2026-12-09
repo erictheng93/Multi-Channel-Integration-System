@@ -2,6 +2,7 @@
 // Handles rate limiting, auth token verification, and message size validation
 
 import { nowMs } from '@/utils/timestamp';
+import { assertAccessTokenClaims } from '@/utils/auth-jwt';
 
 /**
  * Manages security concerns for user connections:
@@ -76,6 +77,8 @@ export class UserConnectionSecurity {
         throw new Error('JWT_SECRET environment variable is required');
       }
       const payload = await verifyJWT(token, env.JWT_SECRET as string);
+      // Same access-token rule as the Worker middleware (type 'access' + jti).
+      assertAccessTokenClaims(payload);
 
       // Verify that the token belongs to the expected user
       if (payload.userId !== userId) {
