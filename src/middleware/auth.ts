@@ -3,7 +3,7 @@ import type { Bindings, JWTPayload } from '../types';
 import type { DbUser } from '../types';
 import type { TeamRoleInTeam } from '../types';
 import { verifyJWT, getUserById, getSession, updateUserActivityDebounced, canAccessTeam, hasTeamRole, TEAM_PERMISSIONS } from '../utils/auth';
-import { isIssuedBeforeTokenEpoch } from '../utils/auth-jwt';
+import { assertAccessTokenClaims, isIssuedBeforeTokenEpoch } from '../utils/auth-jwt';
 import { ROLES, type Role } from '../constants/roles';
 import { createContextLogger } from '../utils/logger';
 import { incrementRequestCounter, trackTheoreticalKVSavings } from '@modules/system/handlers/kv-optimization-monitoring';
@@ -63,35 +63,7 @@ export async function validateAccessTokenPayload(
   token: string
 ): Promise<JWTPayload> {
   const payload = await verifyJWT(token, env.JWT_SECRET);
-
-  if (payload.type === 'refresh') {
-    throw Object.assign(new Error('Refresh token cannot be used to access this resource'), {
-      status: 401,
-      code: 'REFRESH_TOKEN_NOT_ALLOWED'
-    });
-  }
-  if (payload.type === 'temp_password_change') {
-    throw Object.assign(new Error('Temporary password-change token cannot be used to access this resource'), {
-      status: 401,
-      code: 'TEMP_TOKEN_NOT_ALLOWED'
-    });
-  }
-  // Allowlist: only tokens explicitly minted as access tokens may pass, and
-  // every accepted token must carry a jti so the KV revocation list can kill
-  // it. Untyped or jti-less tokens (any legacy or ad-hoc mint) are rejected —
-  // a blocklist of known-bad classes lets unknown classes through.
-  if (payload.type !== 'access') {
-    throw Object.assign(new Error('Token class is not allowed to access this resource'), {
-      status: 401,
-      code: 'TOKEN_CLASS_NOT_ALLOWED'
-    });
-  }
-  if (!payload.jti) {
-    throw Object.assign(new Error('Token is missing a revocation id (jti)'), {
-      status: 401,
-      code: 'TOKEN_JTI_REQUIRED'
-    });
-  }
+  assertAccessTokenClaims(payload);
 
   let isRevoked: string | null;
   try {

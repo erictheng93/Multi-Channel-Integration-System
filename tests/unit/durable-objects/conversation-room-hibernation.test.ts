@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ConversationRoom } from '@/durable-objects/ConversationRoom'
+import { signJWT } from '@/utils/auth-jwt'
 import type { RealtimeEvent } from '@/types'
 
 interface MockSocket {
@@ -103,10 +104,12 @@ describe('ConversationRoom hibernation', () => {
     const state = createState()
     installWebSocketPair(client, server)
 
-    const durableObject = new ConversationRoom(state, {}, { mode: 'simplified' })
+    // Rooms always verify the token now; mint a real access token.
+    const token = await signJWT({ userId: 'agent-1', role: 'agent', type: 'access', jti: 'jti-1' } as unknown as Parameters<typeof signJWT>[0], 'test-secret')
+    const durableObject = new ConversationRoom(state, { JWT_SECRET: 'test-secret' }, { mode: 'simplified' })
     await durableObject.fetch(
       new Request(
-        'https://room/websocket?conversationId=conversation-1&userId=agent-1&role=agent&token=token&tokenExp=1893456000',
+        `https://room/websocket?conversationId=conversation-1&userId=agent-1&role=agent&token=${token}&tokenExp=1893456000`,
         { headers: { Upgrade: 'websocket', 'User-Agent': 'vitest' } }
       )
     ).catch(error => {

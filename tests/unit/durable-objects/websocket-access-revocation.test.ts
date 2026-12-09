@@ -10,6 +10,11 @@ import { ConversationEventBroadcaster } from '@/modules/websocket/services/conve
 import type { DurableObjectClient } from '@/modules/websocket/services/durable-object-client'
 import type { BatchQueueManager } from '@/modules/websocket/services/batch-queue-manager'
 import type { Bindings } from '@/types'
+import { signJWT } from '@/utils/auth-jwt'
+
+// Rooms always verify the token; mint a real access token for the upgrade.
+const accessToken = (userId: string) =>
+  signJWT({ userId, role: 'agent', type: 'access', jti: `jti-${userId}` } as unknown as Parameters<typeof signJWT>[0], 'test-secret')
 
 // Exercise real Drizzle queries; only the Cloudflare D1/WebSocket boundary is replaced.
 function d1(sqlite: SQLite.Database): D1Database {
@@ -196,9 +201,9 @@ describe('WebSocket access revocation (#25)', () => {
     // Use the existing connection lifecycle, with WebSocketPair replaced at its boundary.
     const server = socket('old')
     vi.stubGlobal('WebSocketPair', class { 0 = socket('old'); 1 = server })
-    const room = new ConversationRoom(state(), env, { mode: 'simplified' })
+    const room = new ConversationRoom(state(), { ...env, JWT_SECRET: 'test-secret' }, { mode: 'simplified' })
     await room.fetch(new Request(
-      'https://room/ws?conversationId=conv&userId=old&role=agent&token=test',
+      `https://room/ws?conversationId=conv&userId=old&role=agent&token=${await accessToken('old')}`,
       { headers: { Upgrade: 'websocket' } }
     ))
     expect([...userStorage.values()]).toContain('conv')
@@ -324,9 +329,9 @@ describe('WebSocket access revocation (#25)', () => {
     } as unknown as DurableObjectNamespace
     const server = socket('old')
     vi.stubGlobal('WebSocketPair', class { 0 = socket('old'); 1 = server })
-    const room = new ConversationRoom(state(), env, { mode: 'simplified' })
+    const room = new ConversationRoom(state(), { ...env, JWT_SECRET: 'test-secret' }, { mode: 'simplified' })
     await room.fetch(new Request(
-      'https://room/ws?conversationId=conv&userId=old&role=agent&token=test',
+      `https://room/ws?conversationId=conv&userId=old&role=agent&token=${await accessToken('old')}`,
       { headers: { Upgrade: 'websocket' } }
     ))
     expect(server.close).not.toHaveBeenCalled()

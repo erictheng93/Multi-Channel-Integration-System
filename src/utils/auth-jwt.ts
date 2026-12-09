@@ -152,6 +152,44 @@ export async function verifyJWT(token: string, secret: string): Promise<JWTPaylo
   }
 }
 
+/**
+ * What counts as an access token, with no I/O: signature checked by verifyJWT,
+ * then type 'access' (allowlist) and a jti so the KV revocation list can kill
+ * it. Shared by the Worker auth middleware and the Durable Objects so the rule
+ * is defined once. Revocation and token-epoch checks need KV and live in
+ * validateAccessTokenPayload (src/middleware/auth.ts).
+ */
+export function assertAccessTokenClaims(payload: JWTPayload): void {
+  if (payload.type === 'refresh') {
+    throw Object.assign(new Error('Refresh token cannot be used to access this resource'), {
+      status: 401,
+      code: 'REFRESH_TOKEN_NOT_ALLOWED'
+    });
+  }
+  if (payload.type === 'temp_password_change') {
+    throw Object.assign(new Error('Temporary password-change token cannot be used to access this resource'), {
+      status: 401,
+      code: 'TEMP_TOKEN_NOT_ALLOWED'
+    });
+  }
+  // Allowlist: only tokens explicitly minted as access tokens may pass, and
+  // every accepted token must carry a jti so the KV revocation list can kill
+  // it. Untyped or jti-less tokens (any legacy or ad-hoc mint) are rejected —
+  // a blocklist of known-bad classes lets unknown classes through.
+  if (payload.type !== 'access') {
+    throw Object.assign(new Error('Token class is not allowed to access this resource'), {
+      status: 401,
+      code: 'TOKEN_CLASS_NOT_ALLOWED'
+    });
+  }
+  if (!payload.jti) {
+    throw Object.assign(new Error('Token is missing a revocation id (jti)'), {
+      status: 401,
+      code: 'TOKEN_JTI_REQUIRED'
+    });
+  }
+}
+
 // Per-user "tokens valid after" epoch in ms (KV, no migration). Password change/reset
 // writes it; /refresh and access-token validation reject tokens issued before it.
 // TTL covers the longest token life (7-day refresh), after which no older token can exist.
