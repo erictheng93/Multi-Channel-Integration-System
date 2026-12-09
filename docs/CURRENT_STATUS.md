@@ -22,7 +22,7 @@
 | 延遲送出 | Durable Object Alarm | 撤回窗口（`DelayedMessageBuffer`） |
 | 加密 | AES-256-GCM | 渠道憑證儲存 |
 | 認證 | JWT 雙重令牌 | API 與 WebSocket 共用 |
-| 語言 | TypeScript 6 strict | 測試檔以外不使用 `any` |
+| 語言 | TypeScript strict（後端型別檢查 TS 7，前端 vue-tsc 用 TS 6） | 測試檔以外不使用 `any` |
 
 ### 前端 (Vue 3 Application)
 | 層次 | 技術 |
