@@ -670,18 +670,13 @@ export class FacebookIntegrationService implements IPlatformAdapter {
    * @deprecated Use WebhookSecurityService.validateWebhookSecurity() instead
    */
   private verifyWebhookSignature(_webhookData: unknown): boolean {
-    // WARNING: This method bypasses full security checks
-    // For production use, webhooks should be processed through webhook-handler.ts
-    // which provides complete HMAC-SHA256 signature verification.
-    //
-    // This method returns true to allow direct integration service calls
-    // during development/testing. Production deployments MUST route webhooks
-    // through the WebhookSecurityService for proper validation.
-
-    log.warn('Direct webhook call - security checks bypassed');
-    log.warn('Production webhooks should use: POST /api/integrations/webhooks/facebook/:integrationId');
-
-    return true;
+    // Fail closed. This method only sees the parsed payload, without the raw
+    // body or the signature header, so it cannot verify anything. It used to
+    // return true, which would let any direct receiveMessage() caller skip
+    // verification. Live webhooks are verified in handlers/webhook.ts via
+    // services/webhook-signature-service.ts (HMAC-SHA256, constant-time).
+    log.warn('receiveMessage() rejected: route webhooks through handlers/webhook.ts so the signature is verified');
+    return false;
   }
 
   /**
