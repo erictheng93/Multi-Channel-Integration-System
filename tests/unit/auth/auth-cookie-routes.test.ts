@@ -7,7 +7,6 @@ const mocks = vi.hoisted(() => ({
   authenticateUser: vi.fn(),
   createSession: vi.fn(),
   verifyJWT: vi.fn(),
-  jwtVerify: vi.fn(),
   activityLog: vi.fn(),
   cachePut: vi.fn(),
   cacheGet: vi.fn(),
@@ -20,13 +19,6 @@ vi.mock('@/utils/auth', () => ({
   createSession: mocks.createSession,
   verifyJWT: mocks.verifyJWT,
   getUserById: vi.fn()
-}))
-
-vi.mock('jsonwebtoken', () => ({
-  verify: mocks.jwtVerify,
-  default: {
-    verify: mocks.jwtVerify
-  }
 }))
 
 vi.mock('@/db/drizzle-factory', () => ({
@@ -162,15 +154,6 @@ describe('auth cookie route contract', () => {
       jti: 'refresh-jti',
       exp: Math.floor(Date.now() / 1000) + 3600
     })
-    mocks.jwtVerify.mockReturnValue({
-      userId: 'agent-1',
-      displayName: 'Agent One',
-      email: 'agent@example.com',
-      role: 'agent',
-      type: 'refresh',
-      jti: 'refresh-jti',
-      exp: Math.floor(Date.now() / 1000) + 3600
-    })
     // only the refresh-active slot exists; revoked:/epoch keys are absent
     mocks.cacheGet.mockImplementation(async (k: string) => (k.startsWith('refresh-active:') ? 'agent-1' : null))
   })
@@ -213,11 +196,7 @@ describe('auth cookie route contract', () => {
     })
 
     expect(response.status).toBe(200)
-    expect(mocks.jwtVerify).toHaveBeenCalledWith(
-      'refresh-token',
-      'test-secret',
-      { algorithms: ['HS256'] }
-    )
+    expect(mocks.verifyJWT).toHaveBeenCalledWith('refresh-token', 'test-secret')
     const setCookie = response.headers.getSetCookie?.() ?? [response.headers.get('set-cookie') ?? '']
     const cookieHeader = setCookie.join('; ')
     expect(cookieHeader).toContain('mcis_access=access-token')
@@ -237,7 +216,7 @@ describe('auth cookie route contract', () => {
     })
 
     expect(response.status).toBe(400)
-    expect(mocks.jwtVerify).not.toHaveBeenCalled()
+    expect(mocks.verifyJWT).not.toHaveBeenCalled()
   })
 
   it('clears auth cookies on logout', async () => {
