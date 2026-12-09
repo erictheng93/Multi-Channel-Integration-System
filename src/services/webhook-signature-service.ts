@@ -1,6 +1,8 @@
 // Webhook Signature Verification Service
 // 統一的 webhook 簽名驗證服務 - 從多個 handler 提取重複代碼
 
+import { constantTimeEqual } from '@/utils/auth-password';
+
 export type WebhookPlatform = 'line' | 'facebook' | 'instagram';
 
 export interface SignatureVerificationResult {
@@ -13,7 +15,6 @@ export interface SignatureVerificationResult {
  * Unified webhook signature verification
  * Consolidates duplicate signature verification from:
  * - src/handlers/webhook.ts (lines 203-222)
- * - src/modules/integrations/services/webhook-security-service.ts (lines 312-433)
  */
 export async function verifyWebhookSignature(
   platform: WebhookPlatform,
@@ -166,22 +167,8 @@ async function verifyFacebookSignature(
   }
 }
 
-/**
- * Timing-safe string comparison to prevent timing attacks
- * Extracted from webhook-security-service.ts (lines 1007-1018)
- */
-export function timingSafeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) {
-    return false;
-  }
-
-  let result = 0;
-  for (let i = 0; i < a.length; i++) {
-    result |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  }
-
-  return result === 0;
-}
+/** Timing-safe string comparison; the one implementation lives in utils/auth-password.ts. */
+export const timingSafeEqual = constantTimeEqual;
 
 /**
  * Extract signature from headers based on platform

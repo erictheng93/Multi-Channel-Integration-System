@@ -1,3 +1,4 @@
+import { constantTimeEqual } from './auth-password';
 /**
  * HMAC-signed file proxy URLs
  *
@@ -28,15 +29,6 @@
 const HMAC_DOMAIN = 'file-url-v1';
 const DEFAULT_TTL_SECONDS = 60 * 60 * 24; // 24h — long enough for LINE caches
 
-/** Constant-time string compare to avoid timing oracles on sig mismatch. */
-function constantTimeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) {
-    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  }
-  return diff === 0;
-}
 
 function urlSafeBase64(bytes: ArrayBuffer): string {
   const u8 = new Uint8Array(bytes);
