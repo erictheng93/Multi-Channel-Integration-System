@@ -777,18 +777,13 @@ authHandler.post('/refresh', authRateLimiter, async (c) => {
     }
 
     // 驗證 refresh token
-    const jwt = await import('jsonwebtoken');
+    const { verifyJWT } = await import('@/utils/auth');
     let payload: RefreshTokenPayload;
 
     try {
-      // F2 fix: pin algorithm allowlist to HS256. Without this, jsonwebtoken
-      // accepts whatever `alg` the token declares — enabling alg confusion
-      // (RS256→HS256 if the secret ever becomes a public key) and `alg: none`
-      // attacks on misconfigured deployments. Login signs with HS256, so the
-      // verifier must also require HS256.
-      const verified = jwt.verify(refreshToken, c.env.JWT_SECRET, {
-        algorithms: ['HS256'],
-      }) as unknown;
+      // F2: verifyJWT accepts only HS256 (header alg pinned, HMAC-SHA256
+      // signature), the same verifier the logout path uses for refresh tokens.
+      const verified: unknown = await verifyJWT(refreshToken, c.env.JWT_SECRET);
       if (!isRefreshTokenPayload(verified)) {
         return c.json({
           success: false,

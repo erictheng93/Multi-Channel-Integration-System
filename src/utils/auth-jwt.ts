@@ -106,6 +106,14 @@ export async function verifyJWT(token: string, secret: string): Promise<JWTPaylo
       throw new Error('Invalid JWT format - missing parts');
     }
 
+    // Pin the algorithm: signJWT only mints HS256. The HMAC check below would
+    // already fail an `alg: none` or RS256 token, but reject on the header too
+    // so alg confusion stays impossible if verification ever changes.
+    const header: unknown = JSON.parse(base64UrlDecode(headerB64));
+    if (typeof header !== 'object' || header === null || (header as { alg?: unknown }).alg !== 'HS256') {
+      throw new Error('Unsupported JWT algorithm');
+    }
+
     // 驗證簽名
     const encoder = new TextEncoder();
     const data = `${headerB64}.${payloadB64}`;
