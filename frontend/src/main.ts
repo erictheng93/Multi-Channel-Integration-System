@@ -24,6 +24,22 @@ import { createLogger } from '@/utils/logger'
 
 const frontendLogger = createLogger('main')
 
+// A deployment can invalidate lazy chunks in an already open tab.
+window.addEventListener('vite:preloadError', event => {
+  const key = 'vite:preloadReloadAt'
+  const now = Date.now()
+  try {
+    const last = sessionStorage.getItem(key)
+    if (last && now - Number(last) < 10_000) { return }
+    sessionStorage.setItem(key, String(now))
+  } catch {
+    // Without a persistent guard, reloading could loop.
+    return
+  }
+  event.preventDefault()
+  window.location.reload()
+})
+
 const startApp = async () => {
   const startTime = performance.now()
 
