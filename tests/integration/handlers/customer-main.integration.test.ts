@@ -8,20 +8,26 @@
  *
  * Mock strategy:
  * - vi.mock('@/middleware/auth') — bypass JWT, inject payload
- * - vi.mock('@/utils/database') — mock database utility functions
+ * - SQLite for customer lists, mocked database utilities for individual records
  * - vi.mock('@/db/drizzle-factory') — stub to prevent import errors from customer-tags.ts
  */
 
-import { describe, test, expect, beforeEach, vi } from 'vitest';
+import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Hono } from 'hono';
+import Database from 'better-sqlite3';
+import { getTableConfig } from 'drizzle-orm/sqlite-core';
+import { customers } from '@/db/schema';
+import { createDbClient } from '@/db/drizzle-factory';
+import { d1Of } from '../../helpers/sqlite-d1';
 
 // ---------------------------------------------------------------------------
 // Mocks (hoisted before imports)
 // ---------------------------------------------------------------------------
 
+let viewer: { role: string; allowedTeamIds?: number[] };
 vi.mock('@/middleware/auth', () => ({
   jwtAuth: vi.fn((_c: any, next: any) => {
-    _c.set('user', { role: 'admin' });
+    _c.set('user', viewer);
     _c.set('jwtPayload', {
       userId: 'admin-001',
       username: 'testadmin',
@@ -33,12 +39,11 @@ vi.mock('@/middleware/auth', () => ({
   requireRole: vi.fn(() => (_c: any, next: any) => next()),
 }));
 
-const mockGetAllCustomers = vi.fn();
 const mockGetCustomerById = vi.fn();
 const mockGetCustomerConversations = vi.fn();
 
-vi.mock('@/utils/database', () => ({
-  getAllCustomers: (...args: any[]) => mockGetAllCustomers(...args),
+vi.mock('@/utils/database', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/database')>()),
   getCustomerById: (...args: any[]) => mockGetCustomerById(...args),
   getCustomerConversations: (...args: any[]) => mockGetCustomerConversations(...args),
 }));
@@ -70,7 +75,7 @@ import type { Bindings } from '@/types';
 
 function createMockEnv() {
   return {
-    DB: { prepare: vi.fn() },
+    DB: { prepare: vi.fn() } as unknown as D1Database,
     SESSIONS: { get: vi.fn(), put: vi.fn(), delete: vi.fn() },
     CACHE: { get: vi.fn(), put: vi.fn(), delete: vi.fn() },
     JWT_SECRET: 'test-secret',
@@ -115,7 +120,8 @@ describe('Customer Main Handler — Integration Tests', () => {
   beforeEach(() => {
     // clearAllMocks keeps queued *Once values; a test whose route returns before
     // consuming one (e.g. 404) would leak it into the next test. Reset drops them.
-    for (const m of [mockGetAllCustomers, mockGetCustomerById, mockGetCustomerConversations]) {
+    viewer = { role: 'admin' };
+    for (const m of [mockGetCustomerById, mockGetCustomerConversations]) {
       m.mockReset();
     }
     env = createMockEnv();
@@ -126,8 +132,48 @@ describe('Customer Main Handler — Integration Tests', () => {
   // GET /api/customers
   // =========================================================================
   describe('GET /api/customers', () => {
+    let sqlite: Database.Database;
+
+    beforeEach(async () => {
+      sqlite = new Database(':memory:');
+      const { columns } = getTableConfig(customers);
+      sqlite.exec(`CREATE TABLE customers (${columns.map((c) => `"${c.name}"`).join(', ')})`);
+      env.DB = d1Of(sqlite);
+      const factory = await vi.importActual<typeof import('@/db/drizzle-factory')>('@/db/drizzle-factory');
+      vi.mocked(createDbClient).mockImplementationOnce(factory.createDbClient);
+    });
+
+    afterEach(() => { sqlite.close(); });
+
+    test('filters teams before applying pageSize and excludes deleted records', async () => {
+      viewer = { role: 'agent', allowedTeamIds: [3] };
+      sqlite.exec(`INSERT INTO customers (id, source_team_id, created_at, deleted_at) VALUES
+        (1, NULL, 1, NULL), (2, 3, 2, NULL), (3, 4, 3, NULL), (4, NULL, 4, 4)`);
+
+      const res = await app.request('/api/customers?pageSize=2');
+      expect(res.status).toBe(200);
+      const body = await res.json() as { data: { customers: { id: number }[] } };
+      expect(body.data.customers.map((c) => c.id)).toEqual([2, 1]);
+    });
+
+    test('agents without teams see only shared customers', async () => {
+      viewer = { role: 'agent' };
+      sqlite.exec('INSERT INTO customers (id, source_team_id) VALUES (1, NULL), (2, 3)');
+      const res = await app.request('/api/customers');
+      expect(await res.json()).toMatchObject({ data: { customers: [{ id: 1 }], count: 1 } });
+    });
+
+    test.each([
+      ['', 100], ['invalid', 100], ['0', 1], ['200', 200], ['9999', 200],
+    ])('admin pageSize=%s returns %i customers', async (pageSize, expected) => {
+      sqlite.exec(`WITH RECURSIVE ids(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM ids WHERE n < 201)
+        INSERT INTO customers (id, source_team_id) SELECT n, 3 FROM ids`);
+      const res = await app.request(`/api/customers?pageSize=${pageSize}`);
+      expect(await res.json()).toMatchObject({ data: { count: expected } });
+    });
+
     test('should return 200 with customer list', async () => {
-      mockGetAllCustomers.mockResolvedValueOnce([SAMPLE_CUSTOMER]);
+      sqlite.exec('INSERT INTO customers (id) VALUES (1)');
 
       const res = await app.request('/api/customers');
       expect(res.status).toBe(200);
@@ -139,8 +185,6 @@ describe('Customer Main Handler — Integration Tests', () => {
     });
 
     test('should return 200 with empty list when no customers', async () => {
-      mockGetAllCustomers.mockResolvedValueOnce([]);
-
       const res = await app.request('/api/customers');
       expect(res.status).toBe(200);
 
@@ -151,7 +195,7 @@ describe('Customer Main Handler — Integration Tests', () => {
     });
 
     test('should return 500 on database error', async () => {
-      mockGetAllCustomers.mockRejectedValueOnce(new Error('DB connection lost'));
+      sqlite.exec('DROP TABLE customers');
 
       const res = await app.request('/api/customers');
       expect(res.status).toBe(500);
@@ -160,12 +204,6 @@ describe('Customer Main Handler — Integration Tests', () => {
       expect(body.success).toBe(false);
     });
 
-    test('endpoint should exist (not 404)', async () => {
-      mockGetAllCustomers.mockResolvedValueOnce([]);
-
-      const res = await app.request('/api/customers');
-      expect(res.status).not.toBe(404);
-    });
   });
 
   // =========================================================================
@@ -239,7 +277,6 @@ describe('Customer Main Handler — Integration Tests', () => {
 
       // Should not 404 — the tags/available endpoint is registered
       expect(res.status).not.toBe(404);
-      // The mock for getAllCustomers should NOT have been called
       expect(mockGetCustomerById).not.toHaveBeenCalled();
     });
 

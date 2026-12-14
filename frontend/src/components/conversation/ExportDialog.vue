@@ -324,6 +324,10 @@ const formatHints: Record<ExportFormat, string> = {
 
 // 載入篩選選項
 async function loadFilterOptions() {
+  if (props.conversationId) {
+    return
+  }
+
   loadingOptions.value = true
   customerLoadError.value = ''
   try {

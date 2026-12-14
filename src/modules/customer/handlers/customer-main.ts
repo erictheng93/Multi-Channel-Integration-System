@@ -220,17 +220,10 @@ customerHandler.get('/', async (c) => {
   try {
     const user = c.get('user');
     const { getAllCustomers } = await import('@/utils/database');
-    const allCustomers = await getAllCustomers(c.env.DB);
-
-    // F10: filter to customers the caller can access. Admins see everything;
-    // other agents see customers whose sourceTeamId is in their
-    // allowedTeamIds (or null, the shared-pool convention). This is a
-    // post-fetch trim so the visible count may be lower than the underlying
-    // limit; a follow-up pagination redesign should push the filter into
-    // the SQL WHERE clause.
-    const visibleCustomers = allCustomers.filter((customer) =>
-      canAccessCustomer(customer, user)
-    );
+    const requestedSize = Number(c.req.query('pageSize') || 100);
+    const pageSize = Number.isInteger(requestedSize) ? Math.min(200, Math.max(1, requestedSize)) : 100;
+    const allowedTeamIds = user.role === 'admin' ? undefined : user.allowedTeamIds ?? [];
+    const visibleCustomers = await getAllCustomers(c.env.DB, pageSize, allowedTeamIds);
 
     return c.json({
       success: true,

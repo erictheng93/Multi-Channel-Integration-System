@@ -194,6 +194,7 @@ describe('ExportDialog.vue', () => {
     it('有 conversationId 時應該隱藏客戶篩選下拉', async () => {
       wrapper = createWrapper({ conversationId: 'conv-123' })
       await flushPromises()
+      expect(mockGetExportCustomers).not.toHaveBeenCalled()
 
       // 客戶篩選被隱藏，沒有 select 了
       const selects = document.querySelectorAll('.apple-select')

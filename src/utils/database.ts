@@ -1,4 +1,4 @@
-import { eq, and, desc, asc, count, isNull } from 'drizzle-orm';
+import { eq, and, or, desc, asc, count, isNull, inArray } from 'drizzle-orm';
 import { createDbClient } from '../db/drizzle-factory';
 import {
   customers,
@@ -404,20 +404,24 @@ export async function getMessageThread(
 
 /**
  * 獲取所有客戶
- * F10: filter out soft-deleted rows (deletedAt) so the project's
- * soft-delete contract is honoured. Caller is responsible for further
- * team-scope filtering in the handler.
+ * Omit allowedTeamIds for admins. An empty list grants only the shared pool.
  */
 export async function getAllCustomers(
   db: D1Database,
-  limit: number = 100
+  limit: number = 100,
+  allowedTeamIds?: number[]
 ): Promise<Customer[]> {
   const drizzleDb = createDbClient(db);
+  let visibility;
+  if (allowedTeamIds !== undefined) {
+    const team = customers.sourceTeamId;
+    visibility = allowedTeamIds.length ? or(isNull(team), inArray(team, allowedTeamIds)) : isNull(team);
+  }
 
   const customerList = await drizzleDb
     .select()
     .from(customers)
-    .where(isNull(customers.deletedAt))
+    .where(and(isNull(customers.deletedAt), visibility))
     .orderBy(desc(customers.createdAt))
     .limit(limit);
 
