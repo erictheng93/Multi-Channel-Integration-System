@@ -46,7 +46,7 @@ function postWebhook(env: Record<string, unknown>, events: unknown[]) {
 }
 
 function makeBatch(body: unknown) {
-  const message = { body, ack: vi.fn(), retry: vi.fn() };
+  const message = { body, timestamp: new Date(), ack: vi.fn(), retry: vi.fn() };
   return { batch: { messages: [message] } as never, message };
 }
 

@@ -53,6 +53,33 @@ describe('Media Processing Queue', () => {
     mockBroadcastMessageEvent.mockResolvedValue(undefined);
   });
 
+  it('measures webhook wait at dispatch and flags media anywhere in the batch', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1000)
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    const webhook = () => ({
+      body: { type: 'line_webhook_event', event: { type: 'postback' } },
+      timestamp: new Date(900), ack: vi.fn(), retry: vi.fn(),
+    })
+    const media = { body: mediaPayload(), ack: vi.fn(), retry: vi.fn() }
+    mockProcessLineMedia.mockImplementationOnce(async () => {
+      now.mockReturnValue(3500)
+      throw new Error('media timeout')
+    })
+    try {
+      const consumer = new LineMessageQueueConsumer(mockEnv)
+      await consumer.processBatch({ messages: [webhook()] } as never)
+      await consumer.processBatch({ messages: [webhook(), media, webhook()] } as never)
+      expect(info.mock.calls).toEqual([
+        [{ metric: 'line_webhook_queue_delay', delayMs: 100, batchHasMedia: false }],
+        [{ metric: 'line_webhook_queue_delay', delayMs: 100, batchHasMedia: true }],
+        [{ metric: 'line_webhook_queue_delay', delayMs: 2600, batchHasMedia: true }],
+      ])
+    } finally {
+      now.mockRestore()
+      info.mockRestore()
+    }
+  })
+
   describe('media processing queue retries', () => {
     it('acks media job when message_updated broadcast fails after media is stored', async () => {
       const attachment = {

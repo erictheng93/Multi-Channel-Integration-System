@@ -48,6 +48,7 @@ export class LineMessageQueueConsumer {
    */
   async processBatch(batch: MessageBatch<LineQueuePayload>): Promise<void> {
     log.info('Processing batch', { count: batch.messages.length });
+    const batchHasMedia = batch.messages.some(({ body }) => body?.type === 'media_processing')
 
     for (const message of batch.messages) {
       try {
@@ -58,6 +59,12 @@ export class LineMessageQueueConsumer {
           // Enqueue-timing probe from /api/health/system: nothing to process
           message.ack();
         } else if (payload.type === 'line_webhook_event') {
+          // Measure at dispatch so time spent on earlier media is included. log.info is buffered in production.
+          console.info({
+            metric: 'line_webhook_queue_delay',
+            delayMs: Date.now() - message.timestamp.getTime(),
+            batchHasMedia,
+          })
           await this.processWebhookEvent(payload);
           message.ack();
           log.info('LINE webhook event processed', { eventType: payload.event.type });
