@@ -6,7 +6,4 @@
  * @module components/conversation-list
  */
 
-export { default as ConversationHeader } from './ConversationHeader.vue'
 export { default as ConversationFilters } from './ConversationFilters.vue'
-export { default as CacheStatusIndicator } from './CacheStatusIndicator.vue'
-export { default as SyncStatusIndicator } from './SyncStatusIndicator.vue'

@@ -10,11 +10,9 @@
 export * from './useConversationFilters'
 export * from './useConversationSort'
 export * from './useConversationCache'
-export * from './useConversationListController'
 
-// Phase 2: Sync & Virtual Scroll
+// Phase 2: Sync
 export * from './useConversationSync'
-export * from './useConversationVirtualScroll'
 
 // Legacy (for ConversationDetail page - not part of ConversationList refactoring)
 export * from './useConversationController'

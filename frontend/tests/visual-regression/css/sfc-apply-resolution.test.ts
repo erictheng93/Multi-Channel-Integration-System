@@ -28,12 +28,10 @@ import { fromRepoRelative } from './helpers/repo-files'
  * into asserting nothing.
  */
 const EXPECTED_SFCS = [
-  'src/components/conversation-list/CacheStatusIndicator.vue',
   'src/components/conversation/QuickAssignActions.vue',
   'src/components/conversation/TypingIndicator.vue',
   'src/components/team/qr-section/TeamQRSection.vue',
   'src/components/ui/SkeletonLoader.vue',
-  'src/views/ConversationList.vue',
 ]
 
 let discovered: SfcStyleSource[]
