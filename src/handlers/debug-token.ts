@@ -2,7 +2,7 @@
 // Development-only: generates short-lived JWT tokens for testing
 
 import { Hono } from 'hono';
-import type { Bindings } from '../types';
+import type { Bindings, JWTPayload } from '../types';
 import { jwtAuth } from '../middleware/auth';
 import { signJWT } from '../utils/auth';
 import { globalErrorHandler } from '@/core/error-handler';
@@ -24,7 +24,7 @@ router.post('/generate-token', jwtAuth, async (c) => {
     const { userId = "debug-user", displayName = "Debug User", role = "agent" } = await c.req.json<{
       userId?: string
       displayName?: string
-      role?: string
+      role?: JWTPayload['role']
     }>();
 
     // Prevent generating tokens with higher privileges

@@ -199,7 +199,7 @@ export class NotificationHandler {
         return unauthorizedResponse(c, 'Authentication required');
       }
 
-      const { type } = await c.req.json<{ type?: string }>().catch(() => ({ type: undefined }));
+      const { type } = await c.req.json<{ type?: NotificationType }>().catch(() => ({ type: undefined }));
       const count = await this.notificationService.markAllAsRead(payload.userId, type);
 
       return contractJson(c, notificationContracts.markAllAsRead, {
