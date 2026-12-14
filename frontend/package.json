@@ -10,7 +10,7 @@
     "pnpm": "use bun instead - see CLAUDE.md"
   },
   "scripts": {
-    "preinstall": "bunx only-allow bun",
+    "preinstall": "bun -e \"if(!(process.env.npm_config_user_agent||'').startsWith('bun')){console.error('Use bun install (Bun only)');process.exit(1)}\"",
     "dev": "vite --mode development --host --port 5173",
     "dev:local": "VITE_API_BASE_URL=http://localhost:8787 VITE_BACKEND_URL=http://localhost:8787 vite --mode development --host --port 5173",
     "dev:remote": "vite --mode development --host --port 5173",
