@@ -1,7 +1,6 @@
 import { eq, desc, and, or, like, inArray, isNull } from 'drizzle-orm';
 import { Database, KVService } from '../db';
 import * as schema from '../db/schema';
-import { v4 as uuidv4 } from 'uuid';
 import { nowISO } from '@/utils/timestamp'
 
 type AgentInsert = typeof schema.agents.$inferInsert;
@@ -91,7 +90,7 @@ export class DatabaseService {
 
   // Agent operations
   async createAgent(agentData: Omit<AgentInsert, 'id'>) {
-    const id = uuidv4();
+    const id = crypto.randomUUID();
     const agent = await this.db.insert(schema.agents).values({
       id,
       ...agentData,
@@ -128,7 +127,7 @@ export class DatabaseService {
 
   // Conversation operations - 並行化優化
   async createConversation(conversationData: Omit<schema.NewConversation, 'id' | 'createdAt' | 'updatedAt'>) {
-    const id = uuidv4();
+    const id = crypto.randomUUID();
     
     // 並行執行：資料庫插入
     const conversation = await this.db.insert(schema.conversations).values({
@@ -410,7 +409,7 @@ export class DatabaseService {
 
   // Message operations - 並行化優化
   async createMessage(messageData: Omit<MessageInsert, 'id'> & { conversationId: string }) {
-    const id = uuidv4();
+    const id = crypto.randomUUID();
     const timestamp = nowISO();
     
     // 並行執行：訊息插入 & 對話更新
@@ -472,7 +471,7 @@ export class DatabaseService {
 
   // File attachment operations
   async createFileAttachment(attachmentData: Omit<FileAttachmentInsert, 'id'>) {
-    const id = uuidv4();
+    const id = crypto.randomUUID();
     return await this.db.insert(schema.fileAttachments).values({
       id,
       ...attachmentData,

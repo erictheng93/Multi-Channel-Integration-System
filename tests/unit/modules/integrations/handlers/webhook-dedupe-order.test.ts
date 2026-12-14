@@ -69,7 +69,10 @@ vi.mock('@modules/auto-reply/services/auto-reply-engine', () => ({
   invalidateRulesCache: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('uuid', () => ({ v4: vi.fn().mockReturnValue('mock-uuid-dedupe') }));
+beforeEach(() => {
+  const spy = vi.spyOn(crypto, 'randomUUID').mockReturnValue('00000000-0000-4000-8000-000000000001');
+  return () => spy.mockRestore();
+});
 
 vi.mock('@/utils/timestamp', () => ({
   nowISO: vi.fn().mockReturnValue('2026-04-27T03:30:00.000Z'),

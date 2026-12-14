@@ -55,10 +55,11 @@ vi.mock('@/services/customer-conversation-lookup', async (importOriginal) => ({
   findCustomerConversation: vi.fn(async () => mockDbResults.conversation ?? undefined)
 }));
 
-// Mock uuid
-vi.mock('uuid', () => ({
-  v4: vi.fn().mockReturnValue('mock-conversation-uuid')
-}));
+const mockUuid = '00000000-0000-4000-8000-000000000001';
+beforeEach(() => {
+  const spy = vi.spyOn(crypto, 'randomUUID').mockReturnValue(mockUuid);
+  return () => spy.mockRestore();
+});
 
 // Mock db results storage - will be set before each test
 let mockDbResults: {
@@ -315,7 +316,7 @@ describe('LIFF Welcome Endpoint - Conversation Sync', () => {
       // Should broadcast new conversation
       expect(mockBroadcastConversationTransferred).toHaveBeenCalledWith(
         expect.objectContaining({
-          conversationId: 'mock-conversation-uuid',
+          conversationId: mockUuid,
           fromTeamId: null,
           toTeamId: 1,
           toTeamName: 'Test Team',

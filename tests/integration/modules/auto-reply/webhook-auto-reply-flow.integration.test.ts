@@ -26,10 +26,10 @@ vi.mock('@/db/schema', () => ({
   messages: { name: 'messages' },
 }));
 
-// Mock uuid
-vi.mock('uuid', () => ({
-  v4: vi.fn(() => 'test-uuid-' + Math.random().toString(36).substring(2, 8)),
-}));
+beforeEach(() => {
+  const spy = vi.spyOn(crypto, 'randomUUID').mockReturnValue('00000000-0000-4000-8000-000000000001');
+  return () => spy.mockRestore();
+});
 
 // Mock timestamp
 vi.mock('@/utils/timestamp', () => ({

@@ -50,10 +50,11 @@ vi.mock('@/modules/liff/handlers/line-id-token', () => ({
   })
 }));
 
-// Mock uuid
-vi.mock('uuid', () => ({
-  v4: vi.fn().mockReturnValue('mock-assignment-uuid')
-}));
+const mockUuid = '00000000-0000-4000-8000-000000000001';
+beforeEach(() => {
+  const spy = vi.spyOn(crypto, 'randomUUID').mockReturnValue(mockUuid);
+  return () => spy.mockRestore();
+});
 
 // Database mock results storage
 let mockDbResults: {
@@ -257,7 +258,7 @@ describe('LIFF Assign-Team Endpoint', () => {
       expect(response.status).toBe(200);
       const data = await response.json();
       expect(data.success).toBe(true);
-      expect(data.data.assignmentId).toBe('mock-assignment-uuid');
+      expect(data.data.assignmentId).toBe(mockUuid);
       expect(data.data.teamName).toBe('Test Team');
       expect(data.data.message).toBe('團隊分配記錄成功');
 
@@ -265,7 +266,7 @@ describe('LIFF Assign-Team Endpoint', () => {
       const insertOp = dbOperations.inserts.find(i => i.table === 'customerTeamAssignments');
       expect(insertOp).toBeDefined();
       expect(insertOp?.values).toMatchObject({
-        id: 'mock-assignment-uuid',
+        id: mockUuid,
         platformUserId: 'U1234567890',
         teamId: 1,
         source: 'liff_qr',
@@ -464,7 +465,7 @@ describe('LIFF Assign-Team Endpoint', () => {
             _liffMetadata: expect.objectContaining({
               isPending: true,
               lineUserId: 'Uabcdef123456',
-              assignmentId: 'mock-assignment-uuid'
+              assignmentId: mockUuid
             })
           }),
           reason: 'LIFF QR Code Pre-Assignment'
@@ -629,7 +630,7 @@ describe('LIFF Assign-Team Endpoint', () => {
 
       // 1. Verify response
       expect(data.success).toBe(true);
-      expect(data.data.assignmentId).toBe('mock-assignment-uuid');
+      expect(data.data.assignmentId).toBe(mockUuid);
       expect(data.data.teamName).toBe('Support Team');
 
       // 2. Verify assignment record

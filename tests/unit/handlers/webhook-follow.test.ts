@@ -74,10 +74,11 @@ vi.mock('@modules/auto-reply/services/auto-reply-engine', () => ({
   invalidateRulesCache: vi.fn().mockResolvedValue(undefined),
 }));
 
-// Mock uuid
-vi.mock('uuid', () => ({
-  v4: vi.fn().mockReturnValue('mock-conversation-uuid')
-}));
+const mockUuid = '00000000-0000-4000-8000-000000000001';
+beforeEach(() => {
+  const spy = vi.spyOn(crypto, 'randomUUID').mockReturnValue(mockUuid);
+  return () => spy.mockRestore();
+});
 
 // Mock webhook-customer-service (findOrCreateCustomer + updateCustomerProfile)
 const mockFindOrCreateCustomer = vi.fn();
@@ -330,7 +331,7 @@ describe('processLineFollowEvent', () => {
         assignment: { id: 'assign-1', teamId: 5, source: 'liff_qr', assignedAt: '2024-01-01T00:00:00Z' },
         team: { id: 5, name: 'Sales Team' },
         conversation: null,
-        newConversation: { id: 'mock-conversation-uuid' }
+        newConversation: { id: mockUuid }
       };
       mockFindOrCreateCustomer.mockResolvedValue({
         id: 1, platform: 'line', platformUserId: 'U1234567890abcdef',
@@ -356,7 +357,7 @@ describe('processLineFollowEvent', () => {
         assignment: { id: 'assign-1', teamId: 5, source: 'liff_qr', assignedAt: '2024-01-01T00:00:00Z' },
         team: { id: 5, name: 'Sales Team' },
         conversation: null,
-        newConversation: { id: 'mock-conversation-uuid' }
+        newConversation: { id: mockUuid }
       };
       mockFindOrCreateCustomer.mockResolvedValue({
         id: 123, platform: 'line', platformUserId: 'U1234567890abcdef',
@@ -384,7 +385,7 @@ describe('processLineFollowEvent', () => {
         assignment: { id: 'assign-1', teamId: 5, source: 'liff_qr', assignedAt: '2024-01-01T00:00:00Z' },
         team: { id: 5, name: 'Sales Team' },
         conversation: null,
-        newConversation: { id: 'mock-conversation-uuid' }
+        newConversation: { id: mockUuid }
       };
       mockFindOrCreateCustomer.mockResolvedValue({
         id: 123, platform: 'line', platformUserId: 'U1234567890abcdef',
@@ -400,7 +401,7 @@ describe('processLineFollowEvent', () => {
           toTeamId: 5,
           reason: 'QR Code Follow - Auto Assignment',
           conversation: expect.objectContaining({
-            id: 'mock-conversation-uuid',
+            id: mockUuid,
             assignedTeamId: 5,
             _liffMetadata: expect.objectContaining({
               isPending: false,
@@ -418,7 +419,7 @@ describe('processLineFollowEvent', () => {
         assignment: { id: 'assign-1', teamId: 5, source: 'liff_qr', assignedAt: '2024-01-01T00:00:00Z' },
         team: { id: 5, name: 'Sales Team' },
         conversation: null,
-        newConversation: { id: 'mock-conversation-uuid' }
+        newConversation: { id: mockUuid }
       };
       mockFindOrCreateCustomer.mockResolvedValue({
         id: 123, platform: 'line', platformUserId: 'U1234567890abcdef',
@@ -453,7 +454,7 @@ describe('processLineFollowEvent', () => {
         assignment: { id: 'assign-1', teamId: 10, source: 'liff_qr', assignedAt: '2024-01-01T00:00:00Z' }, // Priority
         team: { id: 10, name: 'Priority Team' },
         conversation: null,
-        newConversation: { id: 'mock-conversation-uuid' }
+        newConversation: { id: mockUuid }
       };
       mockFindOrCreateCustomer.mockResolvedValue({
         id: 123, platform: 'line', platformUserId: 'U1234567890abcdef',
@@ -477,7 +478,7 @@ describe('processLineFollowEvent', () => {
         assignment: null, // No assignment
         team: { id: 5, name: 'QR Team' },
         conversation: null,
-        newConversation: { id: 'mock-conversation-uuid' }
+        newConversation: { id: mockUuid }
       };
       mockFindOrCreateCustomer.mockResolvedValue({
         id: 123, platform: 'line', platformUserId: 'U1234567890abcdef',
@@ -626,7 +627,7 @@ describe('processLineFollowEvent', () => {
         assignment: { id: 'assign-1', teamId: 5, source: 'liff_qr', assignedAt: '2024-01-01T00:00:00Z' },
         team: { id: 5, name: 'Sales Team' },
         conversation: null,
-        newConversation: { id: 'mock-conversation-uuid' }
+        newConversation: { id: mockUuid }
       };
       mockFindOrCreateCustomer.mockResolvedValue({
         id: 123, platform: 'line', platformUserId: 'U1234567890abcdef',
@@ -655,7 +656,7 @@ describe('processLineFollowEvent', () => {
         assignment: { id: 'assign-1', teamId: 5, source: 'liff_qr', assignedAt: '2024-01-01T00:00:00Z' },
         team: { id: 5, name: 'Sales Team' },
         conversation: null,
-        newConversation: { id: 'mock-conversation-uuid' }
+        newConversation: { id: mockUuid }
       };
       mockFindOrCreateCustomer.mockResolvedValue({
         id: 123, platform: 'line', platformUserId: 'U1234567890abcdef',
@@ -679,7 +680,7 @@ describe('processLineFollowEvent', () => {
         assignment: { id: 'assign-1', teamId: 5, source: 'liff_qr', assignedAt: '2024-01-01T00:00:00Z' },
         team: { id: 5, name: 'Sales Team' },
         conversation: null,
-        newConversation: { id: 'mock-conversation-uuid' }
+        newConversation: { id: mockUuid }
       };
       mockFindOrCreateCustomer.mockResolvedValue({
         id: 123, platform: 'line', platformUserId: 'U1234567890abcdef',
@@ -699,7 +700,7 @@ describe('processLineFollowEvent', () => {
         assignment: { id: 'assign-1', teamId: 5, source: 'liff_qr', assignedAt: '2024-01-01T00:00:00Z' },
         team: { id: 5, name: 'Sales Team' },
         conversation: null,
-        newConversation: { id: 'mock-conversation-uuid' }
+        newConversation: { id: mockUuid }
       };
       mockFindOrCreateCustomer.mockResolvedValue({
         id: 123, platform: 'line', platformUserId: 'U1234567890abcdef',
@@ -739,7 +740,7 @@ describe('processLineFollowEvent', () => {
         assignment: { id: 'assign-1', teamId: 5, source: 'liff_qr', assignedAt: '2024-01-01T00:00:00Z' },
         team: { id: 5, name: 'Sales Team' },
         conversation: null,
-        newConversation: { id: 'mock-conversation-uuid' }
+        newConversation: { id: mockUuid }
       };
       mockFindOrCreateCustomer.mockResolvedValue({
         id: 123, platform: 'line', platformUserId: 'U1234567890abcdef',
@@ -774,7 +775,7 @@ describe('processLineFollowEvent', () => {
         assignment: null,
         team: { id: 5, name: 'Sales Team' },
         conversation: null,
-        newConversation: { id: 'mock-conversation-uuid' }
+        newConversation: { id: mockUuid }
       };
       mockFindOrCreateCustomer.mockResolvedValue({
         id: 123, platform: 'line', platformUserId: 'U1234567890abcdef',
@@ -832,7 +833,7 @@ describe('processLineFollowEvent', () => {
         assignment: { id: 'assign-abc', teamId: 7, source: 'liff_qr', assignedAt: '2024-01-15T10:00:00Z' },
         team: { id: 7, name: 'Support Team' },
         conversation: null,
-        newConversation: { id: 'mock-conversation-uuid' }
+        newConversation: { id: mockUuid }
       };
       mockFindOrCreateCustomer.mockResolvedValue({
         id: 999, platform: 'line', platformUserId: 'U1234567890abcdef',

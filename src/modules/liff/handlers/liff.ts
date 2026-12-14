@@ -9,7 +9,6 @@ import type { Bindings } from '@/types';
 import { createDbClient } from '@/db/drizzle-factory';
 import { eq, and, isNull } from 'drizzle-orm';
 import { customers, conversations, teams } from '@/db/schema';
-import { v4 as uuidv4 } from 'uuid';
 import { createContextLogger } from '@/utils/logger';
 import { nowISO, nowMs } from '@/utils/timestamp'
 import { findCustomerConversation, getReopenStatus, insertCustomerConversation } from '@/services/customer-conversation-lookup';
@@ -261,7 +260,7 @@ liffHandler.post('/assign-team', async (c) => {
     }
 
     // Create new assignment
-    const assignmentId = uuidv4();
+    const assignmentId = crypto.randomUUID();
     await db
       .insert(customerTeamAssignments)
       .values({
@@ -427,7 +426,7 @@ liffHandler.post('/welcome', async (c) => {
         // created the conversation first, the insert returns it and it is handled as existing.
         let newConversationId: string | null = null;
         if (!existingConversation) {
-          const conversationId = uuidv4();
+          const conversationId = crypto.randomUUID();
           existingConversation = (await insertCustomerConversation(db, {
             id: conversationId,
             customerId: customer.id,

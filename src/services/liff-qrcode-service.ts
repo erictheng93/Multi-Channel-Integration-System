@@ -1,6 +1,5 @@
 // QR Code Service - LIFF QR Code Generation
 import QRCode from 'qrcode';
-import { v4 as uuidv4 } from 'uuid';
 import { createDbClient } from '../db/drizzle-factory';
 import { teamLiffQrCodes } from '../db/schema';
 import { eq } from 'drizzle-orm';
@@ -61,7 +60,7 @@ export async function generateTeamQRCode(
 
     const qrCodeUrl = await getSignedFileUrl(env, fileName);
     const db = createDbClient(env.DB);
-    const qrCodeId = uuidv4();
+    const qrCodeId = crypto.randomUUID();
 
     const existingQrCode = await db
       .select()

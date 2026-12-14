@@ -19,9 +19,10 @@ vi.mock('@/db/schema', () => ({
   messages: { name: 'messages' },
 }));
 
-vi.mock('uuid', () => ({
-  v4: vi.fn(() => 'test-uuid-merge'),
-}));
+beforeEach(() => {
+  const spy = vi.spyOn(crypto, 'randomUUID').mockReturnValue('00000000-0000-4000-8000-000000000001');
+  return () => spy.mockRestore();
+});
 
 vi.mock('@/utils/timestamp', () => ({
   nowISO: vi.fn(() => '2026-03-17T12:00:00.000Z'),

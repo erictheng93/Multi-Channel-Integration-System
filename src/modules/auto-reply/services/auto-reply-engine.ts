@@ -11,7 +11,6 @@ import { autoReplyRules, autoReplyConditions, autoReplyActions, autoReplyLogs, a
 import { eq, and, isNull } from 'drizzle-orm';
 import { WebSocketBroadcastService } from '@/services/websocket-broadcast-service';
 import { AUTO_REPLY_SENDER_ID } from '@shared/api-contracts';
-import { v4 as uuidv4 } from 'uuid';
 import { createContextLogger } from '@/utils/logger';
 import { nowISO, nowMs } from '@/utils/timestamp';
 
@@ -726,7 +725,7 @@ async function saveAutoReplyMessage(
   content: string
 ): Promise<void> {
   const drizzleDb = createDbClient(env.DB);
-  const messageId = uuidv4();
+  const messageId = crypto.randomUUID();
 
   await drizzleDb.insert(messages).values({
     id: messageId,
@@ -792,7 +791,7 @@ async function broadcastAutoReply(
     await broadcastService.broadcastNewMessage({
       conversationId,
       message: {
-        id: uuidv4(),
+        id: crypto.randomUUID(),
         content,
         messageType: 'text',
         senderType: 'agent', // System messages broadcast as 'agent' (closest available type)

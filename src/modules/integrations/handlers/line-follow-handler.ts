@@ -6,7 +6,6 @@ import { createDbClient } from '@/db/drizzle-factory';
 import { customers, conversations, teams, messages } from '@/db/schema';
 import type { Bindings, LineEvent } from '@/types';
 import { findOrCreateCustomer, updateCustomerProfile } from '../services/webhook-customer-service';
-import { v4 as uuidv4 } from 'uuid';
 import { ActivityService } from '@modules/activities';
 import { createContextLogger } from '@/utils/logger';
 
@@ -229,7 +228,7 @@ export async function processLineFollowEvent(env: Bindings, event: LineEvent) {
 
       if (!existingConversation) {
         // Create new conversation with team assignment (only team assignment supported, individual removed)
-        const conversationId = uuidv4();
+        const conversationId = crypto.randomUUID();
         // conversations.customer_id is UNIQUE (0079). This path holds no lock, so a webhook
         // message for the same customer can create the conversation first; then it is
         // returned here and handled like any existing conversation below.
@@ -470,7 +469,7 @@ export async function processLineFollowEvent(env: Bindings, event: LineEvent) {
           // Store default welcome message in DB so the conversation is not empty
           if (sent && welcomeConversationId) {
             try {
-              const messageId = uuidv4();
+              const messageId = crypto.randomUUID();
               const messageTimestamp = nowISO();
               await drizzleDb.insert(messages).values({
                 id: messageId,

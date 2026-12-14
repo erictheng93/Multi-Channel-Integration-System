@@ -113,7 +113,6 @@
     "hono": "^4.13.24",
     "ipaddr.js": "^2.5.0",
     "qrcode": "^1.5.4",
-    "uuid": "^14.0.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {

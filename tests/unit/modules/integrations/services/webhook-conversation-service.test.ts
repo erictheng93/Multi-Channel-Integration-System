@@ -88,9 +88,7 @@ vi.mock('@/db/schema', () => ({
   },
 }));
 
-vi.mock('uuid', () => ({
-  v4: vi.fn(() => 'mock-uuid-1234'),
-}));
+const mockUuid = '00000000-0000-4000-8000-000000000001';
 
 vi.mock('@/utils/logger', () => ({
   createContextLogger: () => ({
@@ -139,10 +137,12 @@ const mockEnv = { DB: {} } as any;
 describe('webhook-conversation-service', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    const spy = vi.spyOn(crypto, 'randomUUID').mockReturnValue(mockUuid);
     // Restore default implementations after reset
     mockDb.select.mockImplementation(() => createSelectChain());
     mockDb.insert.mockImplementation(() => createInsertChain());
     mockDb.update.mockImplementation(() => createUpdateChain());
+    return () => spy.mockRestore();
   });
 
   // =========================================================================
@@ -267,7 +267,7 @@ describe('webhook-conversation-service', () => {
       mockGet.mockResolvedValueOnce(undefined);
       // Re-query after insert: return the new conversation
       const newConversation = {
-        id: 'mock-uuid-1234',
+        id: mockUuid,
         customerId: 1,
         status: 'active',
         assignedTeamId: null,
@@ -279,7 +279,7 @@ describe('webhook-conversation-service', () => {
       expect(mockDb.insert).toHaveBeenCalledTimes(1);
       expect(mockInsertValues).toHaveBeenCalledWith(
         expect.objectContaining({
-          id: 'mock-uuid-1234',
+          id: mockUuid,
           customerId: 1,
           status: 'active',
           priority: 'normal',
@@ -292,7 +292,7 @@ describe('webhook-conversation-service', () => {
     it('findOrCreateConversation itself never notifies', async () => {
       mockGet.mockResolvedValueOnce(undefined);
       mockGet.mockResolvedValueOnce(undefined);
-      mockGet.mockResolvedValueOnce({ id: 'mock-uuid-1234', customerId: 1, status: 'active', assignedTeamId: null });
+      mockGet.mockResolvedValueOnce({ id: mockUuid, customerId: 1, status: 'active', assignedTeamId: null });
 
       await findOrCreateConversation(mockEnv, 1, 'facebook');
 
@@ -369,7 +369,7 @@ describe('webhook-conversation-service', () => {
       mockGet.mockResolvedValueOnce(undefined); // no existing (fast path)
       mockGet.mockResolvedValueOnce(undefined); // double-check inside lock
       mockGet.mockResolvedValueOnce({
-        id: 'mock-uuid-1234',
+        id: mockUuid,
         customerId: 1,
         status: 'active',
         assignedTeamId: 10,
@@ -400,7 +400,7 @@ describe('webhook-conversation-service', () => {
       mockGet.mockResolvedValueOnce(undefined); // fast path: no existing
       mockGet.mockResolvedValueOnce(undefined); // double-check inside lock: still no existing
       mockGet.mockResolvedValueOnce({            // re-query after insert
-        id: 'mock-uuid-1234',
+        id: mockUuid,
         customerId: 1,
         status: 'active',
         assignedTeamId: null,
@@ -502,11 +502,11 @@ describe('webhook-conversation-service', () => {
         'line'
       );
 
-      expect(result).toBe('mock-uuid-1234');
+      expect(result).toBe(mockUuid);
       expect(mockDb.insert).toHaveBeenCalledTimes(1);
       expect(mockInsertValues).toHaveBeenCalledWith(
         expect.objectContaining({
-          id: 'mock-uuid-1234',
+          id: mockUuid,
           conversationId: 'conv-1',
           senderType: 'customer',
           customerSenderId: 1,

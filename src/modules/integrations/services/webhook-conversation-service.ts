@@ -6,7 +6,6 @@ import { createDbClient } from '@/db/drizzle-factory';
 import { conversations, messages } from '@/db/schema';
 import { convertConversation } from '@/utils/drizzle-converters';
 import type { Bindings } from '@/types';
-import { v4 as uuidv4 } from 'uuid';
 import { createContextLogger } from '@/utils/logger';
 import { nowISO } from '@/utils/timestamp';
 import { DistributedLockService } from '@/services/distributed-lock-service';
@@ -136,7 +135,7 @@ export async function findOrCreateConversation(
         }
 
         // 建立新對話（使用 UUID）
-        const conversationId = uuidv4();
+        const conversationId = crypto.randomUUID();
         const timestamp = nowISO();
 
         if (platform === 'line') {
@@ -351,7 +350,7 @@ export async function saveMessage(
 ): Promise<string> {
   const drizzleDb = createDbClient(env.DB);
   const platformLabel = platform.toUpperCase();
-  const messageId = uuidv4();
+  const messageId = crypto.randomUUID();
   const timestamp = nowISO();
 
   if (platform === 'line') {
