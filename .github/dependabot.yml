@@ -21,3 +21,7 @@ updates:
       # Drop this once vue-tsc and typescript-eslint support TS 7.
       - dependency-name: typescript
         versions: [">=7"]
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
