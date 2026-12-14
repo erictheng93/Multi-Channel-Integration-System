@@ -139,23 +139,35 @@ const startApp = async () => {
     document.body.replaceChildren()
 
     const outer = document.createElement('div')
-    outer.style.cssText = 'display: flex; justify-content: center; align-items: center; height: 100vh; font-family: Arial, sans-serif;'
+    outer.style.cssText = `
+      position: fixed; inset: 0; display: flex; overflow: auto;
+      height: 100vh;
+      height: 100dvh;
+      background: #F2F2F7;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    `
 
     const panel = document.createElement('div')
-    panel.style.cssText = 'text-align: center; padding: 2rem; border: 1px solid #e0e0e0; border-radius: 8px; background: #f9f9f9; max-width: 500px;'
+    panel.style.cssText = `
+      margin: auto; text-align: center; padding: 2rem; max-width: 500px;
+      background: #FFFFFF; border-radius: 20px; box-shadow: 0 4px 16px rgb(0 0 0 / 0.06);
+    `
 
     const title = document.createElement('h2')
-    title.style.cssText = 'color: #d32f2f; margin-bottom: 1rem;'
-    title.textContent = '應用程式載入中...'
+    title.style.cssText = 'color: #1C1C1E; margin: 0 0 1rem;'
+    title.textContent = '應用程式無法載入'
 
     const message = document.createElement('p')
-    message.style.cssText = 'color: #666; margin-bottom: 1rem;'
+    message.style.cssText = 'color: #58585D; margin: 0 0 1rem;'
     message.textContent = import.meta.env.PROD
       ? '請檢查您的網路連接並重新整理頁面'
       : `錯誤: ${errorMessage}`
 
     const reloadButton = document.createElement('button')
-    reloadButton.style.cssText = 'padding: 0.5rem 1rem; background: #1976d2; color: white; border: none; border-radius: 4px; cursor: pointer; margin-right: 10px;'
+    reloadButton.style.cssText = `
+      padding: 0.75rem 1rem; background: #0066CC; color: #FFFFFF; font: inherit;
+      border: none; border-radius: 12px; cursor: pointer;
+    `
     reloadButton.textContent = '重新整理'
     reloadButton.addEventListener('click', () => window.location.reload())
 
