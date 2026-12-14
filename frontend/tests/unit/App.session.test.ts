@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { nextTick, ref } from 'vue'
+import { nextTick, reactive, ref } from 'vue'
 import { shallowMount } from '@vue/test-utils'
 
 const session = vi.hoisted(() => ({
@@ -10,7 +10,8 @@ const session = vi.hoisted(() => ({
   stop: vi.fn()
 }))
 
-vi.mock('vue-router', () => ({ useRoute: () => ({ path: '/', query: {} }) }))
+const route = reactive({ path: '/', query: {} })
+vi.mock('vue-router', () => ({ useRoute: () => route }))
 vi.mock('@/stores/auth', () => ({
   useAuthStore: () => ({
     get isAuthenticated() { return session.isAuthenticated.value },
@@ -48,6 +49,29 @@ describe('App websocket session lifecycle', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     session.isAuthenticated = ref(false)
+    route.path = '/'
+    route.query = {}
+  })
+
+  it('keeps the view mounted across query changes and remounts on a new path', async () => {
+    route.path = '/conversations'
+    const wrapper = mountApp()
+    const view = () => wrapper.get('router-view-stub').element
+    const list = view()
+    route.query = { view: 'stale' }
+    await nextTick()
+    expect(view()).toBe(list)
+    route.query = {}
+    await nextTick()
+    expect(view()).toBe(list)
+
+    route.path = '/conversations/1'
+    await nextTick()
+    const firstDetail = view()
+    route.path = '/conversations/2'
+    await nextTick()
+    expect(view()).not.toBe(firstDetail)
+    wrapper.unmount()
   })
 
   it('connects when a fresh login happens after startup', async () => {

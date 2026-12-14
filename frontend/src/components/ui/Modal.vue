@@ -121,7 +121,7 @@ const handleKeydown = (event: KeyboardEvent) => {
 }
 
 // 监听 show 变化，管理事件监听器
-watch(() => props.show, (show) => {
+watch(() => props.show, (show, _, onCleanup) => {
   if (typeof document !== 'undefined') {
     if (show) {
       // Modal 打开时
@@ -129,9 +129,10 @@ watch(() => props.show, (show) => {
       // 添加 ESC 键监听
       document.addEventListener('keydown', handleKeydown)
       // 添加外部点击监听 (延迟添加避免立即触发)
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         document.addEventListener('click', handleClickOutside)
       }, 0)
+      onCleanup(() => clearTimeout(timer))
     } else {
       // Modal 关闭时
       document.body.style.overflow = ''
@@ -139,7 +140,7 @@ watch(() => props.show, (show) => {
       document.removeEventListener('click', handleClickOutside)
     }
   }
-})
+}, { immediate: props.show })
 
 onUnmounted(() => {
   // 组件卸载时清理所有监听器和样式

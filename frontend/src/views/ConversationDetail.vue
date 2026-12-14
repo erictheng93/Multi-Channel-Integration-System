@@ -293,6 +293,7 @@
 
     <!-- 匯出對話記錄對話框 -->
     <ExportDialog
+      v-if="hasOpenedExportDialog"
       :show="showExportDialog"
       :conversation-id="conversationId"
       :conversation-title="conversation?.customer?.name || '對話記錄'"
@@ -347,7 +348,6 @@ import ConversationHeader from '@/components/conversation/ConversationHeader.vue
 import ConversationSidePanel from '@/components/conversation/ConversationSidePanel.vue'
 import ConversationWaitStrip from '@/components/conversation/ConversationWaitStrip.vue'
 import type { Tag } from '@/api/tags'
-import ExportDialog from '@/components/conversation/ExportDialog.vue'
 import HistoryRetentionNotice from '@/components/conversation/banners/HistoryRetentionNotice.vue'
 import { MessageCircleIcon, XIcon } from '@/components/icons'
 
@@ -363,6 +363,7 @@ import {
 // Store for transferred conversation state
 import { useConversationsStore } from '@/stores/conversations'
 
+const ExportDialog = defineAsyncComponent(() => import('@/components/conversation/ExportDialog.vue'))
 const MessageSearch = defineAsyncComponent(() => import('@/components/conversation/MessageSearch.vue'))
 const KeyboardShortcuts = defineAsyncComponent(() => import('@/components/ui/KeyboardShortcuts.vue'))
 
@@ -387,6 +388,8 @@ watch(showInfoSheet, async open => {
 
 // Export dialog state
 const showExportDialog = ref(false)
+const hasOpenedExportDialog = ref(false)
+watch(showExportDialog, () => { hasOpenedExportDialog.value = true }, { once: true })
 
 // Transferred conversation state from store
 // FIX: 使用 storeToRefs 保持 ref 的響應性，避免解構後失去追蹤
@@ -796,6 +799,7 @@ defineExpose({
 /* Multi-Layer Messages Container with Progressive Loading */
 .messages-container-wrapper {
   position: relative;
+  isolation: isolate;
   flex: 1;
   min-height: 0;
   overflow: hidden;

@@ -1,6 +1,6 @@
 <template>
   <div id="app">
-    <router-view :key="routeKey" />
+    <router-view :key="route.path" />
     
     <!-- 賬戶停權警示模態框 -->
     <AccountDisabledModal 
@@ -14,7 +14,7 @@
 import { createLogger } from '@/utils/logger'
 
 const frontendLogger = createLogger('App')
-import { computed, onMounted, watch, ref } from 'vue'
+import { onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useWebSocketStore } from '@/stores/websocket'
@@ -49,25 +49,6 @@ watch(() => authStore.isAuthenticated, (authenticated) => {
     // connect() no-ops on a live socket, so the next user in this tab would inherit this one
     wsStore.disconnect()
   }
-}, { immediate: true })
-
-// 添加一個計數器來強制重新渲染
-const routeChangeCounter = ref(0)
-
-// 創建一個強化的路由鍵，確保組件重新渲染
-const routeKey = computed(() => {
-  // 結合路由路徑、查詢參數和強制計數器
-  return `${route.path}-${JSON.stringify(route.query)}-${routeChangeCounter.value}`
-})
-
-// 監聽路由變化並記錄
-watch(() => route.path, (newPath, oldPath) => {
-  frontendLogger.debug(' App.vue detected route change:', oldPath, '->', newPath)
-  
-  // 強制增加計數器來確保組件重新渲染
-  routeChangeCounter.value++
-  
-  frontendLogger.debug(' Route key updated:', routeKey.value)
 }, { immediate: true })
 
 onMounted(() => {
