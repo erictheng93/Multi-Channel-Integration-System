@@ -19,7 +19,7 @@ Frontend: frontend/src/main.ts → Vue 3 + Pinia stores + Vue Router
   - Aliased: `DelayedMessageBuffer` → exports `DelayedMessageScheduler` from `durable-objects/DelayedMessageScheduler.ts` (recall-window timer with deliver-by-ref + v2 scheduling; see the `DelayedMessageScheduler as DelayedMessageBuffer` export in `src/index.ts`)
   - Outside DO folder: `LockCoordinator` lives in `src/services/distributed-lock-service.ts`
 - **Frontend stores**: `frontend/src/stores/` (Pinia)
-- **Frontend services**: `frontend/src/services/` (WebSocket client, conversation sync)
+- **Frontend services**: `frontend/src/services/` (WebSocket client)
 - **Schema**: `src/db/schema.ts`
 - **Auth middleware**: `src/middleware/auth.ts` (JWT + team role enforcement)
 - **CORS**: `src/config/cors.ts` (single source of truth)
