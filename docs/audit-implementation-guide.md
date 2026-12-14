@@ -261,6 +261,43 @@
 
 **決定：commit。** 步驟 6 的判斷標準（比較哪兩組、門檻多少）要等部署後收幾天數據才用得到，到時候需要這份文件。它是純文件，pre-push 會走 docs-only 快速路徑。放在 A、B 之後 commit，讓稽核紀錄一併進版。
 
+### D. 啟動失敗備援畫面的樣式
+
+**問題**：`frontend/src/main.ts` 的 `startApp` 在 `catch` 內用內嵌樣式畫一個備援畫面（約第 139 到 164 行）。設計檢查標出它用 Arial；除此之外它也不符合設計系統：1px 硬邊框、8px 圓角、Material 風格的紅與藍、`100vh` 沒有 `100dvh` 配對。標題寫「應用程式載入中...」，但這個畫面只在啟動失敗時出現。這些都是這一輪之前就存在的，不是回歸。
+
+**優先度低**：只有應用程式啟動失敗時才看得到。
+
+**改法**：只改那幾行內嵌樣式與標題文字，結構不動。
+
+- 必須維持內嵌樣式與寫死的色碼。這個畫面出現時樣式表可能沒載入，不能依賴 CSS 變數或 Tailwind 類別。
+- 字體改系統字體堆疊：`-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif`。
+- 頁面背景 `#F2F2F7`；卡片白底、大圓角、`box-shadow: 0 4px 16px rgb(0 0 0 / 0.06)`，拿掉邊框。
+- 標題 `#1C1C1E`，內文 `#58585D`，按鈕底色 `#0066CC`、白字、12px 圓角。不要用 `#8E8E93` 或 `#007AFF` 當文字色，對比不足。
+- 高度寫 `100vh` 後再補一行 `100dvh`。
+- 標題改成符合實際狀況的文字，例如「應用程式無法載入」。
+
+**驗收**
+
+- 設計檢查不再對 `main.ts` 回報 `overused-font`，且沒有為此新增任何忽略規則。
+- 文字對比符合 WCAG AA（4.5:1）。
+- 手動驗證：暫時讓 `startApp` 拋錯，畫面正常顯示、「重新整理」按鈕可用；驗證完還原。
+- `bun run type-check`、`bun run lint`、`bun run test` 通過。
+
+### E. `conversationSync.ts`
+
+**問題**：另案項目 B 刪除後露出的下一層。`frontend/src/services/conversationSync.ts`（360 行，匯出 `ConversationSyncService` 與單例 `conversationSync`）在 `frontend/src` 與 `frontend/tests` 內沒有任何引用者，也沒有測試。
+
+**決定：刪除。** 不急，可以跟下一次前端改動一起做。
+
+**改法**
+
+1. 刪除前重新 grep `conversationSync` 與 `ConversationSyncService`，確認仍無引用。名單是 2026-12-14 的狀態。
+2. 刪除該檔案。
+3. 根目錄 `CLAUDE.md` 的 Architecture 一節寫著 Frontend services 包含「conversation sync」。它是 `frontend/src/services/` 裡唯一的同步服務，刪除後把那幾個字拿掉。`docs/history/` 下有 5 份舊文件提到它，那些是歷史紀錄，不用改。
+4. 刪完再檢查是否又露出下一層，有的話只回報、不追下去。
+
+**驗收**：檔案不存在；兩個名稱在 `frontend/` 內 grep 無結果；`bun run type-check`、`bun run lint`、`bun run test`、`bun run build` 通過。
+
 ---
 
 ## 從原計劃移除的項目
@@ -285,4 +322,11 @@
 
 2026-12-14：步驟 6a（`5f64d064`）稽核通過。`mediaBefore` 在媒體分支的 `await` 之前設定，含失敗的媒體，每批重置；`attempts` 取自 `message.attempts`。獨立重跑 `tsc` 與後端測試 2,558 項通過。
 
-尚未完成：另案項目 A、B（三個 composable）、C；之後 push、部署；部署後才做步驟 6 的數據收集與判斷。
+2026-12-14：另案項目 A（`c9b3457b`）、B（`c83f61f5`）、C（`7953c30a`）稽核通過。13 個 commit 已 push，`7953c30a` 的遠端 CI 全綠，含兩步 `bun audit` 與固定 SHA 的 action。Worker 與 Pages 正式環境均為 `7953c30a`，線上入口 JS 內含 A 的處理程式碼。未重跑前端測試與 Playwright，採用遠端 CI 結果。
+
+2026-12-14：另案項目 D（`0602b5bd`）、E（`10e43ee5`）稽核通過。D 只改備援畫面的內嵌樣式與標題；E 刪除 `conversationSync.ts` 並更新 `CLAUDE.md`，兩個名稱在 `frontend/` 內無殘留。獨立重跑前端 type-check、lint、build 與 3,675 項測試通過。對比度與畫面外觀採用實作方的 Playwright 結果，未另行量測。這兩項只動前端，部署只需 Pages。
+
+尚未完成：
+
+- 步驟 6 的數據收集與判斷。量測寫在 Workers Logs，保留天數有限，要在保留期內取出分析。
+- A 在正式站的真實情境未驗證：正式站對不存在的 chunk 回 200 加 HTML，不是 404。下次前端部署時留一個舊分頁按匯出，確認會自動重整。
