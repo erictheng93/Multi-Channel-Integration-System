@@ -47,7 +47,7 @@ conversationAssignmentHandler.post('/:id/assign', jwtAuth, async (c) => {
   try {
     const user = c.get('user');
     const conversationId = c.req.param('id')!;
-    const { teamId, reason } = await c.req.json();
+    const { teamId, reason } = await c.req.json<{ teamId: number; reason?: string }>();
     // Note: userId removed - only team assignment is supported now
 
     // 檢查權限
@@ -259,7 +259,7 @@ conversationAssignmentHandler.post('/:id/unassign', jwtAuth, async (c) => {
   try {
     const user = c.get('user');
     const conversationId = c.req.param('id')!;
-    const { reason } = await c.req.json().catch(() => ({}));
+    const { reason } = await c.req.json<{ reason?: string }>().catch(() => ({ reason: undefined }));
 
     // 檢查權限（需要 assign 權限才能取消指派）
     const hasPermission = await PermissionService.checkPermission(
@@ -453,7 +453,11 @@ conversationAssignmentHandler.post('/:id/transfer', jwtAuth, async (c) => {
   try {
     const user = c.get('user');
     const conversationId = c.req.param('id')!;
-    const { fromTeamId, toTeamId, reason } = await c.req.json();
+    const { fromTeamId, toTeamId, reason } = await c.req.json<{
+      fromTeamId: number
+      toTeamId: number
+      reason?: string
+    }>();
     // Note: fromUserId and toUserId removed - only team-based transfer is supported now
 
     // 檢查權限：使用 JWT 中的角色直接判斷（更可靠）

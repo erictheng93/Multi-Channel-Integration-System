@@ -214,7 +214,12 @@ export class UploadHandler {
   initChunkedUpload = async (c: Context<{ Bindings: Bindings }>) => {
     try {
       const payload = c.get('jwtPayload');
-      const body = await c.req.json();
+      const body = await c.req.json<{
+        filename: string
+        fileSize: number
+        mimeType: string
+        platform?: string
+      }>();
 
       const { filename, fileSize, mimeType, platform = 'system' } = body;
 

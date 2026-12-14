@@ -91,7 +91,11 @@ agentTeamsHandler.post('/:agentId/join', jwtAuth, requireManagerOrAdmin(), async
   try {
     const user = c.get('user');
     const agentId = c.req.param('agentId')!;
-    const { teamId, roleInTeam, isPrimary } = await c.req.json();
+    const { teamId, roleInTeam, isPrimary } = await c.req.json<{
+      teamId: number
+      roleInTeam?: string
+      isPrimary?: boolean
+    }>();
 
     if (!teamId) {
       return c.json({
@@ -203,7 +207,7 @@ agentTeamsHandler.post('/:agentId/join-multiple', jwtAuth, requireManagerOrAdmin
   try {
     const user = c.get('user');
     const agentId = c.req.param('agentId')!;
-    const { teamIds, roleInTeam } = await c.req.json();
+    const { teamIds, roleInTeam } = await c.req.json<{ teamIds: number[]; roleInTeam?: string }>();
 
     if (!teamIds || !Array.isArray(teamIds) || teamIds.length === 0) {
       return c.json({
@@ -428,7 +432,7 @@ agentTeamsHandler.put('/:agentId/role/:teamId', jwtAuth, requireTeamRole('lead',
     const user = c.get('user');
     const agentId = c.req.param('agentId')!;
     const teamId = getValidatedParam<number>(c, 'teamId');
-    const { roleInTeam, isPrimary } = await c.req.json();
+    const { roleInTeam, isPrimary } = await c.req.json<{ roleInTeam?: string; isPrimary?: boolean }>();
     const db = drizzle(c.env.DB);
     const service = new AgentTeamsService(c.env.DB, c.env);
     // Rank check for every change (role or primary): only members strictly below the caller.

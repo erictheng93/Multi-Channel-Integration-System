@@ -206,7 +206,7 @@ liffHandler.get('/teams/:teamId', async (c) => {
  */
 liffHandler.post('/assign-team', async (c) => {
   try {
-    const body = await c.req.json();
+    const body = await c.req.json<{ displayName?: string; teamId?: unknown; idToken?: unknown }>();
     const { displayName } = body;
     const teamId = parseTeamId(body.teamId);
 
@@ -373,7 +373,7 @@ liffHandler.post('/assign-team', async (c) => {
  */
 liffHandler.post('/welcome', async (c) => {
   try {
-    const body = await c.req.json();
+    const body = await c.req.json<{ teamId?: unknown; idToken?: unknown }>();
     const teamId = parseTeamId(body.teamId);
 
     const verification = await verifyLiffIdTokenDetailed(body.idToken, c.env.LINE_LIFF_ID);

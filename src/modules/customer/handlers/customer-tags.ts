@@ -238,7 +238,7 @@ export const customerTagsHandler = {
     const drizzleDb = createDbClient(c.env.DB);
     try {
       const customerId = getValidatedParam<number>(c, 'customerId');
-      const { tagIds } = await c.req.json();
+      const { tagIds } = await c.req.json<{ tagIds: number[] }>();
       const payload = c.get('jwtPayload');
 
       // 驗證輸入

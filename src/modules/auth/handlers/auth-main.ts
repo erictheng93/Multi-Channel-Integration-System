@@ -247,7 +247,7 @@ function mapLegacyRefreshUser(row: unknown): RefreshUserRow | undefined {
 // 用戶登入
 authHandler.post('/login', loginRateLimiter, loginAccountCeiling, async (c) => {
   try {
-    const { email, password } = await c.req.json();
+    const { email, password } = await c.req.json<{ email: string; password: string }>();
 
     // 清理輸入數據 - 移除前後空格
     const cleanEmail = email?.trim();

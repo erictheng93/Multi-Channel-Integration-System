@@ -4,7 +4,7 @@
 // writeDataPoint is non-blocking and needs no waitUntil.
 
 import type { Context, Next } from 'hono';
-import { routePath } from 'hono/route';
+import { matchedRoutes } from 'hono/route';
 import type { Bindings } from '@/types';
 
 export const UNMATCHED_ROUTE = 'unmatched';
@@ -46,9 +46,12 @@ export async function apiMetricsMiddleware(c: Context<{ Bindings: Bindings }>, n
   } finally {
     try {
       const status = c.res?.status ?? 500;
-      // After next() the route index points at the handler that responded. routePath(c, -1) would be
-      // the last MATCHING entry, which is a global '*' middleware registered after the routes.
-      const pattern = resolveRoutePattern(routePath(c), status);
+      // Hono 5 restores the middleware index after next(). A trailing wildcard
+      // can also match, so prefer the method-specific route over ALL middleware.
+      const routes = matchedRoutes(c);
+      const route = routes.find(r => r.method !== 'ALL') ??
+        routes.find(r => !r.path.endsWith('*'));
+      const pattern = resolveRoutePattern(route?.path, status);
       const latencyMs = Math.round((performance.now() - start) * 10) / 10;
       dataset.writeDataPoint({
         blobs: [method, pattern, statusClassOf(status), String(status)],

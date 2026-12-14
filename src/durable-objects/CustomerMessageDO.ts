@@ -294,7 +294,14 @@ export class CustomerMessageDO extends DurableObject<Bindings> {
         const agentId = authenticatedUserId;
         const agentDisplayName = authenticatedDisplayName || null;
 
-        const { content, assets, attachmentIds, messageType, platform, correlationId } = await c.req.json();
+        const { content, assets, attachmentIds, messageType, platform, correlationId } = await c.req.json<{
+          content?: string
+          assets?: string[]
+          attachmentIds?: string[]
+          messageType?: string
+          platform?: string
+          correlationId?: string
+        }>();
 
         // Allow empty content if there are attachments
         const hasAttachments = attachmentIds && attachmentIds.length > 0;
