@@ -150,7 +150,12 @@ export const tagHandler = {
     const drizzleDb = createDbClient(c.env.DB);
     try {
       const payload = c.get('jwtPayload');
-      const { name, color = '#3B82F6', description, teamId: _teamId } = await c.req.json();
+      const { name, color = '#3B82F6', description, teamId: _teamId } = await c.req.json<{
+        name: string
+        color?: string
+        description?: string
+        teamId?: number
+      }>();
 
       if (!name || !name.trim()) {
         return badRequestResponse(c, 'Tag name is required');
@@ -263,7 +268,12 @@ export const tagHandler = {
         return badRequestResponse(c, 'Invalid tag id');
       }
 
-      const { name, color, description, isActive } = await c.req.json();
+      const { name, color, description, isActive } = await c.req.json<{
+        name?: string
+        color?: string
+        description?: string
+        isActive?: boolean
+      }>();
 
       const existingTag = await c.env.DB
         .prepare('SELECT * FROM tags WHERE id = ?')

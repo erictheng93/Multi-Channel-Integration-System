@@ -821,7 +821,7 @@ membersHandler.post('/batch-edit', jwtAuth, requireManagerOrAdmin(), async (c) =
 membersHandler.post('/batch-edit/undo', jwtAuth, requireManagerOrAdmin(), async (c) => {
   try {
     const user = c.get('user');
-    const { undoToken } = await c.req.json();
+    const { undoToken } = await c.req.json<{ undoToken: string }>();
 
     if (!undoToken) {
       return c.json({

@@ -10,10 +10,16 @@ import { HTTP_STATUS } from '@/constants/http-status';
 export const validateCreateTeamData = (): MiddlewareHandler<{ Bindings: Bindings }> => {
   return async (c, next): Promise<Response | void> => {
     try {
-      const body = await c.req.json();
+      const body = await c.req.json<{
+        name: string
+        description: string
+        leaderId?: string
+        maxMembers?: string
+        status?: string
+      }>();
 
       // 必要欄位檢查
-      const requiredFields = ['name', 'description'];
+      const requiredFields = ['name', 'description'] as const;
       const missingFields = requiredFields.filter(field => !body[field]);
 
       if (missingFields.length > 0) {
@@ -65,7 +71,13 @@ export const validateCreateTeamData = (): MiddlewareHandler<{ Bindings: Bindings
 export const validateUpdateTeamData = (): MiddlewareHandler<{ Bindings: Bindings }> => {
   return async (c, next): Promise<Response | void> => {
     try {
-      const body = await c.req.json();
+      const body = await c.req.json<{
+        name?: string
+        description?: string
+        leaderId?: string
+        maxMembers?: string
+        status?: string
+      }>();
 
       // 如果沒有更新資料，直接通過
       if (!body || Object.keys(body).length === 0) {
@@ -173,10 +185,10 @@ export const validateMemberId = (): MiddlewareHandler<{ Bindings: Bindings }> =>
 export const validateAddMemberData = (): MiddlewareHandler<{ Bindings: Bindings }> => {
   return async (c, next): Promise<Response | void> => {
     try {
-      const body = await c.req.json();
+      const body = await c.req.json<{ userId: string; role: string; permissions?: unknown }>();
 
       // 必要欄位檢查
-      const requiredFields = ['userId', 'role'];
+      const requiredFields = ['userId', 'role'] as const;
       const missingFields = requiredFields.filter(field => !body[field]);
 
       if (missingFields.length > 0) {
@@ -213,7 +225,7 @@ export const validateAddMemberData = (): MiddlewareHandler<{ Bindings: Bindings 
 export const validateUpdateMemberData = (): MiddlewareHandler<{ Bindings: Bindings }> => {
   return async (c, next): Promise<Response | void> => {
     try {
-      const body = await c.req.json();
+      const body = await c.req.json<{ role?: string; permissions?: unknown; status?: string }>();
 
       // 如果沒有更新資料，直接通過
       if (!body || Object.keys(body).length === 0) {
@@ -322,7 +334,7 @@ export const validateSearchParams = (): MiddlewareHandler<{ Bindings: Bindings }
 export const validateBatchOperationData = (): MiddlewareHandler<{ Bindings: Bindings }> => {
   return async (c, next): Promise<Response | void> => {
     try {
-      const body = await c.req.json();
+      const body = await c.req.json<{ teamIds: string[]; operation?: string }>();
 
       // teamIds 檢查
       if (!body.teamIds || !Array.isArray(body.teamIds)) {

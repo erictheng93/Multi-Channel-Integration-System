@@ -807,7 +807,7 @@ conversationMessagesHandler.put('/:id/messages/:messageId', jwtAuth, async (c) =
     const conversationId = c.req.param('id')!;
     const messageId = c.req.param('messageId')!;
     const userPayload = c.get('jwtPayload') as JWTPayload;
-    const body = await c.req.json();
+    const body = await c.req.json<{ content?: unknown }>();
     const content = typeof body.content === 'string' ? body.content.trim() : '';
 
     if (!content) {

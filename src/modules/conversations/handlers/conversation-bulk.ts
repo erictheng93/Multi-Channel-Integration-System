@@ -48,7 +48,13 @@ const conversationBulkHandler = new Hono<{ Bindings: Bindings }>();
 conversationBulkHandler.post('/bulk', jwtAuth, async (c) => {
   const drizzleDb = createDbClient(c.env.DB);
   try {
-    const { operation, conversationIds, data } = await c.req.json();
+    const { operation, conversationIds, data } = await c.req.json<{
+      operation: string
+      conversationIds: string[]
+      data?: { teamId?: number
+      priority?: string
+      tagIds?: (string | number)[] }
+    }>();
     const payload = c.get('jwtPayload');
     const user = c.get('user');
 

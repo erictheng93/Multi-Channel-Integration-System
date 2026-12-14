@@ -161,7 +161,7 @@ handler.post('/', async (c) => {
 
   let force = false
   try {
-    const body = await c.req.json()
+    const body = await c.req.json<{ force?: unknown }>()
     force = body?.force === true
   } catch {
     force = false

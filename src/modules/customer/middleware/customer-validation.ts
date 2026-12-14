@@ -210,7 +210,7 @@ export const validateTagOperation = async (c: Context<{ Bindings: Bindings }>, n
  */
 export const validateSearchQuery = async (c: Context<{ Bindings: Bindings }>, next: Next) => {
   try {
-    const { q, limit = '10', platform } = c.req.query();
+    const { q = '', limit = '10', platform } = c.req.query();
 
     const errors = [];
 

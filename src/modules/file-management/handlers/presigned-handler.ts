@@ -82,7 +82,13 @@ export class PresignedHandler {
   static async generatePresignedUrl(c: Context<{ Bindings: Bindings }>) {
     try {
       const payload = c.get('jwtPayload');
-      const body = await c.req.json();
+      const body = await c.req.json<{
+        filename: string
+        mimeType: string
+        size: number
+        conversationId?: string
+        messageId?: string
+      }>();
 
       const { filename, mimeType, size, conversationId, messageId } = body;
 
@@ -194,7 +200,7 @@ export class PresignedHandler {
   static async confirmUpload(c: Context<{ Bindings: Bindings }>) {
     try {
       const fileId = c.req.param('fileId');
-      const body = await c.req.json();
+      const body = await c.req.json<{ size: number; checksum?: string }>();
 
       const { size, checksum } = body;
 

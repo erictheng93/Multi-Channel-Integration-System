@@ -21,7 +21,11 @@ router.post('/generate-token', jwtAuth, async (c) => {
       }, 403);
     }
 
-    const { userId = "debug-user", displayName = "Debug User", role = "agent" } = await c.req.json();
+    const { userId = "debug-user", displayName = "Debug User", role = "agent" } = await c.req.json<{
+      userId?: string
+      displayName?: string
+      role?: string
+    }>();
 
     // Prevent generating tokens with higher privileges
     if (role === 'admin' && user.role !== 'admin') {
