@@ -237,7 +237,7 @@ import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { createTag, type Tag } from '@/api/tags'
 import { tagCacheService } from '@/services/tagCacheService'
 import { useAuthStore } from '@/stores/auth'
-import { debounce } from 'lodash-es'
+import { debounce } from '@/utils/debounce'
 
 interface Props {
   modelValue: number[]
