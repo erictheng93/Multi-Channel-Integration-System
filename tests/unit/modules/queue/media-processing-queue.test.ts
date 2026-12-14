@@ -53,32 +53,33 @@ describe('Media Processing Queue', () => {
     mockBroadcastMessageEvent.mockResolvedValue(undefined);
   });
 
-  it('measures webhook wait at dispatch and flags media anywhere in the batch', async () => {
-    const now = vi.spyOn(Date, 'now').mockReturnValue(1000)
-    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
-    const webhook = () => ({
+  it('records webhook attempts and distinguishes earlier failed media from later media', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const webhook = (attempts: number) => ({
       body: { type: 'line_webhook_event', event: { type: 'postback' } },
-      timestamp: new Date(900), ack: vi.fn(), retry: vi.fn(),
-    })
-    const media = { body: mediaPayload(), ack: vi.fn(), retry: vi.fn() }
+      timestamp: new Date(900), attempts, ack: vi.fn(), retry: vi.fn(),
+    });
+    const media = { body: mediaPayload(), attempts: 1, ack: vi.fn(), retry: vi.fn() };
     mockProcessLineMedia.mockImplementationOnce(async () => {
-      now.mockReturnValue(3500)
-      throw new Error('media timeout')
-    })
+      now.mockReturnValue(3500);
+      throw new Error('media timeout');
+    });
     try {
-      const consumer = new LineMessageQueueConsumer(mockEnv)
-      await consumer.processBatch({ messages: [webhook()] } as never)
-      await consumer.processBatch({ messages: [webhook(), media, webhook()] } as never)
+      const consumer = new LineMessageQueueConsumer(mockEnv);
+      await consumer.processBatch({ messages: [webhook(1), media, webhook(2)] } as never);
+      await consumer.processBatch({ messages: [webhook(1)] } as never);
+      const metric = 'line_webhook_queue_delay';
       expect(info.mock.calls).toEqual([
-        [{ metric: 'line_webhook_queue_delay', delayMs: 100, batchHasMedia: false }],
-        [{ metric: 'line_webhook_queue_delay', delayMs: 100, batchHasMedia: true }],
-        [{ metric: 'line_webhook_queue_delay', delayMs: 2600, batchHasMedia: true }],
-      ])
+        [{ metric, delayMs: 100, batchHasMedia: true, mediaBefore: false, attempts: 1 }],
+        [{ metric, delayMs: 2600, batchHasMedia: true, mediaBefore: true, attempts: 2 }],
+        [{ metric, delayMs: 2600, batchHasMedia: false, mediaBefore: false, attempts: 1 }],
+      ]);
     } finally {
-      now.mockRestore()
-      info.mockRestore()
+      now.mockRestore();
+      info.mockRestore();
     }
-  })
+  });
 
   describe('media processing queue retries', () => {
     it('acks media job when message_updated broadcast fails after media is stored', async () => {
@@ -101,6 +102,7 @@ describe('Media Processing Queue', () => {
       };
       const queueMessage = {
         body: payload,
+        attempts: 1,
         ack: vi.fn(),
         retry: vi.fn(),
       };
@@ -126,7 +128,7 @@ describe('Media Processing Queue', () => {
     it('stores, broadcasts message_updated, notifies the conversation DO, then acks', async () => {
       const attachment = { id: 'att-2', filename: 'a.pdf' };
       mockProcessLineMedia.mockResolvedValue([attachment] as never);
-      const queueMessage = { body: mediaPayload(), ack: vi.fn(), retry: vi.fn() };
+      const queueMessage = { body: mediaPayload(), attempts: 1, ack: vi.fn(), retry: vi.fn() };
 
       await new LineMessageQueueConsumer(mockEnv).processBatch({ messages: [queueMessage] } as any);
 
@@ -145,7 +147,7 @@ describe('Media Processing Queue', () => {
 
     it('retries (does not ack) when processLineMedia stored nothing', async () => {
       mockProcessLineMedia.mockResolvedValue([]);
-      const queueMessage = { body: mediaPayload(), ack: vi.fn(), retry: vi.fn() };
+      const queueMessage = { body: mediaPayload(), attempts: 1, ack: vi.fn(), retry: vi.fn() };
 
       await new LineMessageQueueConsumer(mockEnv).processBatch({ messages: [queueMessage] } as any);
 
@@ -156,8 +158,8 @@ describe('Media Processing Queue', () => {
 
     it('one failing job does not stop the rest of the batch', async () => {
       mockProcessLineMedia.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'att-3' }] as never);
-      const failing = { body: mediaPayload(), ack: vi.fn(), retry: vi.fn() };
-      const ok = { body: mediaPayload({ messageId: 'msg-2' }), ack: vi.fn(), retry: vi.fn() };
+      const failing = { body: mediaPayload(), attempts: 1, ack: vi.fn(), retry: vi.fn() };
+      const ok = { body: mediaPayload({ messageId: 'msg-2' }), attempts: 1, ack: vi.fn(), retry: vi.fn() };
 
       await new LineMessageQueueConsumer(mockEnv).processBatch({ messages: [failing, ok] } as any);
 

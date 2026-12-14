@@ -48,7 +48,8 @@ export class LineMessageQueueConsumer {
    */
   async processBatch(batch: MessageBatch<LineQueuePayload>): Promise<void> {
     log.info('Processing batch', { count: batch.messages.length });
-    const batchHasMedia = batch.messages.some(({ body }) => body?.type === 'media_processing')
+    const batchHasMedia = batch.messages.some(({ body }) => body?.type === 'media_processing');
+    let mediaBefore = false;
 
     for (const message of batch.messages) {
       try {
@@ -64,7 +65,9 @@ export class LineMessageQueueConsumer {
             metric: 'line_webhook_queue_delay',
             delayMs: Date.now() - message.timestamp.getTime(),
             batchHasMedia,
-          })
+            mediaBefore,
+            attempts: message.attempts,
+          });
           await this.processWebhookEvent(payload);
           message.ack();
           log.info('LINE webhook event processed', { eventType: payload.event.type });
@@ -72,6 +75,7 @@ export class LineMessageQueueConsumer {
           await processShopeePush(this.env, payload.rawBody);
           message.ack();
         } else if (payload.type === 'media_processing') {
+          mediaBefore = true;
           await this.processMediaMessage(payload as MediaProcessingPayload);
           message.ack();
           log.info('Media processing completed', { messageId: payload.messageId });
