@@ -47,10 +47,14 @@ export async function apiMetricsMiddleware(c: Context<{ Bindings: Bindings }>, n
     try {
       const status = c.res?.status ?? 500;
       // Hono 5 restores the middleware index after next(). A trailing wildcard
-      // can also match, so prefer the method-specific route over ALL middleware.
+      // can also match, so prefer a concrete method-specific route over ALL
+      // middleware and over method-scoped wildcard guards like
+      // .on(['POST','PUT','DELETE'], '/*', requireAdmin()).
       const routes = matchedRoutes(c);
-      const route = routes.find(r => r.method !== 'ALL') ??
-        routes.find(r => !r.path.endsWith('*'));
+      const isConcrete = (r: { path: string }) => !r.path.endsWith('*');
+      const route = routes.find(r => r.method !== 'ALL' && isConcrete(r)) ??
+        routes.find(isConcrete) ??
+        routes.find(r => r.method !== 'ALL');
       const pattern = resolveRoutePattern(route?.path, status);
       const latencyMs = Math.round((performance.now() - start) * 10) / 10;
       dataset.writeDataPoint({

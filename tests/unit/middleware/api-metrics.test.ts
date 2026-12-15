@@ -39,6 +39,24 @@ describe('apiMetricsMiddleware', () => {
     expect(ds.writeDataPoint.mock.calls[1][0].blobs[1]).toBe('unmatched');
   });
 
+  it('ignores method-scoped wildcard guards registered before the handler', async () => {
+    const ds = { writeDataPoint: vi.fn() };
+    const env = { API_METRICS: ds };
+    const tags = new Hono();
+    tags.on(['POST', 'PUT', 'DELETE'], '/*', async (_c, next) => { await next(); });
+    tags.put('/:id', (c) => c.json({ ok: true }));
+    tags.post('/', (c) => c.json({ ok: true }));
+    const app = new Hono<{ Bindings: { API_METRICS?: unknown } }>();
+    app.use('*', apiMetricsMiddleware as never);
+    app.route('/api/tags', tags);
+    await app.request('/api/tags/7', { method: 'PUT' }, env);
+    await app.request('/api/tags', { method: 'POST' }, env);
+    await app.request('/api/tags/7/nope', { method: 'DELETE' }, env);
+    expect(ds.writeDataPoint.mock.calls[0][0].blobs[1]).toBe('/api/tags/:id');
+    expect(ds.writeDataPoint.mock.calls[1][0].blobs[1]).toBe('/api/tags');
+    expect(ds.writeDataPoint.mock.calls[2][0].blobs[1]).toBe('unmatched');
+  });
+
   it('records 5xx for failing handlers', async () => {
     const ds = { writeDataPoint: vi.fn() };
     const { app, env } = makeApp(ds);
