@@ -40,7 +40,7 @@ export function convertCustomer(drizzleCustomer: DrizzleCustomer): Customer {
     avatarUrl: drizzleCustomer.avatarUrl || '',
     phone: drizzleCustomer.phone || '',
     email: drizzleCustomer.email || '',
-    sourceTeamId: drizzleCustomer.sourceTeamId || 0,
+    sourceTeamId: drizzleCustomer.sourceTeamId ?? undefined,
     metadata: drizzleCustomer.metadata || '',
     createdAt: drizzleCustomer.createdAt || nowISO(),
     updatedAt: drizzleCustomer.updatedAt || nowISO()

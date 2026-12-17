@@ -1,4 +1,6 @@
 import Database from 'better-sqlite3'
+import { getTableColumns } from 'drizzle-orm'
+import { conversations } from '@/db/schema'
 import { Hono } from 'hono'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -12,10 +14,6 @@ vi.mock('@/middleware/auth', async (importOriginal) => ({
     c.set('jwtPayload', { userId: user.id, role: user.role, allowedTeamIds: user.allowedTeamIds })
     return next()
   }
-}))
-
-vi.mock('@/utils/database', () => ({
-  getCustomerById: async (_db: unknown, id: number) => ({ id, sourceTeamId: id === 2 ? 2 : 1 })
 }))
 
 import exportRoutes from '@/modules/messaging/handlers/messaging/routes/export'
@@ -54,16 +52,21 @@ function app() {
 
 beforeEach(() => {
   sqlite = new Database(':memory:')
+  // Customer details select every conversation column through Drizzle.
+  const conversationColumns = Object.values(getTableColumns(conversations))
+    .map(column => column.name)
+    .join(', ')
   sqlite.exec(`
     CREATE TABLE customers (id INTEGER PRIMARY KEY, platform TEXT, platform_user_id TEXT, display_name TEXT, custom_name TEXT,
-      avatar_url TEXT, email TEXT, phone TEXT, created_at TEXT, source_team_id INTEGER, deleted_at TEXT);
-    CREATE TABLE conversations (id TEXT PRIMARY KEY, customer_id INTEGER, status TEXT, assigned_team_id INTEGER,
-      created_at TEXT, updated_at TEXT, deleted_at TEXT);
+      avatar_url TEXT, email TEXT, phone TEXT, metadata TEXT, created_at TEXT, updated_at TEXT,
+      source_team_id INTEGER, deleted_at TEXT);
+    CREATE TABLE conversations (${conversationColumns});
     CREATE TABLE messages (id TEXT PRIMARY KEY, conversation_id TEXT, is_recalled INTEGER DEFAULT 0, content TEXT,
       created_at TEXT, agent_sender_id TEXT, customer_sender_id INTEGER, sender_type TEXT, sender_name TEXT,
       message_type TEXT, sent_at TEXT, delivery_status TEXT, metadata TEXT);
     CREATE TABLE agents (id TEXT PRIMARY KEY, display_name TEXT, role TEXT, is_active INTEGER);
-    CREATE TABLE tags (id INTEGER PRIMARY KEY, name TEXT, deleted_at TEXT);
+    CREATE TABLE tags (id INTEGER PRIMARY KEY, name TEXT, color TEXT, description TEXT,
+      team_id INTEGER, is_active INTEGER DEFAULT 1, deleted_at TEXT);
     CREATE TABLE customer_tags (customer_id INTEGER, tag_id INTEGER, assigned_at TEXT, assigned_by TEXT);
     INSERT INTO customers (id, platform, platform_user_id, display_name, source_team_id) VALUES (1,'line','U1','Mine',1),(2,'line','U2','Foreign',2);
     INSERT INTO conversations (id, customer_id, status, assigned_team_id) VALUES ('c1',1,'active',1),('c2',2,'active',2);
@@ -104,13 +107,24 @@ describe('F19 tag listings', () => {
   })
 })
 
-describe('F20 customer tag routes', () => {
-  it('foreign customer tags are 404 for read and write; own customer is allowed', async () => {
-    expect((await get('/api/customers/2/tags', agent1)).status).toBe(404)
+describe('F10/F20 customer details and tags', () => {
+  it.each([
+    { user: agent1, team: null, status: 200 },
+    { user: agent1, team: 0, status: 404 },
+    { user: agent1, team: 1, status: 200 },
+    { user: agent1, team: 2, status: 404 },
+    { user: admin, team: null, status: 200 },
+    { user: admin, team: 2, status: 200 }
+  ])('$user.role reading source team $team gets $status', async ({ user, team, status }) => {
+    sqlite.prepare('UPDATE customers SET source_team_id = ? WHERE id = 1').run(team)
+    expect.soft((await get('/api/customers/1', user)).status).toBe(status)
+    expect.soft((await get('/api/customers/1/tags', user)).status).toBe(status)
+  })
+
+  it('returns 404 for foreign customer tag writes', async () => {
     const put = await app().request('/api/customers/2/tags', {
       method: 'PUT', headers: { ...hdr(agent1), 'content-type': 'application/json' }, body: JSON.stringify({ tagIds: [5] })
     }, env())
     expect(put.status).toBe(404)
-    expect((await get('/api/customers/2/tags', admin)).status).not.toBe(404)
   })
 })
