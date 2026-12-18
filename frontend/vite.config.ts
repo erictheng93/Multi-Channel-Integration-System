@@ -16,8 +16,8 @@ export default defineConfig(({ mode }) => {
     plugins: [vue()],
     resolve: {
       alias: {
-        '@': resolve(__dirname, 'src'),
-        '@shared': resolve(__dirname, '../shared')
+        '@': resolve(import.meta.dirname, 'src'),
+        '@shared': resolve(import.meta.dirname, '../shared')
       }
     },
     server: {

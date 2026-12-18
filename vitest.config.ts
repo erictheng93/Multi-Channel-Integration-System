@@ -11,7 +11,7 @@ import { loadEnv } from 'vite'
  */
 export default defineConfig(({ mode }) => {
   // Load test environment variables from tests/.env.test
-  const env = loadEnv(mode, path.resolve(__dirname, 'tests'), '')
+  const env = loadEnv(mode, path.resolve(import.meta.dirname, 'tests'), '')
 
   // Make test env vars available to process.env
   Object.assign(process.env, env)
@@ -20,29 +20,29 @@ export default defineConfig(({ mode }) => {
   resolve: {
     alias: {
       // Backend source aliases
-      '@': path.resolve(__dirname, './src'),
-      '@backend': path.resolve(__dirname, './src'), //  Added for test imports
-      '@modules': path.resolve(__dirname, './src/modules'),
-      '@shared': path.resolve(__dirname, './shared'),
-      '@infrastructure': path.resolve(__dirname, './src/infrastructure'),
-      '@auth': path.resolve(__dirname, './src/modules/auth'),
-      '@conversations': path.resolve(__dirname, './src/modules/conversations'),
-      '@teams': path.resolve(__dirname, './src/modules/teams'),
-      '@customer': path.resolve(__dirname, './src/modules/customer'),
-      '@integrations': path.resolve(__dirname, './src/modules/integrations'),
-      '@messaging': path.resolve(__dirname, './src/modules/messaging'),
-      '@file-management': path.resolve(__dirname, './src/modules/file-management'),
-      '@activities': path.resolve(__dirname, './src/modules/activities'),
-      '@notifications': path.resolve(__dirname, './src/modules/notifications'),
-      '@qrcode': path.resolve(__dirname, './src/modules/qrcode'),
-      '@reports': path.resolve(__dirname, './src/modules/reports'),
+      '@': path.resolve(import.meta.dirname, './src'),
+      '@backend': path.resolve(import.meta.dirname, './src'), //  Added for test imports
+      '@modules': path.resolve(import.meta.dirname, './src/modules'),
+      '@shared': path.resolve(import.meta.dirname, './shared'),
+      '@infrastructure': path.resolve(import.meta.dirname, './src/infrastructure'),
+      '@auth': path.resolve(import.meta.dirname, './src/modules/auth'),
+      '@conversations': path.resolve(import.meta.dirname, './src/modules/conversations'),
+      '@teams': path.resolve(import.meta.dirname, './src/modules/teams'),
+      '@customer': path.resolve(import.meta.dirname, './src/modules/customer'),
+      '@integrations': path.resolve(import.meta.dirname, './src/modules/integrations'),
+      '@messaging': path.resolve(import.meta.dirname, './src/modules/messaging'),
+      '@file-management': path.resolve(import.meta.dirname, './src/modules/file-management'),
+      '@activities': path.resolve(import.meta.dirname, './src/modules/activities'),
+      '@notifications': path.resolve(import.meta.dirname, './src/modules/notifications'),
+      '@qrcode': path.resolve(import.meta.dirname, './src/modules/qrcode'),
+      '@reports': path.resolve(import.meta.dirname, './src/modules/reports'),
 
       // Test helpers
-      '@tests': path.resolve(__dirname, './tests'),
-      '@helpers': path.resolve(__dirname, './tests/helpers'),
+      '@tests': path.resolve(import.meta.dirname, './tests'),
+      '@helpers': path.resolve(import.meta.dirname, './tests/helpers'),
 
       // Frontend (for tests that need frontend imports)
-      '@frontend': path.resolve(__dirname, './frontend/src')
+      '@frontend': path.resolve(import.meta.dirname, './frontend/src')
     }
   },
   test: {
@@ -90,10 +90,7 @@ export default defineConfig(({ mode }) => {
       concurrent: false
     }
   },
-  esbuild: {
-    target: 'node18'
-  },
-  envDir: path.resolve(__dirname, 'tests'), // Load env from tests/ directory
+  envDir: path.resolve(import.meta.dirname, 'tests'), // Load env from tests/ directory
   envPrefix: 'TEST_' // Only load vars starting with TEST_
   }
 })
