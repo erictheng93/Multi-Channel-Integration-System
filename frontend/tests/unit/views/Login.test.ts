@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { ref } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import Login from './Login.vue'
+import Login from '@/views/Login.vue'
 
 const login = vi.hoisted(() => vi.fn())
 vi.mock('@/composables/useAuth', () => ({

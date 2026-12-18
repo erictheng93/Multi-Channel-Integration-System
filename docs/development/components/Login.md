@@ -30,6 +30,6 @@ A light/dark toggle is stored in `localStorage` under `login-theme`. Styling use
 ## Tests
 
 - [Validator tests](../../../frontend/src/utils/login-validation.test.ts) cover the email and password rules.
-- [Component tests](../../../frontend/src/views/Login.test.ts) cover error visibility, corrections, autofill without input events and focus on the first invalid field.
+- [Component tests](../../../frontend/tests/unit/views/Login.test.ts) cover error visibility, corrections, autofill without input events and focus on the first invalid field.
 
-Run both suites from `frontend/` with `bun run test:run src/views/Login.test.ts src/utils/login-validation.test.ts`.
+Run both suites from `frontend/` with `bun run test:run tests/unit/views/Login.test.ts src/utils/login-validation.test.ts`.
