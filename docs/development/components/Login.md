@@ -15,17 +15,21 @@ A light/dark toggle is stored in `localStorage` under `login-theme`. Styling use
 
 ## Behaviour
 
-- **Validation** (`frontend/src/utils/login-validation.ts`): the email must be filled and match a basic email pattern; the password only has to be non-empty. Password composition rules belong to the create/change-password screens, not login. The submit button stays enabled; errors appear under a field once it was touched or the form was submitted, and focus moves to the first invalid field.
+- **Validation** uses Vue computed properties and the validators in `frontend/src/utils/login-validation.ts`. Email is required and must match a basic email pattern. Any non-empty password is accepted for submission. Errors appear after a field loses focus or the form is submitted, then clear as the user corrects the input. Invalid fields leave the submit button enabled. Submitting moves focus to the first invalid field.
+- **Autofill** is handled by `syncFields()`, which reads both inputs on `input`, `change`, `blur` and submit. This picks up values that password managers fill without dispatching an input event for each field.
 - **Lockout**: `useLoginAttempts` records failed attempts client-side and blocks submits while locked, showing its lock message.
 - **Forced password change**: when the login result has `mustChangePassword`, the page opens `ForcedPasswordChange` (`@/components/auth/ForcedPasswordChange.vue`) with the returned `tempToken` and agent info.
 - **Errors**: failed logins show the auth store error in an `role="alert"` banner.
 
 ## Dependencies
 
-- Composables: `useAuth`, `useModernForm` (`@/composables/useModernVue`), `useLoginAttempts`, `useI18n`
+- Composables: `useAuth`, `useLoginAttempts`, `useI18n`
 - Store: `useAuthStore` (`@/stores/auth`)
 - Vue Router
 
 ## Tests
 
-`frontend/src/utils/login-validation.ts` is the unit-testable part of this page. There is no `Login.vue` test file in `frontend/src/views/`.
+- [Validator tests](../../../frontend/src/utils/login-validation.test.ts) cover the email and password rules.
+- [Component tests](../../../frontend/tests/unit/views/Login.test.ts) cover error visibility, corrections, autofill without input events and focus on the first invalid field.
+
+Run both suites from `frontend/` with `bun run test:run tests/unit/views/Login.test.ts src/utils/login-validation.test.ts`.
