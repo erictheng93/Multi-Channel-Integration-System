@@ -54,7 +54,7 @@
               <label for="email">電子郵件</label>
               <input
                 id="email"
-                v-model="formData.email"
+                ref="emailInput"
                 class="ui-input"
                 type="email"
                 autocomplete="email"
@@ -62,8 +62,9 @@
                 required
                 :disabled="loading"
                 :aria-invalid="!!emailError"
-                @focus="emailFocused = true"
-                @blur="emailFocused = false; emailTouched = true"
+                @input="syncFields"
+                @change="syncFields"
+                @blur="syncFields(); emailTouched = true"
               >
               <span
                 v-if="emailError"
@@ -79,7 +80,7 @@
               <div class="pw">
                 <input
                   id="password"
-                  v-model="formData.password"
+                  ref="passwordInput"
                   class="ui-input"
                   :type="showPassword ? 'text' : 'password'"
                   autocomplete="current-password"
@@ -87,8 +88,9 @@
                   required
                   :disabled="loading"
                   :aria-invalid="!!passwordError"
-                  @focus="passwordFocused = true"
-                  @blur="passwordFocused = false; passwordTouched = true"
+                  @input="syncFields"
+                  @change="syncFields"
+                  @blur="syncFields(); passwordTouched = true"
                 >
                 <button
                   type="button"
@@ -220,7 +222,6 @@ import { useRouter } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
 import { useAuthStore } from '@/stores/auth'
 import { useI18n } from '@/composables/useI18n'
-import { useModernForm } from '@/composables/useModernVue'
 import { useLoginAttempts } from '@/composables/useLoginAttempts'
 import ForcedPasswordChange from '@/components/auth/ForcedPasswordChange.vue'
 import DiscRing from '@/components/ui/DiscRing.vue'
@@ -238,10 +239,16 @@ useI18n() // Reserved for future i18n support
 const isDev = import.meta.env.DEV
 
 // ===== Form State =====
-const { formData, errors, isValid, setValidator, validateForm } = useModernForm({
-  email: '',
-  password: ''
-})
+const emailInput = ref<HTMLInputElement | null>(null)
+const passwordInput = ref<HTMLInputElement | null>(null)
+const email = ref('')
+const password = ref('')
+
+// Password managers can fill both fields without firing an input event for each one.
+function syncFields() {
+  email.value = emailInput.value?.value ?? ''
+  password.value = passwordInput.value?.value ?? ''
+}
 
 // ===== Theme State =====
 const isLightMode = ref(true)
@@ -251,7 +258,6 @@ onMounted(() => {
   if (savedTheme) {
     isLightMode.value = savedTheme === 'light'
   }
-  validateForm()
 })
 
 const toggleTheme = () => {
@@ -260,28 +266,26 @@ const toggleTheme = () => {
 }
 
 // ===== Field Focus States =====
-const emailFocused = ref(false)
-const passwordFocused = ref(false)
 const emailTouched = ref(false)
 const passwordTouched = ref(false)
 const formSubmitted = ref(false)
 const showPassword = ref(false)
 
 // Errors show once the field was touched or the form was submitted
-const emailError = computed(() => (emailTouched.value || formSubmitted.value) ? errors.value.email : null)
-const passwordError = computed(() => (passwordTouched.value || formSubmitted.value) ? errors.value.password : null)
+const emailIssue = computed(() => validateLoginEmail(email.value))
+const passwordIssue = computed(() => validateLoginPassword(password.value))
+const isValid = computed(() => !emailIssue.value && !passwordIssue.value)
+const emailError = computed(() =>
+  emailTouched.value || formSubmitted.value ? emailIssue.value : null
+)
+const passwordError = computed(() =>
+  passwordTouched.value || formSubmitted.value ? passwordIssue.value : null
+)
 
 // The button always reads 「登入」; what is still missing is explained under the field itself
 const submitLabel = computed(() => {
   return loading.value ? '登入中' : '登入'
 })
-
-// ===== Form Validators =====
-setValidator('email', (value) => validateLoginEmail(value))
-
-// Only "required": password composition rules apply when a password is created or changed,
-// not when logging in with an existing one (see utils/login-validation.ts).
-setValidator('password', (value) => validateLoginPassword(value))
 
 // ===== Password Change Modal =====
 const showForcedPasswordChange = ref(false)
@@ -311,15 +315,14 @@ const handleLogin = async (event?: Event) => {
     return
   }
 
-  // Mark form as submitted
+  syncFields()
   formSubmitted.value = true
 
   // Validate form: the button stays enabled, the fields explain what is missing
-  validateForm()
   if (!isValid.value) {
-    const firstInvalid = errors.value.email ? 'email' : 'password'
     await nextTick()
-    document.getElementById(firstInvalid)?.focus()
+    const firstInvalid = emailIssue.value ? emailInput : passwordInput
+    firstInvalid.value?.focus()
     return
   }
 
@@ -327,8 +330,8 @@ const handleLogin = async (event?: Event) => {
 
   try {
     const result = await login({
-      email: formData.value.email,
-      password: formData.value.password
+      email: email.value,
+      password: password.value
     })
 
     if (result.success) {
@@ -345,7 +348,7 @@ const handleLogin = async (event?: Event) => {
       forcedPasswordChangeData.tempToken = result.tempToken || ''
       forcedPasswordChangeData.agent = result.agent || {
         id: '',
-        email: formData.value.email,
+        email: email.value,
         name: '',
         role: ROLES.AGENT
       }
