@@ -35,13 +35,13 @@
 import { defineConfig, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { resolve } from 'path'
-import { HARNESS_PORT } from './harness-server'
-import { readTailwindRuntime, tailwindPostcssPlugins } from './tailwind-runtime'
+import { HARNESS_PORT } from './harness-server.ts'
+import { readTailwindRuntime, tailwindPostcssPlugins } from './tailwind-runtime.ts'
 
-const frontendRoot = resolve(__dirname, '../../..')
-const harnessEntry = resolve(__dirname, 'harness/index.html')
-const harnessTailwindConfig = resolve(__dirname, 'tailwind.harness.config.js')
-const harnessDir = resolve(__dirname, 'harness')
+const frontendRoot = resolve(import.meta.dirname, '../../..')
+const harnessEntry = resolve(import.meta.dirname, 'harness/index.html')
+const harnessTailwindConfig = resolve(import.meta.dirname, 'tailwind.harness.config.js')
+const harnessDir = resolve(import.meta.dirname, 'harness')
 const appStylesheet = resolve(frontendRoot, 'src', 'style.css')
 
 const tailwind = readTailwindRuntime(frontendRoot)
@@ -132,7 +132,7 @@ export default defineConfig({
   },
   // Point env loading at this directory (which holds no .env files) so the
   // harness cannot inherit VITE_BACKEND_URL or any other production pointer.
-  envDir: __dirname,
+  envDir: import.meta.dirname,
   plugins,
   resolve: {
     alias: {
