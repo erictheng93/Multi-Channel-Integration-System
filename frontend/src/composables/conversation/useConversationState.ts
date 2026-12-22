@@ -102,7 +102,11 @@ export function useConversationState(
   /**
    * 當前對話信息
    */
-  const conversation = computed(() => conversationsStore.currentConversation || undefined)
+  const conversation = computed(() => {
+    // The store is global: never show another conversation's header while this one loads or fails
+    const current = conversationsStore.currentConversation
+    return current?.id === conversationId ? current : undefined
+  })
 
   /**
    * 混合消息源：Unified Connection (WebSocket/SSE) + HTTP History

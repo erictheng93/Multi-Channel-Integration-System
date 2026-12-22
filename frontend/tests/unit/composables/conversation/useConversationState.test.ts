@@ -186,6 +186,14 @@ describe('useConversationState', () => {
       expect(state.conversation.value).toEqual(conv)
     })
 
+    it('should not expose another conversation left over in the store', () => {
+      mockStoreState.currentConversation = { ...createMockConversation(), id: 'someone-else' }
+
+      const state = useConversationState('conv-1')
+
+      expect(state.conversation.value).toBeUndefined()
+    })
+
     it('should return undefined when no current conversation', () => {
       mockStoreState.currentConversation = null
 
