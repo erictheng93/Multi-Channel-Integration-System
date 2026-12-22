@@ -118,8 +118,8 @@ export async function processFacebookMessage(env: Bindings, messaging: FacebookM
     const user = await findOrCreateCustomer(env, userId, 'facebook');
 
     if (!user) {
-      log.error('Facebook Webhook: Failed to find or create user');
-      return;
+      // Throw, as LINE does: the webhook answers 500 and Facebook redelivers
+      throw new Error('Failed to find or create Facebook user');
     }
 
     // Trigger background profile sync if stale (fire-and-forget with retry)

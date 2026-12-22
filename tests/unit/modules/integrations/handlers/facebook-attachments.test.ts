@@ -60,6 +60,13 @@ describe('processFacebookMessage attachments', () => {
     ]);
   });
 
+  it('throws, so Facebook redelivers, when the customer cannot be resolved', async () => {
+    findOrCreateCustomer.mockResolvedValue(null);
+
+    await expect(run()).rejects.toThrow('Failed to find or create Facebook user');
+    expect(saveMessage).not.toHaveBeenCalled();
+  });
+
   it('stores nothing again when a redelivery lost the insert race', async () => {
     saveMessage.mockImplementation(async (...args: unknown[]) => {
       (args[9] as { duplicate?: boolean }).duplicate = true;
