@@ -447,7 +447,7 @@ export function useWebSocketIntegration(
     }
 
     if (unifiedConnectionState.value === 'reconnecting') {
-      return ' WebSocket 重連中... (0/5)'
+      return ' WebSocket 重連中...'
     }
 
     if (unifiedConnectionState.value === 'error') {

@@ -11,9 +11,14 @@ export type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'rec
 export interface CustomerWebSocketConfig {
   conversationId: string
   autoReconnect?: boolean
-  maxReconnectAttempts?: number
   reconnectInterval?: number
 }
+
+// Backoff cap: retries never stop, so this is also the rate while access is refused at upgrade
+// (the browser only reports 1006 there, indistinguishable from a network failure)
+const MAX_RECONNECT_DELAY = 60_000
+// Sent by CustomerConversationDO when conversation access is revoked: retrying cannot help
+const ACCESS_REVOKED_CODE = 4403
 
 export interface CustomerRealtimeConnection {
   type: 'websocket'
@@ -47,9 +52,9 @@ export function createCustomerWebSocketConnection(
   const messages = ref<Message[]>([])
   const messageCount = ref(0)
   const reconnectAttempts = ref(0)
-  const maxReconnectAttempts = config.maxReconnectAttempts ?? 5
   const reconnectInterval = config.reconnectInterval ?? 1000
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
+  let accessRevoked = false
 
   const clearReconnectTimer = () => {
     if (reconnectTimer) {
@@ -93,6 +98,35 @@ export function createCustomerWebSocketConnection(
   }
 
   /**
+   * Network back, tab visible or token refreshed: retry now instead of waiting out the backoff
+   * (same triggers as recoverNow in stores/websocket.ts)
+   */
+  const recoverNow = () => {
+    const state = ws.value?.readyState
+    if (accessRevoked || config.autoReconnect === false ||
+      state === globalThis.WebSocket.CONNECTING || state === globalThis.WebSocket.OPEN) {
+      return
+    }
+    clearReconnectTimer()
+    reconnectAttempts.value = 0
+    void connect()
+  }
+
+  const onVisibilityChange = () => {
+    if (document.visibilityState === 'visible') {
+      recoverNow()
+    }
+  }
+
+  // addEventListener ignores a repeat of the same function, so connect() may call this every time
+  const listenForRecovery = (listen: boolean) => {
+    const method = listen ? 'addEventListener' : 'removeEventListener'
+    window[method]('auth:token-refreshed', recoverNow)
+    window[method]('online', recoverNow)
+    document[method]('visibilitychange', onVisibilityChange)
+  }
+
+  /**
    * 連接到 WebSocket
    */
   const connect = async (): Promise<void> => {
@@ -102,6 +136,7 @@ export function createCustomerWebSocketConnection(
     }
 
     try {
+      listenForRecovery(true)
       updateConnectionState('connecting')
 
       const wsUrl = buildWebSocketUrl()
@@ -183,12 +218,18 @@ export function createCustomerWebSocketConnection(
         log.debug('Connection closed:', event.code, event.reason)
         updateConnectionState('disconnected')
 
-        // 自動重連
-        if (config.autoReconnect !== false && event.code !== 1000 && reconnectAttempts.value < maxReconnectAttempts) {
-          reconnectAttempts.value++
-          const delay = Math.min(reconnectInterval * Math.pow(2, reconnectAttempts.value), 10000)
+        if (event.code === ACCESS_REVOKED_CODE) {
+          accessRevoked = true
+          updateConnectionState('error')
+          return
+        }
 
-          log.info(`Reconnecting in ${delay}ms (attempt ${reconnectAttempts.value}/${maxReconnectAttempts})`)
+        // 自動重連
+        if (config.autoReconnect !== false && event.code !== 1000) {
+          reconnectAttempts.value++
+          const delay = Math.min(reconnectInterval * Math.pow(2, reconnectAttempts.value), MAX_RECONNECT_DELAY)
+
+          log.info(`Reconnecting in ${delay}ms (attempt ${reconnectAttempts.value})`)
 
           updateConnectionState('reconnecting')
 
@@ -196,9 +237,6 @@ export function createCustomerWebSocketConnection(
             reconnectTimer = null
             connect()
           }, delay)
-        } else if (reconnectAttempts.value >= maxReconnectAttempts) {
-          log.error('Max reconnect attempts reached')
-          updateConnectionState('error')
         }
       }
 
@@ -215,6 +253,7 @@ export function createCustomerWebSocketConnection(
    */
   const disconnect = () => {
     clearReconnectTimer()
+    listenForRecovery(false)
     if (ws.value) {
       // Detach first: closing a CONNECTING socket fires onclose with 1006, which would reconnect
       ws.value.onopen = ws.value.onmessage = ws.value.onerror = ws.value.onclose = null
@@ -231,6 +270,7 @@ export function createCustomerWebSocketConnection(
   const reconnect = () => {
     log.info('Manual reconnect requested')
     reconnectAttempts.value = 0
+    accessRevoked = false
     disconnect()
     connect()
   }
@@ -320,7 +360,6 @@ export async function createCustomerRealtimeConnection(
   const connection = createCustomerWebSocketConnection({
     conversationId,
     autoReconnect: true,
-    maxReconnectAttempts: 5,
     reconnectInterval: 1000
   })
 

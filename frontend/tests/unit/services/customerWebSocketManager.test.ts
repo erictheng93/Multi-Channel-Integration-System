@@ -109,4 +109,37 @@ describe('customerWebSocketManager', () => {
     expect(MockWebSocket.instances).toHaveLength(2)
     vi.useRealTimers()
   })
+
+  it('keeps retrying past five failures, recovers on demand, and treats 4403 as final', async () => {
+    vi.useFakeTimers()
+    const latest = () => MockWebSocket.instances[MockWebSocket.instances.length - 1]
+    const connection = createCustomerWebSocketConnection({ conversationId: 'conv-1' })
+    await connection.connect()
+
+    for (let i = 0; i < 8; i++) {
+      latest().close(1006)
+      await vi.advanceTimersByTimeAsync(60_000)
+    }
+    expect(MockWebSocket.instances).toHaveLength(9)
+
+    // A refreshed token or restored network does not wait out the backoff
+    for (const [target, type] of [[window, 'auth:token-refreshed'], [window, 'online'], [document, 'visibilitychange']] as const) {
+      const before = MockWebSocket.instances.length
+      latest().close(1006)
+      target.dispatchEvent(new Event(type))
+      expect(MockWebSocket.instances).toHaveLength(before + 1)
+    }
+
+    latest().close(4403)
+    window.dispatchEvent(new Event('online'))
+    await vi.advanceTimersByTimeAsync(300_000)
+    expect(MockWebSocket.instances).toHaveLength(12)
+    expect(connection.connectionState.value).toBe('error')
+
+    connection.disconnect()
+    const removed = vi.spyOn(window, 'removeEventListener')
+    connection.disconnect()
+    expect(removed).toHaveBeenCalledWith('online', expect.any(Function))
+    vi.useRealTimers()
+  })
 })
