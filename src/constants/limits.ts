@@ -440,3 +440,6 @@ export function normalizePagination(page?: number, pageSize?: number): {
     ),
   };
 }
+
+/** Days a deleted member can still be restored before the nightly purge erases the account. */
+export const MEMBER_RETENTION_DAYS = 30;

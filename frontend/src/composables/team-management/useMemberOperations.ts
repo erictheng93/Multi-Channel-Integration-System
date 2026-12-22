@@ -415,15 +415,15 @@ export function useMemberOperations(): UseMemberOperationsReturn {
   }
 
   /**
-   * 永久移除成员（带确认弹窗，不可撤銷）
+   * 刪除成員（帶確認彈窗，30 天內可還原）
    */
   async function removeMember(member: TeamMember) {
     const memberName = member.name || member.loginId
 
     // 顯示確認彈窗
     const confirmed = await showDanger(
-      '確認永久刪除成員',
-      `您確定要永久刪除成員「${memberName}」嗎？\n\n此操作將會：\n• 永久刪除該成員帳號\n• 清理所有相關資料\n• 此操作不可撤銷`,
+      '確認刪除成員',
+      `您確定要刪除成員「${memberName}」嗎？\n\n此操作將會：\n• 立即登出並停用該帳號\n• 移出所有團隊\n• 帳號資料保留 30 天，之後永久刪除`,
       {
         confirmText: '確認刪除',
         cancelText: '取消'
@@ -439,7 +439,7 @@ export function useMemberOperations(): UseMemberOperationsReturn {
 
       showSuccess(
         '刪除成員成功',
-        `已永久刪除成員 ${memberName}`
+        `已刪除成員 ${memberName}`
       )
     } catch (error) {
       console.error('刪除成員失敗:', error)
@@ -486,7 +486,7 @@ export function useMemberOperations(): UseMemberOperationsReturn {
   // ==================== Bulk Operations ====================
 
   /**
-   * 批量永久刪除成員（帶確認彈窗，不可撤銷）
+   * 批量刪除成員（帶確認彈窗，30 天內可還原）
    */
   async function bulkDeleteMembers(currentUserId: string) {
     const selectedIds = Array.from(selectedMemberIds.value)
@@ -505,8 +505,8 @@ export function useMemberOperations(): UseMemberOperationsReturn {
 
     // 顯示確認彈窗
     const confirmed = await showDanger(
-      '確認批量永久刪除成員',
-      `您確定要永久刪除以下 ${idsToDelete.length} 位成員嗎？\n\n${memberNames}\n\n此操作不可撤銷。`,
+      '確認批量刪除成員',
+      `您確定要刪除以下 ${idsToDelete.length} 位成員嗎？\n\n${memberNames}\n\n帳號會立即停用並移出所有團隊，資料保留 30 天後永久刪除。`,
       {
         confirmText: `確認刪除 ${idsToDelete.length} 位成員`,
         cancelText: '取消'
@@ -523,7 +523,7 @@ export function useMemberOperations(): UseMemberOperationsReturn {
 
       showSuccess(
         '成功刪除成員',
-        `已永久刪除 ${result.deletedCount} 位成員`
+        `已刪除 ${result.deletedCount} 位成員`
       )
     } catch (error) {
       console.error('批量刪除失敗:', error)

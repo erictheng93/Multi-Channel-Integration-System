@@ -228,7 +228,7 @@ CI (`validate` job: tsc, vue-tsc and eslint as separate steps), pre-commit (`.hu
 
 ### Database Operations
 - Use **Drizzle ORM** for all DB operations
-- **Soft Delete**: use `deletedAt` column instead of hard delete (teams, tags, auto-reply rules, reports). Exceptions in today's code: deleting a member (agent) is a hard delete (`hardDeleteMember` in `src/modules/teams/services/member-service.ts`), customers have no delete path, and message recall sets `isRecalled` rather than `deletedAt`
+- **Soft Delete**: use `deletedAt` column instead of hard delete (teams, tags, auto-reply rules, reports, members). Deleted members are erased after 30 days by the nightly cron (`purgeDeletedMembers` in `src/modules/teams/services/member-service.ts`); a new foreign key to `agents` must be cleared in `hardDeleteMember`. Exceptions: customers have no delete path, and message recall sets `isRecalled` rather than `deletedAt`
 - **Conversations are NOT soft-deletable** (issue #24) — there is no delete handler, bulk action or UI, so `conversations.deleted_at` is NULL for every row. The column still exists and many queries filter it defensively; do not read that as a working delete path. If conversation deletion is ever wanted, it is a new feature, not a missing filter.
 - **Channel Integrations**: JSON columns (`config`, `credentials`, `webhookConfig`, `stats`) — no schema changes for new platforms
 - **Credentials**: encrypted via AES-256-GCM in `encryption-service.ts`

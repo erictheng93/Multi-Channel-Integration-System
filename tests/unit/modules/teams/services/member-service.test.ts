@@ -1,5 +1,5 @@
 // member-service.ts Unit Tests
-// Focused on hardDeleteMember, addMember, bulkHardDeleteMembers, bulkUpdateMembers
+// Focused on hardDeleteMember, addMember, bulkDeleteMembers, bulkUpdateMembers
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
@@ -84,6 +84,7 @@ const mockDb: any = {
     dbOperations.push(`delete:${table?.name || 'unknown'}`);
     return createDeleteChain();
   }),
+  batch: vi.fn((statements: unknown[]) => Promise.all(statements)),
 };
 
 // Override drizzle to return our mock
@@ -104,6 +105,7 @@ vi.mock('@/db/schema', () => ({
   conversationTransfers: { transferredBy: { name: 'transferredBy' }, name: 'conversationTransfers' },
   fileAttachments: { uploadedBy: { name: 'uploadedBy' }, name: 'fileAttachments' },
   activities: { userId: { name: 'userId' }, name: 'activities' },
+  broadcasts: { createdBy: { name: 'createdBy' }, name: 'broadcasts' },
   reports: { createdBy: { name: 'createdBy' }, name: 'reports' },
   scheduledReports: { createdBy: { name: 'createdBy' }, name: 'scheduledReports' },
   reportDownloadHistory: { downloadedBy: { name: 'downloadedBy' }, name: 'reportDownloadHistory' },
@@ -215,35 +217,35 @@ describe('MemberService', () => {
   });
 
   // =========================================================================
-  // hardDeleteMember — 17-step FK cleanup
+  // hardDeleteMember — FK cleanup
   // =========================================================================
   describe('hardDeleteMember', () => {
-    it('should execute all 17 cleanup steps', async () => {
-      const result = await service.hardDeleteMember('member-1', 'admin-1');
+    it('should execute all cleanup steps', async () => {
+      const result = await service.hardDeleteMember('member-1');
 
       expect(result).toBe(true);
 
       // Count operations:
       // 2 deletes: notifications (step 1), delayedMessages (step 3), agents (step 17) = 3
-      // 14 updates: all FK nullifications
+      // 15 updates: all FK nullifications
       const deleteCount = dbOperations.filter(op => op.startsWith('delete:')).length;
       const updateCount = dbOperations.filter(op => op.startsWith('update:')).length;
 
       expect(deleteCount).toBe(3);
-      expect(updateCount).toBe(14);
-      expect(deleteCount + updateCount).toBe(17);
+      expect(updateCount).toBe(15);
+      expect(deleteCount + updateCount).toBe(18);
     });
 
     it('should delete agent record last', async () => {
-      await service.hardDeleteMember('member-1', 'admin-1');
+      await service.hardDeleteMember('member-1');
 
       expect(dbOperations[dbOperations.length - 1]).toBe('delete:agents');
     });
 
-    it('should set deleted-user for audit trail fields', async () => {
-      await service.hardDeleteMember('member-1', 'admin-1');
+    it('should point required references at the system actor for audit trail fields', async () => {
+      await service.hardDeleteMember('member-1');
 
-      // Steps 4,6,7,8,9,10,11,12,13,14 set 'deleted-user'
+      // Steps 4,6,7,8,9,10,11,12,13,14 point at the system actor
       // Verify update was called for activities, reports, etc.
       const updateOps = dbOperations.filter(op => op.startsWith('update:'));
       expect(updateOps).toContain('update:activities');
@@ -252,7 +254,7 @@ describe('MemberService', () => {
     });
 
     it('should nullify FK fields for channelIntegrations and customerFeedback', async () => {
-      await service.hardDeleteMember('member-1', 'admin-1');
+      await service.hardDeleteMember('member-1');
 
       const updateOps = dbOperations.filter(op => op.startsWith('update:'));
       expect(updateOps).toContain('update:channelIntegrations');
@@ -261,13 +263,13 @@ describe('MemberService', () => {
   });
 
   // =========================================================================
-  // bulkHardDeleteMembers
+  // bulkDeleteMembers
   // =========================================================================
-  describe('bulkHardDeleteMembers', () => {
+  describe('bulkDeleteMembers', () => {
     it('should reject when exceeding 50 member limit', async () => {
       const memberIds = Array.from({ length: 51 }, (_, i) => `member-${i}`);
 
-      const result = await service.bulkHardDeleteMembers(memberIds, 'admin-1');
+      const result = await service.bulkDeleteMembers(memberIds);
 
       expect(result.deleted).toHaveLength(0);
       expect(result.failed).toHaveLength(51);
@@ -275,7 +277,7 @@ describe('MemberService', () => {
     });
 
     it('should return empty results for empty input', async () => {
-      const result = await service.bulkHardDeleteMembers([], 'admin-1');
+      const result = await service.bulkDeleteMembers([]);
 
       expect(result.deleted).toHaveLength(0);
       expect(result.failed).toHaveLength(0);
@@ -288,10 +290,8 @@ describe('MemberService', () => {
         { id: 'member-1', email: 'a@b.com', displayName: 'A', role: 'agent', isActive: true, createdAt: '2026-01-01' },
       ]);
 
-      const result = await service.bulkHardDeleteMembers(
-        ['member-1', 'member-not-found'],
-        'admin-1'
-      );
+      const result = await service.bulkDeleteMembers(
+        ['member-1', 'member-not-found']);
 
       expect(result.failed.some(f => f.memberId === 'member-not-found')).toBe(true);
     });
@@ -302,10 +302,7 @@ describe('MemberService', () => {
         { id: 'member-2', email: 'b@b.com', displayName: 'B', role: 'agent', isActive: true, createdAt: '2026-01-01' },
       ]);
 
-      const result = await service.bulkHardDeleteMembers(
-        ['member-1', 'member-2'],
-        'admin-1'
-      );
+      const result = await service.bulkDeleteMembers(['member-1', 'member-2']);
 
       expect(result.deleted).toContain('member-1');
       expect(result.deleted).toContain('member-2');

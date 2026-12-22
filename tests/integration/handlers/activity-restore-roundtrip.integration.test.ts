@@ -236,6 +236,8 @@ describe('restore round trip', () => {
     { name: 'batch member edit', op: ['POST', '/members/batch-edit', { members: [
       { memberId: 'a1', profile: { displayName: 'Ann' }, teamChanges: { add: [3], remove: [1] } }, { memberId: 'a2', profile: { role: 'admin' } }
     ] }] },
+    { name: 'member deletion', op: ['DELETE', '/members/a1'] },
+    { name: 'bulk member deletion', op: ['POST', '/members/bulk-delete', { memberIds: ['a1', 'a2'] }] },
     { name: 'joining a team', op: ['POST', '/agent-teams/a2/join', { teamId: 2, isPrimary: true }] },
     { name: 'joining several teams', op: ['POST', '/agent-teams/a2/join-multiple', { teamIds: [2, 3] }] },
     { name: 'leaving the primary team', op: ['DELETE', '/agent-teams/a1/leave/1'] },
@@ -330,7 +332,44 @@ describe('restore round trip', () => {
     expect(db.prepare("SELECT role FROM agents WHERE id = 'a1'").get()).toEqual({ role: 'admin' })
   })
 
-  it('a member deleted since cannot be restored into', async () => {
+  it('a deleted member is hidden, signed out and restorable for 30 days', async () => {
+    expect((await send('DELETE', '/members/a1')).status).toBe(200)
+    const activity = lastActivity()
+    expect(db.prepare("SELECT is_active, deleted_at IS NOT NULL AS deleted FROM agents WHERE id = 'a1'").get()).toEqual({ is_active: 0, deleted: 1 })
+    expect(db.prepare("SELECT count(*) FROM agent_teams WHERE agent_id = 'a1'").pluck().get()).toBe(0)
+    expect(stubs.revalidated).toContain('user:a1')
+
+    const days = (Date.parse(activity.details.restorePolicy.expiresAt) - Date.now()) / 86_400_000
+    expect(days).toBeGreaterThan(29.9)
+    expect(days).toBeLessThanOrEqual(30)
+  })
+
+  it('an older change to a member cannot be restored while the member is deleted', async () => {
+    await send('PUT', '/members/a1/status', { isActive: false })
+    const activity = lastActivity()
+    await send('DELETE', '/members/a1')
+    const res = await restore(activity.id, { force: true })
+    expect(res.status).toBe(422)
+    expect(await res.json()).toMatchObject({ code: 'RESOURCE_NOT_FOUND' })
+    expect(db.prepare("SELECT is_active FROM agents WHERE id = 'a1'").pluck().get()).toBe(0)
+  })
+
+  it('member edits do not reach a deleted member', async () => {
+    await send('DELETE', '/members/a1')
+    for (const [path, body] of [['status', { isActive: true }], ['role', { role: 'admin' }]] as const) {
+      expect((await send('PUT', `/members/a1/${path}`, body)).status).toBeGreaterThanOrEqual(400)
+    }
+    expect(db.prepare("SELECT is_active, role FROM agents WHERE id = 'a1'").get()).toEqual({ is_active: 0, role: 'agent' })
+  })
+
+  it('adding a deleted email again does not revive the old sign-ins', async () => {
+    await send('DELETE', '/members/a1')
+    const put = vi.spyOn(stubs.env.CACHE, 'put')
+    expect((await send('POST', '/members', { email: 'a1@x', password: crypto.randomUUID(), displayName: 'Again', role: 'agent' })).status).toBe(201)
+    expect(put).toHaveBeenCalledWith('tokens-valid-after:a1', expect.any(String), expect.any(Object))
+  })
+
+  it('a member purged since cannot be restored into', async () => {
     await send('PUT', '/members/a1/role', { role: 'admin' })
     db.prepare("DELETE FROM agents WHERE id = 'a1'").run()
     const res = await restore(lastActivity().id, { force: true })

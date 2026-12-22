@@ -55,8 +55,8 @@ describe('single-target service writes refuse the system actor before any query'
     ['updateMemberStatus', () => member.updateMemberStatus('system', { isActive: true } as never, 'a1')],
     ['updateMemberRole', () => member.updateMemberRole('system', { role: 'admin' } as never, 'a1')],
     ['updateMember', () => member.updateMember('system', { displayName: 'x' } as never, 'a1')],
-    ['deleteMember', () => member.deleteMember('system', 'a1')],
-    ['hardDeleteMember', () => member.hardDeleteMember('system', 'a1')],
+    ['deleteMember', () => member.deleteMember('system')],
+    ['hardDeleteMember', () => member.hardDeleteMember('system')],
     ['addAgentToTeam', () => teams.addAgentToTeam({ agentId: 'system', teamId: 1 })],
     ['addAgentToMultipleTeams', () => teams.addAgentToMultipleTeams('system', [1])],
     ['addMembersToTeam', () => teams.addMembersToTeam(1, ['a1', 'system'])],
@@ -74,9 +74,9 @@ describe('single-target service writes refuse the system actor before any query'
 });
 
 describe('bulk member writes treat the system actor as not found', () => {
-  it('bulkHardDeleteMembers keeps the row and reports it failed', async () => {
+  it('bulkDeleteMembers keeps the row and reports it failed', async () => {
     const db = seed();
-    const result = await new MemberService(d1Over(db)).bulkHardDeleteMembers(['system'], 'a1');
+    const result = await new MemberService(d1Over(db)).bulkDeleteMembers(['system']);
     expect(result).toMatchObject({ deleted: [], deletedMembers: [], failed: [{ memberId: 'system' }] });
     expect(systemRow(db)).toEqual({ role: 'agent', is_active: 0 });
   });

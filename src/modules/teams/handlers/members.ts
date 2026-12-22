@@ -14,8 +14,10 @@ import {
   requireManagerOrAdmin
 } from '@/middleware/auth';
 import { ActivityService, ACTIVITY_ACTIONS, RESOURCE_TYPES } from '@/modules/activities';
+import { MEMBER_RETENTION_DAYS } from '@/constants/limits';
+import { DAY_MS } from '@/utils/taipei-time';
 import { trackMemberChanges } from '@modules/activities/services/member-changes';
-import { irreversibleDetails, reversibleDetails } from '@modules/activities/utils/reversible';
+import { reversibleDetails } from '@modules/activities/utils/reversible';
 import { createDbClient } from '@/db/drizzle-factory';
 import { blockSystemAgentTarget } from '@/middleware/block-system-agent';
 import { agents } from '@/db/schema';
@@ -453,10 +455,10 @@ membersHandler.put('/:memberId', jwtAuth, requireManagerOrAdmin(), async (c) => 
 });
 
 /**
- * 永久刪除成員 (Hard Delete)
+ * 刪除成員（保留 30 天，可從活動記錄還原）
  * DELETE /api/teams/members/:memberId
  *
- * 此操作不可撤銷。確認對話框由前端處理。
+ * 確認對話框由前端處理。
  */
 membersHandler.delete('/:memberId', jwtAuth, requireManagerOrAdmin(), async (c) => {
   try {
@@ -482,8 +484,8 @@ membersHandler.delete('/:memberId', jwtAuth, requireManagerOrAdmin(), async (c) 
       }, HTTP_STATUS.NOT_FOUND);
     }
 
-    // Hard delete member (permanent, cleans up all FK references)
-    await memberService.deleteMember(memberId, String(user.id));
+    const memberChanges = await trackMemberChanges(c.env.DB, [memberId], { expiresInMs: MEMBER_RETENTION_DAYS * DAY_MS });
+    await memberService.deleteMember(memberId);
 
     // Log activity (non-blocking)
     try {
@@ -499,7 +501,7 @@ membersHandler.delete('/:memberId', jwtAuth, requireManagerOrAdmin(), async (c) 
           targetName: member.displayName || member.email,
           memberEmail: member.email,
           memberRole: member.role,
-          ...irreversibleDetails('成員帳號已永久刪除')
+          ...(await memberChanges())
         }
       });
     } catch (activityError) {
@@ -508,7 +510,7 @@ membersHandler.delete('/:memberId', jwtAuth, requireManagerOrAdmin(), async (c) 
 
     return contractJson(c, teamContracts.removeMember, {
       success: true,
-      message: 'Member permanently deleted',
+      message: 'Member deleted',
       data: {
         deletedMemberId: memberId
       },
@@ -521,10 +523,10 @@ membersHandler.delete('/:memberId', jwtAuth, requireManagerOrAdmin(), async (c) 
 });
 
 /**
- * 批量永久刪除成員 (Hard Delete)
+ * 批量刪除成員（保留 30 天，可從活動記錄還原）
  * POST /api/teams/members/bulk-delete
  *
- * 此操作不可撤銷。確認對話框由前端處理。
+ * 確認對話框由前端處理。
  */
 membersHandler.post('/bulk-delete', jwtAuth, requireManagerOrAdmin(), async (c) => {
   try {
@@ -558,11 +560,8 @@ membersHandler.post('/bulk-delete', jwtAuth, requireManagerOrAdmin(), async (c) 
 
     const memberService = new MemberService(c.env.DB, c.env);
 
-    // Execute bulk hard delete
-    const result = await memberService.bulkHardDeleteMembers(
-      data.memberIds,
-      String(user.id)
-    );
+    const memberChanges = await trackMemberChanges(c.env.DB, data.memberIds, { expiresInMs: MEMBER_RETENTION_DAYS * DAY_MS });
+    const result = await memberService.bulkDeleteMembers(data.memberIds);
 
     // Log activity
     if (result.deleted.length > 0) {
@@ -578,7 +577,7 @@ membersHandler.post('/bulk-delete', jwtAuth, requireManagerOrAdmin(), async (c) 
           deletedCount: result.deleted.length,
           deletedMemberIds: result.deleted,
           reason: data.reason,
-          ...irreversibleDetails('成員帳號已永久刪除')
+          ...(await memberChanges())
         }
       });
     }
@@ -592,7 +591,7 @@ membersHandler.post('/bulk-delete', jwtAuth, requireManagerOrAdmin(), async (c) 
     return contractJson(c, teamContracts.bulkDeleteMembers, {
       success: true,
       data: response,
-      message: `Successfully deleted ${result.deleted.length} member(s) permanently`,
+      message: `Successfully deleted ${result.deleted.length} member(s)`,
       timestamp: nowISO()
     } as ContractResponse<typeof teamContracts.bulkDeleteMembers>);
 
@@ -600,8 +599,6 @@ membersHandler.post('/bulk-delete', jwtAuth, requireManagerOrAdmin(), async (c) 
     return globalErrorHandler.handleError(c, error);
   }
 });
-
-// NOTE: POST /restore endpoint removed — hard delete is permanent
 
 /**
  * 批量更新成員 (角色和狀態)

@@ -1,8 +1,8 @@
 // Team Member Service
 // 團隊成員業務邏輯服務
 
-import { assertNotSystemAgent, notSystemAgent } from '@/constants/system-agent';
-import { eq, and, or, desc, sql, isNull, inArray } from 'drizzle-orm';
+import { assertNotSystemAgent, notSystemAgent, SYSTEM_AGENT_ID } from '@/constants/system-agent';
+import { eq, and, or, desc, sql, isNull, inArray, lt } from 'drizzle-orm';
 import { createDbClient, type Database } from '@/db/drizzle-factory';
 import {
   agents,
@@ -18,6 +18,7 @@ import {
   conversationTransfers,
   fileAttachments,
   activities,
+  broadcasts,
   reports,
   scheduledReports,
   reportDownloadHistory,
@@ -26,6 +27,9 @@ import {
   customerFeedback
 } from '@/db/schema';
 import { hashPassword } from '@/utils/auth';
+import { bumpTokensValidAfter } from '@/utils/auth-jwt';
+import { DAY_MS } from '@/utils/taipei-time';
+import { MEMBER_RETENTION_DAYS } from '@/constants/limits';
 import type { D1Database } from '@cloudflare/workers-types';
 import type {
   TeamMember,
@@ -46,6 +50,8 @@ import { nowISO, nowMs } from '@/utils/timestamp'
 import { createContextLogger } from '@/utils/logger';
 import type { Bindings } from '@/types';
 import { revalidateWebSocketAccess } from '@/services/websocket-access-revocation';
+
+const MAX_PURGE_PER_RUN = 50;
 
 const log = createContextLogger('MemberService');
 
@@ -94,6 +100,9 @@ export class MemberService {
 
       // Clean up old team memberships before re-assigning
       await this.db.delete(agentTeams).where(eq(agentTeams.agentId, softDeleted.id));
+
+      // Same account id, new password: tokens from before the deletion must not work again
+      if (this.env) await bumpTokensValidAfter(this.env.CACHE, softDeleted.id);
     } else {
       const memberId = `agent-${nowMs()}-${Math.random().toString(36).substr(2, 9)}`;
 
@@ -243,7 +252,7 @@ export class MemberService {
         isActive: data.isActive,
         updatedAt: nowISO()
       })
-      .where(eq(agents.id, memberId))
+      .where(and(eq(agents.id, memberId), isNull(agents.deletedAt)))
       .returning();
 
     if (!updated) {
@@ -270,7 +279,7 @@ export class MemberService {
         role: data.role,
         updatedAt: nowISO()
       })
-      .where(eq(agents.id, memberId))
+      .where(and(eq(agents.id, memberId), isNull(agents.deletedAt)))
       .returning();
 
     if (!updated) {
@@ -305,7 +314,7 @@ export class MemberService {
     const [updated] = await this.db
       .update(agents)
       .set(updateData)
-      .where(eq(agents.id, memberId))
+      .where(and(eq(agents.id, memberId), isNull(agents.deletedAt)))
       .returning();
 
     if (!updated) {
@@ -320,31 +329,52 @@ export class MemberService {
   }
 
   /**
-   * 永久刪除成員 (Hard Delete)
-   *
-   * 清理所有外鍵關聯後永久刪除成員帳號。
-   * 此操作不可撤銷。
-   *
-   * @param memberId - 要刪除的成員 ID
-   * @param deletedBy - 執行刪除的用戶 ID
-   * @returns Promise<boolean> - 刪除是否成功
+   * 刪除成員：標記刪除、停用並移出所有團隊。
+   * 保留 MEMBER_RETENTION_DAYS 天，期間可從活動記錄還原，之後由每晚排程永久清除。
    */
-  async deleteMember(memberId: string, deletedBy: string): Promise<boolean> {
-    return this.hardDeleteMember(memberId, deletedBy);
+  async deleteMember(memberId: string): Promise<boolean> {
+    assertNotSystemAgent(memberId);
+    const now = nowISO();
+    await this.db.batch([
+      this.db.update(agents)
+        .set({ deletedAt: now, isActive: false, updatedAt: now })
+        .where(and(eq(agents.id, memberId), isNull(agents.deletedAt))),
+      this.db.delete(agentTeams).where(eq(agentTeams.agentId, memberId))
+    ]);
+    await revalidateWebSocketAccess(this.env, 'user', memberId);
+    return true;
+  }
+
+  /** Nightly: erase members whose retention has passed. Bounded per run; a failure is retried the next night. */
+  async purgeDeletedMembers(nowTime: number): Promise<number> {
+    const cutoff = new Date(nowTime - MEMBER_RETENTION_DAYS * DAY_MS).toISOString();
+    const expired = await this.db
+      .select({ id: agents.id })
+      .from(agents)
+      .where(and(lt(agents.deletedAt, cutoff), notSystemAgent(agents.id)))
+      .orderBy(agents.deletedAt)
+      .limit(MAX_PURGE_PER_RUN);
+
+    let purged = 0;
+    for (const { id } of expired) {
+      try {
+        await this.hardDeleteMember(id);
+        purged++;
+      } catch (error) {
+        log.error('Cannot purge deleted member', { memberId: id }, error as Error);
+      }
+    }
+    return purged;
   }
 
   /**
-   * 批量永久刪除成員 (Hard Delete)
-   *
-   * 逐一調用 hardDeleteMember 以確保每位成員的 FK 關聯都被正確清理。
+   * 批量刪除成員，每位的行為同 deleteMember。
    *
    * @param memberIds - 要刪除的成員 ID 列表 (最多 50 個)
-   * @param deletedBy - 執行刪除的用戶 ID
    * @returns Promise<BulkDeleteResult> - 刪除結果，包含成功和失敗的成員
    */
-  async bulkHardDeleteMembers(
-    memberIds: string[],
-    deletedBy: string
+  async bulkDeleteMembers(
+    memberIds: string[]
   ): Promise<BulkDeleteResult> {
     const deleted: string[] = [];
     const failed: { memberId: string; error: string }[] = [];
@@ -372,7 +402,7 @@ export class MemberService {
       const existingMembers = await this.db
         .select()
         .from(agents)
-        .where(and(inArray(agents.id, memberIds), notSystemAgent(agents.id)));
+        .where(and(inArray(agents.id, memberIds), notSystemAgent(agents.id), isNull(agents.deletedAt)));
 
       // 建立已存在成員的 Map
       const existingMemberMap = new Map(
@@ -388,14 +418,14 @@ export class MemberService {
       // 取得要刪除的成員 ID 列表
       const idsToDelete = memberIds.filter(id => existingMemberMap.has(id));
 
-      // Step 2: 逐一硬刪除每位成員（確保 FK 清理完整）
+      // Step 2: 逐一刪除，單一成員失敗不影響其他人
       for (const memberId of idsToDelete) {
         try {
           const member = existingMemberMap.get(memberId);
           if (member) {
             deletedMembers.push(this.formatMember(member));
           }
-          await this.hardDeleteMember(memberId, deletedBy);
+          await this.deleteMember(memberId);
           deleted.push(memberId);
         } catch (err) {
           const errorMsg = err instanceof Error ? err.message : '刪除失敗';
@@ -403,7 +433,7 @@ export class MemberService {
         }
       }
 
-      log.info(`[Member Bulk Delete] 批量永久刪除 ${deleted.length} 位成員`);
+      log.info(`[Member Bulk Delete] 批量刪除 ${deleted.length} 位成員`);
 
     } catch (err) {
       // 如果批量操作失敗，將所有成員標記為失敗
@@ -413,14 +443,11 @@ export class MemberService {
           failed.push({ memberId, error: errorMsg });
         }
       });
-      log.error('批量永久刪除成員錯誤:', { detail: err });
+      log.error('批量刪除成員錯誤:', { detail: err });
     }
 
     return { deleted, failed, deletedMembers };
   }
-
-  // NOTE: restoreMember and bulkRestoreMembers removed — hard delete is permanent
-  // NOTE: restoreMember and bulkRestoreMembers removed — hard delete is permanent
 
   /**
    * 批量更新成員
@@ -694,7 +721,7 @@ export class MemberService {
               await this.db
                 .update(agents)
                 .set(updateData)
-                .where(eq(agents.id, memberId));
+                .where(and(eq(agents.id, memberId), isNull(agents.deletedAt)));
 
               result.profileUpdated = true;
               if (profile.role) await revalidateWebSocketAccess(this.env, 'user', memberId);
@@ -770,47 +797,49 @@ export class MemberService {
   /**
    * 硬刪除成員 (Hard Delete)
    *
-   * 永久刪除，無法恢復！
+   * 永久刪除，無法恢復！只由 purgeDeletedMembers 在保留期過後呼叫。
+   * 必填的外鍵改指向 system 帳號（該列一定存在，見 constants/system-agent.ts）。
    *
    * 處理外鍵約束（依順序處理所有引用 agents 表的外鍵）：
    * 1. 刪除 notifications（用戶刪除後通知無意義）
    * 2. 將 messages.agentSenderId 設為 null（保留訊息歷史）
    * 3. 刪除 delayedMessages 中的待發訊息
-   * 4. 將 messageRecallLogs.userId 設為 'deleted-user'（保留撤回記錄）
+   * 4. 將 messageRecallLogs.userId 設為 system（保留撤回記錄）
    * 5. 將 fileAttachments.uploadedBy 設為 null（保留附件記錄）
-   * 6. 將 tags.createdBy 設為 'deleted-user'（保留標籤）
-   * 7. 將 customerTags.assignedBy 設為 'deleted-user'（保留標籤關聯）
-   * 8. 將 conversationTags.assignedBy 設為 'deleted-user'（保留標籤關聯）
-   * 9. 將 conversationTransfers.transferredBy 設為 'deleted-user'（保留轉移記錄）
-   * 10. 將 activities.userId 設為 'deleted-user'（保留審計記錄）
-   * 11. 將 reports.createdBy 設為 'deleted-user'（保留報告記錄）
-   * 12. 將 scheduledReports.createdBy 設為 'deleted-user'（保留排程報告）
-   * 13. 將 reportDownloadHistory.downloadedBy 設為 'deleted-user'（保留下載記錄）
-   * 14. 將 reportTemplates.createdBy 設為 'deleted-user'（保留報告模板）
+   * 6. 將 tags.createdBy 設為 system（保留標籤）
+   * 7. 將 customerTags.assignedBy 設為 system（保留標籤關聯）
+   * 8. 將 conversationTags.assignedBy 設為 system（保留標籤關聯）
+   * 9. 將 conversationTransfers.transferredBy 設為 system（保留轉移記錄）
+   * 10. 將 activities.userId 設為 system（保留審計記錄）
+   * 11. 將 reports.createdBy 設為 system（保留報告記錄）
+   * 12. 將 scheduledReports.createdBy 設為 system（保留排程報告）
+   * 13. 將 reportDownloadHistory.downloadedBy 設為 system（保留下載記錄）
+   * 14. 將 reportTemplates.createdBy 設為 system（保留報告模板）
    * 15. 將 channelIntegrations.configuredBy 設為 null（保留整合設定）
    * 16. 將 customerFeedback.agentId 設為 null（保留客戶回饋）
    * 17. agent_teams 會自動級聯刪除（onDelete: cascade）
    * 18. task_reminders 會自動級聯刪除（onDelete: cascade）
    * 19. 最後刪除成員帳號
    */
-  async hardDeleteMember(memberId: string, _deletedBy: string): Promise<boolean> {
+  async hardDeleteMember(memberId: string): Promise<boolean> {
     assertNotSystemAgent(memberId);
     // Phase 1: Clean up all FK references in parallel (independent tables)
     await Promise.all([
       this.db.delete(notifications).where(eq(notifications.userId, memberId)),
       this.db.update(messages).set({ agentSenderId: null }).where(eq(messages.agentSenderId, memberId)),
       this.db.delete(delayedMessages).where(eq(delayedMessages.agentId, memberId)),
-      this.db.update(messageRecallLogs).set({ userId: 'deleted-user' }).where(eq(messageRecallLogs.userId, memberId)),
+      this.db.update(messageRecallLogs).set({ userId: SYSTEM_AGENT_ID }).where(eq(messageRecallLogs.userId, memberId)),
       this.db.update(fileAttachments).set({ uploadedBy: null }).where(eq(fileAttachments.uploadedBy, memberId)),
-      this.db.update(tags).set({ createdBy: 'deleted-user' }).where(eq(tags.createdBy, memberId)),
-      this.db.update(customerTags).set({ assignedBy: 'deleted-user' }).where(eq(customerTags.assignedBy, memberId)),
-      this.db.update(conversationTags).set({ assignedBy: 'deleted-user' }).where(eq(conversationTags.assignedBy, memberId)),
-      this.db.update(conversationTransfers).set({ transferredBy: 'deleted-user' }).where(eq(conversationTransfers.transferredBy, memberId)),
-      this.db.update(activities).set({ userId: 'deleted-user' }).where(eq(activities.userId, memberId)),
-      this.db.update(reports).set({ createdBy: 'deleted-user' }).where(eq(reports.createdBy, memberId)),
-      this.db.update(scheduledReports).set({ createdBy: 'deleted-user' }).where(eq(scheduledReports.createdBy, memberId)),
-      this.db.update(reportDownloadHistory).set({ downloadedBy: 'deleted-user' }).where(eq(reportDownloadHistory.downloadedBy, memberId)),
-      this.db.update(reportTemplates).set({ createdBy: 'deleted-user' }).where(eq(reportTemplates.createdBy, memberId)),
+      this.db.update(tags).set({ createdBy: SYSTEM_AGENT_ID }).where(eq(tags.createdBy, memberId)),
+      this.db.update(customerTags).set({ assignedBy: SYSTEM_AGENT_ID }).where(eq(customerTags.assignedBy, memberId)),
+      this.db.update(conversationTags).set({ assignedBy: SYSTEM_AGENT_ID }).where(eq(conversationTags.assignedBy, memberId)),
+      this.db.update(conversationTransfers).set({ transferredBy: SYSTEM_AGENT_ID }).where(eq(conversationTransfers.transferredBy, memberId)),
+      this.db.update(activities).set({ userId: SYSTEM_AGENT_ID }).where(eq(activities.userId, memberId)),
+      this.db.update(reports).set({ createdBy: SYSTEM_AGENT_ID }).where(eq(reports.createdBy, memberId)),
+      this.db.update(scheduledReports).set({ createdBy: SYSTEM_AGENT_ID }).where(eq(scheduledReports.createdBy, memberId)),
+      this.db.update(reportDownloadHistory).set({ downloadedBy: SYSTEM_AGENT_ID }).where(eq(reportDownloadHistory.downloadedBy, memberId)),
+      this.db.update(reportTemplates).set({ createdBy: SYSTEM_AGENT_ID }).where(eq(reportTemplates.createdBy, memberId)),
+      this.db.update(broadcasts).set({ createdBy: SYSTEM_AGENT_ID }).where(eq(broadcasts.createdBy, memberId)),
       this.db.update(channelIntegrations).set({ configuredBy: null }).where(eq(channelIntegrations.configuredBy, memberId)),
       this.db.update(customerFeedback).set({ agentId: null }).where(eq(customerFeedback.agentId, memberId)),
     ])

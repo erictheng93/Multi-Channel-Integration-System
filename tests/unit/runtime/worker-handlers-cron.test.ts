@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   healAwaiting: vi.fn(),
   healMarkers: vi.fn(),
   autoClose: vi.fn(),
+  purge: vi.fn(),
 }));
 
 vi.mock('@modules/dashboard/services/message-rollup-service', () => ({
@@ -34,6 +35,10 @@ vi.mock('@modules/broadcast/services/line-quota-monitor-service', () => ({
   LineQuotaMonitorService: vi.fn(function () {
     return { refresh: mocks.refresh };
   }),
+}));
+
+vi.mock('@modules/teams/services/member-service', () => ({
+  MemberService: vi.fn(function () { return { purgeDeletedMembers: mocks.purge }; }),
 }));
 
 import { scheduled } from '@/runtime/worker-handlers';
@@ -92,6 +97,19 @@ describe('scheduled() cron dispatch', () => {
     expect(mocks.autoClose).not.toHaveBeenCalled();
 
     mocks.autoClose.mockRejectedValue(new Error('d1 down'));
+    await expect(scheduled(event(HEAL), env, ctx)).resolves.toBeUndefined();
+  });
+
+  it('purges deleted members on the heal cron only, and survives a failure', async () => {
+    mocks.purge.mockResolvedValue(1);
+    await scheduled(event(HEAL), env, ctx);
+    expect(mocks.purge).toHaveBeenCalledTimes(1);
+
+    await scheduled(event('*/5 * * * *'), env, ctx);
+    await scheduled(event(QUOTA), env, ctx);
+    expect(mocks.purge).toHaveBeenCalledTimes(1);
+
+    mocks.purge.mockRejectedValue(new Error('d1 down'));
     await expect(scheduled(event(HEAL), env, ctx)).resolves.toBeUndefined();
   });
 

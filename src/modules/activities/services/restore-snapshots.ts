@@ -199,11 +199,14 @@ export const membersUpdate: RestoreHandler = {
   async getCurrentState(db, _resourceId, recorded) {
     const agentIds = agentIdsOf(recorded)
     const state = await readMembers(db, agentIds)
-    return agentIds.every(id => `${id}:role` in state) ? state : null
+    // A deleted member can only be brought back by restoring the deletion itself
+    const restorable = (id: string) =>
+      `${id}:role` in state && (!state[`${id}:deletedAt`] || `${id}:deletedAt` in recorded)
+    return agentIds.every(restorable) ? state : null
   },
   async afterRestore({ env, previousState }) {
     const affected = Object.keys(previousState).map(splitMemberKey)
-      .filter(({ field }) => field === 'role' || field === 'isActive' || field === 'teams')
+      .filter(({ field }) => field !== 'displayName' && field !== 'email')
     await Promise.all([...new Set(affected.map(({ agentId }) => agentId))]
       .map(agentId => revalidateWebSocketAccess(env, 'user', agentId)))
   }

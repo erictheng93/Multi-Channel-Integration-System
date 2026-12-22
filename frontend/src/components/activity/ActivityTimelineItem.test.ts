@@ -321,7 +321,7 @@ describe('ActivityTimelineItem', () => {
 
   it.each([
     [{ kind: 'not-reversible', reason: 'RESOURCE_NOT_FOUND' }, '已不存在'],
-    [{ kind: 'expired' }, '超過 24 小時'],
+    [{ kind: 'expired' }, '超過可還原的期限'],
     [{ kind: 'already-restored', byActivityId: 9 }, '已經還原過'],
     [{ kind: 'forbidden', code: 'CANNOT_RESTORE_SELF' }, '自己的角色'],
     [{ kind: 'forbidden' }, '管理員'],

@@ -7,7 +7,7 @@ import { reversibleDetails } from '../utils/reversible'
 const log = createContextLogger('MemberChanges')
 
 export const MEMBER_COLUMNS: Record<string, string> = {
-  displayName: 'display_name', email: 'email', role: 'role', isActive: 'is_active'
+  displayName: 'display_name', email: 'email', role: 'role', isActive: 'is_active', deletedAt: 'deleted_at'
 }
 
 export type MemberState = Record<string, unknown>
@@ -22,7 +22,7 @@ export function splitMemberKey(key: string): { agentId: string; field: string } 
 export async function readMembers(db: D1Database, agentIds: string[]): Promise<MemberState> {
   const ids = JSON.stringify(agentIds)
   const [agents, teams] = await db.batch<Record<string, unknown>>([
-    db.prepare('SELECT id, display_name, email, role, is_active FROM agents WHERE id IN (SELECT value FROM json_each(?))').bind(ids),
+    db.prepare('SELECT id, display_name, email, role, is_active, deleted_at FROM agents WHERE id IN (SELECT value FROM json_each(?))').bind(ids),
     db.prepare(`SELECT agent_id, team_id, role_in_team, is_primary, joined_at FROM agent_teams
                  WHERE agent_id IN (SELECT value FROM json_each(?)) ORDER BY team_id`).bind(ids)
   ])
@@ -42,7 +42,8 @@ export async function readMembers(db: D1Database, agentIds: string[]): Promise<M
  */
 export async function trackMemberChanges(
   db: D1Database,
-  agentIds: string[]
+  agentIds: string[],
+  options: { expiresInMs?: number } = {}
 ): Promise<() => Promise<Record<string, unknown>>> {
   const read = () => readMembers(db, agentIds).catch((error: unknown) => {
     log.error('Cannot record member state', {}, error as Error)
@@ -55,6 +56,6 @@ export async function trackMemberChanges(
     const changed = Object.keys(after).filter(key => key in before && JSON.stringify(before[key]) !== JSON.stringify(after[key]))
     if (changed.length === 0) return {}
     const pick = (state: MemberState) => Object.fromEntries(changed.map(key => [key, state[key]]))
-    return reversibleDetails({ restoreHandler: 'members.update', previousState: pick(before), newState: pick(after) })
+    return reversibleDetails({ restoreHandler: 'members.update', previousState: pick(before), newState: pick(after), ...options })
   }
 }
