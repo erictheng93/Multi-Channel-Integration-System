@@ -67,7 +67,6 @@ function createDeleteChain() {
 let selectResultsQueue: any[] = [];
 
 const mockDb: any = {
-  batch: vi.fn().mockResolvedValue([]),
   select: vi.fn().mockImplementation(() => {
     dbOperations.push('select');
     const result = selectResultsQueue.shift();
@@ -111,7 +110,6 @@ vi.mock('@/db/schema', () => ({
   reportTemplates: { createdBy: { name: 'createdBy' }, name: 'reportTemplates' },
   channelIntegrations: { configuredBy: { name: 'configuredBy' }, name: 'channelIntegrations' },
   customerFeedback: { agentId: { name: 'agentId' }, name: 'customerFeedback' },
-  broadcasts: { createdBy: { name: 'createdBy' }, name: 'broadcasts' },
 }));
 
 vi.mock('@/utils/auth', () => ({
@@ -217,24 +215,23 @@ describe('MemberService', () => {
   });
 
   // =========================================================================
-  // hardDeleteMember — FK cleanup in one batch
+  // hardDeleteMember — 17-step FK cleanup
   // =========================================================================
   describe('hardDeleteMember', () => {
-    it('should run every cleanup step and the delete in one batch', async () => {
+    it('should execute all 17 cleanup steps', async () => {
       const result = await service.hardDeleteMember('member-1', 'admin-1');
 
       expect(result).toBe(true);
 
       // Count operations:
-      // 3 deletes: notifications, delayedMessages, agents
-      // 15 updates: all FK reassignments and nullifications
+      // 2 deletes: notifications (step 1), delayedMessages (step 3), agents (step 17) = 3
+      // 14 updates: all FK nullifications
       const deleteCount = dbOperations.filter(op => op.startsWith('delete:')).length;
       const updateCount = dbOperations.filter(op => op.startsWith('update:')).length;
 
       expect(deleteCount).toBe(3);
-      expect(updateCount).toBe(15);
-      expect(mockDb.batch).toHaveBeenCalledTimes(1);
-      expect(mockDb.batch.mock.calls[0][0]).toHaveLength(18);
+      expect(updateCount).toBe(14);
+      expect(deleteCount + updateCount).toBe(17);
     });
 
     it('should delete agent record last', async () => {
@@ -243,9 +240,10 @@ describe('MemberService', () => {
       expect(dbOperations[dbOperations.length - 1]).toBe('delete:agents');
     });
 
-    it('should reassign audit trail fields', async () => {
+    it('should set deleted-user for audit trail fields', async () => {
       await service.hardDeleteMember('member-1', 'admin-1');
 
+      // Steps 4,6,7,8,9,10,11,12,13,14 set 'deleted-user'
       // Verify update was called for activities, reports, etc.
       const updateOps = dbOperations.filter(op => op.startsWith('update:'));
       expect(updateOps).toContain('update:activities');

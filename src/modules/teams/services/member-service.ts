@@ -1,7 +1,7 @@
 // Team Member Service
 // 團隊成員業務邏輯服務
 
-import { SYSTEM_AGENT_ID, assertNotSystemAgent, notSystemAgent } from '@/constants/system-agent';
+import { assertNotSystemAgent, notSystemAgent } from '@/constants/system-agent';
 import { eq, and, or, desc, sql, isNull, inArray } from 'drizzle-orm';
 import { createDbClient, type Database } from '@/db/drizzle-factory';
 import {
@@ -23,8 +23,7 @@ import {
   reportDownloadHistory,
   reportTemplates,
   channelIntegrations,
-  customerFeedback,
-  broadcasts
+  customerFeedback
 } from '@/db/schema';
 import { hashPassword } from '@/utils/auth';
 import type { D1Database } from '@cloudflare/workers-types';
@@ -774,36 +773,52 @@ export class MemberService {
    *
    * 永久刪除，無法恢復！
    *
-   * 所有清理與最後的帳號刪除在同一個 D1 batch（單一交易）中執行，任一失敗則完全不變。
-   *
-   * - NOT NULL 且 ON DELETE restrict 的欄位改指向內建 system 帳號（保留歷史記錄）
-   * - 可為 null 的欄位設為 null
-   * - 通知與待發訊息直接刪除
-   * - agent_teams、conversation_read_states、task_reminders 由 cascade 刪除，
-   *   auto_reply_rules.created_by 由 set null 處理
+   * 處理外鍵約束（依順序處理所有引用 agents 表的外鍵）：
+   * 1. 刪除 notifications（用戶刪除後通知無意義）
+   * 2. 將 messages.agentSenderId 設為 null（保留訊息歷史）
+   * 3. 刪除 delayedMessages 中的待發訊息
+   * 4. 將 messageRecallLogs.userId 設為 'deleted-user'（保留撤回記錄）
+   * 5. 將 fileAttachments.uploadedBy 設為 null（保留附件記錄）
+   * 6. 將 tags.createdBy 設為 'deleted-user'（保留標籤）
+   * 7. 將 customerTags.assignedBy 設為 'deleted-user'（保留標籤關聯）
+   * 8. 將 conversationTags.assignedBy 設為 'deleted-user'（保留標籤關聯）
+   * 9. 將 conversationTransfers.transferredBy 設為 'deleted-user'（保留轉移記錄）
+   * 10. 將 activities.userId 設為 'deleted-user'（保留審計記錄）
+   * 11. 將 reports.createdBy 設為 'deleted-user'（保留報告記錄）
+   * 12. 將 scheduledReports.createdBy 設為 'deleted-user'（保留排程報告）
+   * 13. 將 reportDownloadHistory.downloadedBy 設為 'deleted-user'（保留下載記錄）
+   * 14. 將 reportTemplates.createdBy 設為 'deleted-user'（保留報告模板）
+   * 15. 將 channelIntegrations.configuredBy 設為 null（保留整合設定）
+   * 16. 將 customerFeedback.agentId 設為 null（保留客戶回饋）
+   * 17. agent_teams 會自動級聯刪除（onDelete: cascade）
+   * 18. task_reminders 會自動級聯刪除（onDelete: cascade）
+   * 19. 最後刪除成員帳號
    */
   async hardDeleteMember(memberId: string, _deletedBy: string): Promise<boolean> {
     assertNotSystemAgent(memberId);
-    await this.db.batch([
+    // Phase 1: Clean up all FK references in parallel (independent tables)
+    await Promise.all([
       this.db.delete(notifications).where(eq(notifications.userId, memberId)),
-      this.db.delete(delayedMessages).where(eq(delayedMessages.agentId, memberId)),
       this.db.update(messages).set({ agentSenderId: null }).where(eq(messages.agentSenderId, memberId)),
+      this.db.delete(delayedMessages).where(eq(delayedMessages.agentId, memberId)),
+      this.db.update(messageRecallLogs).set({ userId: 'deleted-user' }).where(eq(messageRecallLogs.userId, memberId)),
       this.db.update(fileAttachments).set({ uploadedBy: null }).where(eq(fileAttachments.uploadedBy, memberId)),
+      this.db.update(tags).set({ createdBy: 'deleted-user' }).where(eq(tags.createdBy, memberId)),
+      this.db.update(customerTags).set({ assignedBy: 'deleted-user' }).where(eq(customerTags.assignedBy, memberId)),
+      this.db.update(conversationTags).set({ assignedBy: 'deleted-user' }).where(eq(conversationTags.assignedBy, memberId)),
+      this.db.update(conversationTransfers).set({ transferredBy: 'deleted-user' }).where(eq(conversationTransfers.transferredBy, memberId)),
+      this.db.update(activities).set({ userId: 'deleted-user' }).where(eq(activities.userId, memberId)),
+      this.db.update(reports).set({ createdBy: 'deleted-user' }).where(eq(reports.createdBy, memberId)),
+      this.db.update(scheduledReports).set({ createdBy: 'deleted-user' }).where(eq(scheduledReports.createdBy, memberId)),
+      this.db.update(reportDownloadHistory).set({ downloadedBy: 'deleted-user' }).where(eq(reportDownloadHistory.downloadedBy, memberId)),
+      this.db.update(reportTemplates).set({ createdBy: 'deleted-user' }).where(eq(reportTemplates.createdBy, memberId)),
       this.db.update(channelIntegrations).set({ configuredBy: null }).where(eq(channelIntegrations.configuredBy, memberId)),
       this.db.update(customerFeedback).set({ agentId: null }).where(eq(customerFeedback.agentId, memberId)),
-      this.db.update(messageRecallLogs).set({ userId: SYSTEM_AGENT_ID }).where(eq(messageRecallLogs.userId, memberId)),
-      this.db.update(tags).set({ createdBy: SYSTEM_AGENT_ID }).where(eq(tags.createdBy, memberId)),
-      this.db.update(customerTags).set({ assignedBy: SYSTEM_AGENT_ID }).where(eq(customerTags.assignedBy, memberId)),
-      this.db.update(conversationTags).set({ assignedBy: SYSTEM_AGENT_ID }).where(eq(conversationTags.assignedBy, memberId)),
-      this.db.update(conversationTransfers).set({ transferredBy: SYSTEM_AGENT_ID }).where(eq(conversationTransfers.transferredBy, memberId)),
-      this.db.update(activities).set({ userId: SYSTEM_AGENT_ID }).where(eq(activities.userId, memberId)),
-      this.db.update(reports).set({ createdBy: SYSTEM_AGENT_ID }).where(eq(reports.createdBy, memberId)),
-      this.db.update(scheduledReports).set({ createdBy: SYSTEM_AGENT_ID }).where(eq(scheduledReports.createdBy, memberId)),
-      this.db.update(reportDownloadHistory).set({ downloadedBy: SYSTEM_AGENT_ID }).where(eq(reportDownloadHistory.downloadedBy, memberId)),
-      this.db.update(reportTemplates).set({ createdBy: SYSTEM_AGENT_ID }).where(eq(reportTemplates.createdBy, memberId)),
-      this.db.update(broadcasts).set({ createdBy: SYSTEM_AGENT_ID }).where(eq(broadcasts.createdBy, memberId)),
-      this.db.delete(agents).where(eq(agents.id, memberId)),
-    ]);
+    ])
+
+    // Phase 2: Delete the agent row after all FK references are cleared
+    // (agent_teams, task_reminders cascade automatically)
+    await this.db.delete(agents).where(eq(agents.id, memberId));
 
     await revalidateWebSocketAccess(this.env, 'user', memberId);
 
