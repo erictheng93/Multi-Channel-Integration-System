@@ -14,25 +14,6 @@ export interface ConversationSummaryReportData {
   totalConversations: number;
   activeConversations: number;
   completedConversations: number;
-  averageResponseTime: number; // minutes
-  averageResolutionTime: number; // minutes
-  conversationsByPlatform: Record<string, number>;
-  conversationsByPriority: Record<string, number>;
-  conversationsByTeam: Record<string, number>;
-  hourlyDistribution: Array<{
-    hour: number;
-    count: number;
-  }>;
-  dailyTrends: Array<{
-    date: string;
-    conversations: number;
-    messages: number;
-    avgResponseTime: number;
-  }>;
-  topTags: Array<{
-    tag: string;
-    count: number;
-  }>;
 }
 
 /**
@@ -48,29 +29,8 @@ export interface AgentPerformanceReportData {
   agentMetrics: Array<{
     agentId: string;
     agentName: string;
-    teamId: string;
-    teamName: string;
     conversationsHandled: number;
     messagesHandled: number;
-    averageResponseTime: number;
-    customerSatisfactionScore: number;
-    resolutionRate: number;
-    activeHours: number;
-    efficiency: number; // conversations per hour
-  }>;
-  teamComparisons: Array<{
-    teamId: string;
-    teamName: string;
-    agentCount: number;
-    totalConversations: number;
-    averageResponseTime: number;
-    satisfactionScore: number;
-  }>;
-  performanceTrends: Array<{
-    date: string;
-    responseTime: number;
-    satisfaction: number;
-    throughput: number;
   }>;
 }
 

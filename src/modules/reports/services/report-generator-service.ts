@@ -16,6 +16,7 @@ import type {
   ReportFormat,
   ReportStatus,
   ReportTimeRange,
+  ReportFilters,
   ConversationSummaryReportData,
   AgentPerformanceReportData
 } from '../types/report-types';
@@ -362,115 +363,90 @@ export class ReportGeneratorService {
     }
   }
 
-  private async queryConversationSummary(db: DrizzleDb, startDate: string, endDate: string, _filters: unknown): Promise<ConversationSummaryReportData> {
-    const { conversations } = await import('../../../db/schema');
-    const { gte, lte, count, and } = await import('drizzle-orm');
+  // Only figures that are actually measured are returned; team, agent and platform filters apply
+  // to every report type. The other ReportFilters fields are not implemented.
 
-    const baseConditions = [
+  private async queryConversationSummary(db: DrizzleDb, startDate: string, endDate: string, filters?: ReportFilters): Promise<ConversationSummaryReportData> {
+    const { conversations, messages, customers } = await import('../../../db/schema');
+    const { gte, lte, count, and, inArray } = await import('drizzle-orm');
+
+    const conditions = [
       gte(conversations.createdAt, startDate),
       lte(conversations.createdAt, endDate)
     ];
+    if (filters?.teamIds?.length) conditions.push(inArray(conversations.assignedTeamId, filters.teamIds.map(Number)));
+    if (filters?.agentIds?.length) {
+      conditions.push(inArray(conversations.id, db.select({ id: messages.conversationId }).from(messages).where(inArray(messages.agentSenderId, filters.agentIds))));
+    }
+    if (filters?.platforms?.length) {
+      conditions.push(inArray(conversations.customerId, db.select({ id: customers.id }).from(customers).where(inArray(customers.platform, filters.platforms))));
+    }
 
     const conversationStats = await db
       .select({ total: count(), status: conversations.status })
       .from(conversations)
-      .where(and(...baseConditions))
+      .where(and(...conditions))
       .groupBy(conversations.status);
 
-    const totalConversations = conversationStats.reduce((sum: number, s) => sum + s.total, 0);
-    const activeConversations = conversationStats.find((s) => s.status === 'active')?.total || 0;
-    const closedConversations = conversationStats.find((s) => s.status === 'closed')?.total || 0;
-
-    // Message stats query available if needed:
-    // await db.select({ total: count() }).from(messages).where(and(gte(messages.createdAt, startDate), lte(messages.createdAt, endDate)));
-
     return {
       period: { startDate, endDate },
-      totalConversations,
-      activeConversations,
-      completedConversations: closedConversations,
-      averageResponseTime: 0,
-      averageResolutionTime: 0,
-      conversationsByPlatform: {},
-      conversationsByPriority: {},
-      conversationsByTeam: {},
-      hourlyDistribution: [],
-      dailyTrends: [],
-      topTags: []
+      totalConversations: conversationStats.reduce((sum: number, s) => sum + s.total, 0),
+      activeConversations: conversationStats.find((s) => s.status === 'active')?.total || 0,
+      completedConversations: conversationStats.find((s) => s.status === 'closed')?.total || 0
     };
   }
 
-  private async queryAgentPerformance(db: DrizzleDb, startDate: string, endDate: string, _filters: unknown): Promise<AgentPerformanceReportData> {
+  /** WHERE clause over messages shared by the agent and message reports. */
+  private async messageConditions(db: DrizzleDb, startDate: string, endDate: string, filters?: ReportFilters) {
+    const { messages, conversations, customers } = await import('../../../db/schema');
+    const { gte, lte, eq, inArray } = await import('drizzle-orm');
+
+    const conditions = [gte(messages.createdAt, startDate), lte(messages.createdAt, endDate)];
+    if (filters?.agentIds?.length) conditions.push(inArray(messages.agentSenderId, filters.agentIds));
+    if (filters?.teamIds?.length) {
+      conditions.push(inArray(messages.conversationId, db.select({ id: conversations.id }).from(conversations)
+        .where(inArray(conversations.assignedTeamId, filters.teamIds.map(Number)))));
+    }
+    if (filters?.platforms?.length) {
+      conditions.push(inArray(messages.conversationId, db.select({ id: conversations.id }).from(conversations)
+        .innerJoin(customers, eq(customers.id, conversations.customerId))
+        .where(inArray(customers.platform, filters.platforms))));
+    }
+    return conditions;
+  }
+
+  private async queryAgentPerformance(db: DrizzleDb, startDate: string, endDate: string, filters?: ReportFilters): Promise<AgentPerformanceReportData> {
     const { messages, agents } = await import('../../../db/schema');
-    const { gte, lte, count, eq, and, isNotNull } = await import('drizzle-orm');
+    const { count, countDistinct, eq, and, isNotNull } = await import('drizzle-orm');
 
     const agentStats = await db
-      .select({ agentId: messages.agentSenderId, messageCount: count() })
-      .from(messages)
-      .where(and(
-        gte(messages.createdAt, startDate),
-        lte(messages.createdAt, endDate),
-        isNotNull(messages.agentSenderId)
-      ))
-      .groupBy(messages.agentSenderId);
-
-    const agentPerformance = await Promise.all(
-      agentStats
-        .filter((stat): stat is typeof stat & { agentId: string } => stat.agentId !== null)
-        .map(async (stat) => {
-        const agent = await db
-          .select()
-          .from(agents)
-          .where(eq(agents.id, stat.agentId))
-          .get();
-
-        const messageCount = await db
-          .select({ total: count() })
-          .from(messages)
-          .where(and(
-            eq(messages.agentSenderId, stat.agentId),
-            gte(messages.createdAt, startDate),
-            lte(messages.createdAt, endDate)
-          ));
-
-        return {
-          agentId: stat.agentId,
-          agentName: agent?.displayName || 'Unknown',
-          teamId: null as number | null,
-          teamName: '',
-          conversationsHandled: stat.messageCount,
-          messagesSent: messageCount[0]?.total || 0,
-          avgResponseTime: 0,
-          satisfactionScore: null as number | null
-        };
+      .select({
+        agentId: messages.agentSenderId,
+        agentName: agents.displayName,
+        conversationsHandled: countDistinct(messages.conversationId),
+        messagesHandled: count()
       })
-    );
+      .from(messages)
+      .leftJoin(agents, eq(agents.id, messages.agentSenderId))
+      .where(and(...await this.messageConditions(db, startDate, endDate, filters), isNotNull(messages.agentSenderId)))
+      .groupBy(messages.agentSenderId);
 
     return {
       period: { startDate, endDate },
-      totalAgents: agentPerformance.length,
-      activeAgents: agentPerformance.length,
-      agentMetrics: agentPerformance.map(agent => ({
-        agentId: agent.agentId || '',
-        agentName: agent.agentName || '',
-        teamId: agent.teamId?.toString() || '',
-        teamName: agent.teamName || '',
-        conversationsHandled: agent.conversationsHandled || 0,
-        messagesHandled: agent.messagesSent || 0,
-        averageResponseTime: agent.avgResponseTime || 0,
-        customerSatisfactionScore: agent.satisfactionScore || 0,
-        resolutionRate: 0,
-        activeHours: 0,
-        efficiency: 0
-      })),
-      teamComparisons: [],
-      performanceTrends: []
+      totalAgents: agentStats.length,
+      activeAgents: agentStats.length,
+      agentMetrics: agentStats.map(stat => ({
+        agentId: stat.agentId!,
+        agentName: stat.agentName || 'Unknown',
+        conversationsHandled: stat.conversationsHandled,
+        messagesHandled: stat.messagesHandled
+      }))
     };
   }
 
-  private async queryMessageStatistics(db: DrizzleDb, startDate: string, endDate: string, _filters: unknown) {
+  private async queryMessageStatistics(db: DrizzleDb, startDate: string, endDate: string, filters?: ReportFilters) {
     const { messages } = await import('../../../db/schema');
-    const { sql, count } = await import('drizzle-orm');
+    const { and, count } = await import('drizzle-orm');
 
     const messageStats = await db
       .select({
@@ -479,7 +455,7 @@ export class ReportGeneratorService {
         messageType: messages.messageType
       })
       .from(messages)
-      .where(sql`${messages.createdAt} >= ${startDate} AND ${messages.createdAt} <= ${endDate}`)
+      .where(and(...await this.messageConditions(db, startDate, endDate, filters)))
       .groupBy(messages.senderType, messages.messageType);
 
     return {
