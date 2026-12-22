@@ -22,6 +22,8 @@ function logSecurely(platform: string, userId: string, messageLength: number) {
 }
 
 // 處理 Facebook 訊息
+const STORED_ATTACHMENT_TYPES = new Set(['image', 'video', 'audio', 'file']);
+
 export async function processFacebookMessage(env: Bindings, messaging: FacebookMessaging, defer: DeferFn = () => {}) {
   const userId = messaging.sender.id;
   const message = messaging.message;
@@ -106,7 +108,7 @@ export async function processFacebookMessage(env: Bindings, messaging: FacebookM
           messageContent = `[${attachment.type}]`;
           messageType = attachment.type;
           mediaData = {
-            url: attachment.payload.url || '',
+            url: attachment.payload?.url || '',
             type: attachment.type
           };
           break;
@@ -188,7 +190,8 @@ export async function processFacebookMessage(env: Bindings, messaging: FacebookM
 
     // B+C. Media processing + follow-up message_updated broadcast
     // Every file of the message; a redelivery that lost the insert race leaves them to the winner.
-    const files = (message.attachments ?? []).filter(a => a.type !== 'location' && a.payload?.url);
+    // Only types Facebook hosts itself: a shared link (fallback, template) carries a URL chosen by the sender.
+    const files = (message.attachments ?? []).filter(a => STORED_ATTACHMENT_TYPES.has(a.type) && a.payload?.url);
     if (files.length > 0 && !saved.duplicate) {
       const fbMid = message.mid || messageId;
       defer((async () => {

@@ -41,9 +41,9 @@ const env = {
   CUSTOMER_CONVERSATION_DO: { idFromName: vi.fn(), get: vi.fn(() => ({ fetch: doFetch })) },
 } as never;
 
-async function run() {
+async function run(event = messaging) {
   const deferred: Promise<unknown>[] = [];
-  await processFacebookMessage(env, messaging, (p) => { deferred.push(p); });
+  await processFacebookMessage(env, event, (p) => { deferred.push(p); });
   await Promise.all(deferred);
 }
 
@@ -63,6 +63,23 @@ describe('processFacebookMessage attachments', () => {
       ['msg-1', 'https://cdn.example/2', 'image', 'mid-1_1'],
       ['msg-1', 'https://cdn.example/3', 'video', 'mid-1_2'],
     ]);
+  });
+
+  it('never downloads a link the customer shared', async () => {
+    const shared = {
+      sender: { id: 'fb-user-1' },
+      message: { mid: 'mid-2', text: 'look', attachments: [attachment('fallback', 1), attachment('template', 2)] },
+    } as never;
+    const noPayload = {
+      sender: { id: 'fb-user-1' },
+      message: { mid: 'mid-3', attachments: [{ type: 'fallback', payload: null }] },
+    } as never;
+
+    await run(shared);
+    await run(noPayload);
+
+    expect(saveMessage).toHaveBeenCalledTimes(2);
+    expect(processFacebookMedia).not.toHaveBeenCalled();
   });
 
   it('throws, so Facebook redelivers, when the customer cannot be resolved', async () => {
