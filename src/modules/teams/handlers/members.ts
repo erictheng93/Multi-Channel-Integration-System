@@ -8,6 +8,7 @@ const log = createContextLogger('TeamMembersHandler')
 
 import type { Bindings } from '@/types';
 import { MemberService } from '@modules/teams/services/member-service';
+import { newPasswordError } from '@/utils/auth-password';
 import { AgentTeamsService } from '@modules/teams/services/agent-teams-service';
 import {
   jwtAuth,
@@ -208,6 +209,11 @@ membersHandler.post('/', jwtAuth, requireManagerOrAdmin(), async (c) => {
         success: false,
         error: 'Missing required fields: email, password, displayName'
       }, HTTP_STATUS.BAD_REQUEST);
+    }
+
+    const lengthError = newPasswordError(data.password);
+    if (lengthError) {
+      return c.json({ success: false, error: lengthError }, HTTP_STATUS.BAD_REQUEST);
     }
 
     const memberService = new MemberService(c.env.DB, c.env);
