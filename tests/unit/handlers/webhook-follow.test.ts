@@ -23,6 +23,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 // Mock WebSocket broadcast service
 const mockBroadcastConversationTransferred = vi.fn().mockResolvedValue(undefined);
+vi.mock('@/utils/live-team', () => ({ isLiveTeam: async () => true }));
+
 vi.mock('@/services/websocket-broadcast-service', () => ({
   WebSocketBroadcastService: vi.fn(function () {
     return {

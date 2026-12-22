@@ -26,6 +26,8 @@ export function restoreFailureMessage(outcome: Exclude<RestoreOutcome, { kind: '
         : '只有管理員可以還原操作。'
     case 'not-reversible':
       if (outcome.reason === 'EMAIL_IN_USE') {return '原本的 email 已被其他成員使用，請先更改該成員的 email。'}
+      if (outcome.reason === 'TEAM_DELETED') {return '原本指派的團隊已被刪除，請先還原該團隊。'}
+      if (outcome.reason === 'TEAM_IN_USE') {return '這個團隊已有成員或對話，請改用「刪除團隊」，之後仍可還原。'}
       return outcome.reason === 'RESOURCE_NOT_FOUND'
         ? '相關資料已不存在，無法還原。'
         : '這筆紀錄的資料不足，無法還原。'

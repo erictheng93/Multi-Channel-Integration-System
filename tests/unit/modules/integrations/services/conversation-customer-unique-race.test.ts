@@ -9,6 +9,8 @@ import { createDbClient } from '@/db/drizzle-factory';
 import type { Bindings } from '@/types';
 import { d1Of, readMigration } from '../../../../helpers/sqlite-d1';
 
+vi.mock('@/utils/live-team', () => ({ isLiveTeam: async () => true }));
+
 vi.mock('@/services/distributed-lock-service', () => ({
   DistributedLockService: vi.fn(function () {
     return { withLock: async (_resource: string, fn: () => Promise<unknown>) => fn() };

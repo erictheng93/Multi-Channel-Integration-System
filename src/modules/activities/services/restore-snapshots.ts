@@ -13,6 +13,10 @@ import type { Bindings } from '@/types'
 import { nowISO } from '@/utils/timestamp'
 import { AWAITING_EXPRESSION } from '@modules/dashboard/services/awaiting-service'
 import { loadRelations, ruleState, scheduleState } from '@modules/auto-reply/services/rule-state'
+import {
+  announceTeamConversations, readTeamHoldings, returnToTeam, type ReleasedConversation, type ReleasedMember
+} from '@modules/teams/services/team-release'
+import { isLiveTeam } from '@/utils/live-team'
 import { MEMBER_COLUMNS, readMembers, splitMemberKey } from './member-changes'
 import type { RestoreHandler } from './restore-registry'
 
@@ -219,7 +223,7 @@ export const membersUpdate: RestoreHandler = {
           db.prepare('DELETE FROM agent_teams WHERE agent_id = ?').bind(agentId),
           db.prepare(`INSERT INTO agent_teams (agent_id, team_id, role_in_team, is_primary, joined_at)
                       SELECT ?, t.id, json_extract(j.value, '$.roleInTeam'), json_extract(j.value, '$.isPrimary'), json_extract(j.value, '$.joinedAt')
-                        FROM json_each(?) j JOIN teams t ON t.id = json_extract(j.value, '$.teamId')`)
+                        FROM json_each(?) j JOIN teams t ON t.id = json_extract(j.value, '$.teamId') AND t.deleted_at IS NULL`)
             .bind(agentId, JSON.stringify(value))
         ]
       }
@@ -253,6 +257,43 @@ export const membersUpdate: RestoreHandler = {
       .map(agentId => revalidateWebSocketAccess(env, 'user', agentId)))
     await announceMemberships(env, previousState, replacedState, callerId)
   }
+}
+
+// ─── Teams: see team-release.ts for what a deletion releases ─────────────────
+
+export const teamDelete: RestoreHandler = {
+  buildMutation(db, previousState) {
+    const id = need<number>(previousState, 'id')
+    return [
+      db.prepare('UPDATE teams SET deleted_at = NULL WHERE id = ?').bind(id),
+      ...returnToTeam(db, id, heldMembers(previousState), heldConversations(previousState))
+    ]
+  },
+  getCurrentState: (db, resourceId) => db.prepare('SELECT * FROM teams WHERE id = ?').bind(resourceId).first<State>(),
+  async afterRestore({ env, previousState, callerId }) {
+    const id = need<number>(previousState, 'id')
+    await Promise.all(heldMembers(previousState).map(({ agentId }) => revalidateWebSocketAccess(env, 'user', agentId)))
+    const { conversations } = await readTeamHoldings(env.DB, id)
+    const returned = new Set(heldConversations(previousState).map(c => c.id))
+    await announceTeamConversations(
+      env, conversations.filter(c => returned.has(c.id)), { id, name: String(previousState.name), assigned: true }, callerId
+    )
+  }
+}
+
+// Absent from deletions logged before members and conversations were released
+const heldMembers = (state: State) => (state.members ?? []) as ReleasedMember[]
+const heldConversations = (state: State) => (state.conversations ?? []) as ReleasedConversation[]
+
+/** Undoing a creation records nothing to bring back, so a team in use must be deleted instead. */
+export async function teamInUse(db: D1Database, previousState: State): Promise<string | null> {
+  const { members, conversations } = await readTeamHoldings(db, need<number>(previousState, 'id'))
+  return members.length + conversations.length > 0 ? 'TEAM_IN_USE' : null
+}
+
+export async function assignedTeamDeleted(db: D1Database, previousState: State): Promise<string | null> {
+  const teamId = previousState.assigned_team_id
+  return teamId && !await isLiveTeam(db, teamId) ? 'TEAM_DELETED' : null
 }
 
 // ─── Conversations: close / reopen ───────────────────────────────────────────

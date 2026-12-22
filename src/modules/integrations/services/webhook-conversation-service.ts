@@ -7,6 +7,7 @@ import { conversations, messages } from '@/db/schema';
 import { convertConversation } from '@/utils/drizzle-converters';
 import type { Bindings } from '@/types';
 import { createContextLogger } from '@/utils/logger';
+import { isLiveTeam } from '@/utils/live-team';
 import { nowISO } from '@/utils/timestamp';
 import { DistributedLockService } from '@/services/distributed-lock-service';
 import { isUniqueConstraintError } from '@/utils/unique-constraint';
@@ -100,6 +101,11 @@ export async function findOrCreateConversation(
     : undefined;
 
   log.debug(`Existing conversation found`, { platform: platformLabel, conversationId: conversation ? conversation.id : 'None' });
+
+  // A customer's recorded team can be deleted since: leave the conversation in the shared pool then
+  if (opts?.assignedTeamId && !conversation?.assignedTeamId && !await isLiveTeam(env.DB, opts.assignedTeamId)) {
+    opts = { ...opts, assignedTeamId: null };
+  }
 
   if (!conversation) {
     // Slow path: creation needs distributed lock to prevent duplicates

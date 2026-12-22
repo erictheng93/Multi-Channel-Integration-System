@@ -123,6 +123,8 @@ Write sites that emit reversible logs today:
 | `channel.update` | `src/modules/integrations/handlers/channel-handler.ts` |
 | `auto_reply.rule`, `auto_reply.schedule` | `src/modules/auto-reply/handlers/` |
 
+Deleting a team removes its members and returns its conversations to the shared pool (`teams/services/team-release.ts`); restoring it puts both back, except members deleted and conversations reassigned since. Undoing the creation of a team that is in use is refused (422 `TEAM_IN_USE`).
+
 Undoing a creation retires the record (soft delete, or deactivation for members and channels); it is never erased.
 
 Other keys in the registry have no write site emitting them.

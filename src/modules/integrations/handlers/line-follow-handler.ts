@@ -1,6 +1,7 @@
 // src/modules/integrations/handlers/line-follow-handler.ts
 // LINE follow/unfollow event processing — extracted from line-event-processor.ts
 
+import { isLiveTeam } from '@/utils/live-team';
 import { eq, and, desc, isNull } from 'drizzle-orm';
 import { createDbClient } from '@/db/drizzle-factory';
 import { customers, conversations, teams, messages } from '@/db/schema';
@@ -176,6 +177,11 @@ export async function processLineFollowEvent(env: Bindings, event: LineEvent) {
     } else if (qrTokenResult) {
       assignedTeamId = qrTokenResult.teamId;
       log.info('QR Code tracking succeeded, assigned to team', { assignedTeamId });
+    }
+
+    if (assignedTeamId && !await isLiveTeam(env.DB, assignedTeamId)) {
+      log.info('Recorded team was deleted, leaving the conversation unassigned', { assignedTeamId });
+      assignedTeamId = null;
     }
 
     const teamFindDuration = Date.now() - teamFindStartTime;
