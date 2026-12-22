@@ -557,19 +557,32 @@ export class ReportGeneratorService {
     }
   }
 
+  /** Scalar figures go in the Summary section; every list becomes its own table. */
   private convertToCSV(data: FormattedReportData): string {
-    const lines: string[] = [];
-    lines.push(`Report,${escapeCsvField(data.reportInfo.title)}`);
-    lines.push(`Generated,${escapeCsvField(data.reportInfo.generatedAt)}`);
-    lines.push('');
+    const row = (values: unknown[]) => values.map(escapeCsvField).join(',');
+    const lines = [
+      `Report,${escapeCsvField(data.reportInfo.title)}`,
+      `Generated,${escapeCsvField(data.reportInfo.generatedAt)}`,
+      '',
+      'Summary'
+    ];
+    const tables: string[] = [];
 
-    if (isRecord(data.data) && isRecord(data.data.summary)) {
-      lines.push('Summary');
-      Object.entries(data.data.summary).forEach(([key, value]) => {
-        lines.push(`${escapeCsvField(key)},${escapeCsvField(value)}`);
-      });
+    for (const [key, value] of Object.entries(isRecord(data.data) ? data.data : {})) {
+      if (Array.isArray(value)) {
+        const items = value.filter(isRecord);
+        if (items.length === 0) continue;
+        const headers = Object.keys(items[0]!);
+        tables.push('', key, row(headers), ...items.map(item => row(headers.map(header => item[header]))));
+      } else if (isRecord(value)) {
+        // period and summary; empty maps add nothing
+        lines.push(...Object.entries(value).map(entry => row(entry)));
+      } else {
+        lines.push(row([key, value]));
+      }
     }
 
-    return lines.join('\n');
+    // The BOM makes Excel read the file as UTF-8 (Chinese titles and agent names)
+    return `\uFEFF${[...lines, ...tables].join('\n')}`;
   }
 }
