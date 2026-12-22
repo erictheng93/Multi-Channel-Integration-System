@@ -603,7 +603,11 @@ export function useTeamOperations(): UseTeamOperationsReturn {
     }
 
     try {
-      await teamApi.deleteTeam(team.id)
+      const response = await teamApi.deleteTeam(team.id)
+      if (!response.success) {
+        showError('移除團隊失敗', response.error || '請稍後重試')
+        return
+      }
       // 从列表中移除
       const index = teamStore.teams.findIndex(t => t.id === team.id)
       if (index > -1) {
