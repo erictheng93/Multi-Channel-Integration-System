@@ -99,10 +99,7 @@
               :show-attribution="!continuesGroup(virtualItem.index)"
               :show-meta="!continuesGroup(virtualItem.index + 1)"
               @copy="$emit('messageCopy', $event)"
-              @reply="$emit('messageReply', $event)"
-              @forward="$emit('messageForward', $event)"
               @recall="$emit('messageRecall', $event)"
-              @select="$emit('messageSelect', $event)"
               @retry="handleRetry"
             />
           </Transition>
@@ -159,10 +156,7 @@ const props = withDefaults(defineProps<Props>(), {
 })
 const emit = defineEmits<{
   messageCopy: [message: Message]
-  messageReply: [message: Message]
-  messageForward: [message: Message]
   messageRecall: [message: Message]
-  messageSelect: [message: Message]
   searchClear: []
   loadMore: []
   scroll: [scrollInfo: { scrollTop: number; scrollHeight: number; clientHeight: number }]

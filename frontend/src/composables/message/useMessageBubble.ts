@@ -111,10 +111,7 @@ export function useMessageBubble(
 
   const actionsEmit = {
     copy: (message: Message) => emit.copy(message),
-    reply: (message: Message) => emit.reply(message),
-    forward: (message: Message) => emit.forward(message),
     recall: (message: Message) => emit.recall(message),
-    select: (message: Message) => emit.select(message),
     retry: (messageId: string) => emit.retry(messageId)
   }
 
@@ -124,10 +121,7 @@ export function useMessageBubble(
     handleRightClick,
     toggleActionsMenu,
     copyMessage,
-    replyToMessage,
-    forwardMessage,
     recallMessage,
-    selectMessage,
     handleRetry,
     closeActionsMenu,
     setShowActions
@@ -311,10 +305,7 @@ export function useMessageBubble(
     handleRightClick,
     toggleActionsMenu,
     copyMessage,
-    replyToMessage,
-    forwardMessage,
     recallMessage,
-    selectMessage,
     handleRetry,
     closeActionsMenu,
     setShowActions,

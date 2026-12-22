@@ -8,7 +8,7 @@
  * - Timestamp display
  * - Sender info display
  * - Message status indicators (sending, delivered, failed)
- * - Action buttons (copy, reply, forward, recall)
+ * - Action buttons (copy, recall)
  * - Upload progress display
  * - Props validation and defaults
  */
@@ -71,10 +71,7 @@ vi.mock('@/composables/message', () => {
       handleRightClick: vi.fn(),
       toggleActionsMenu: vi.fn(),
       copyMessage: vi.fn(() => emitters.copy?.({} as Message)),
-      replyToMessage: vi.fn(() => emitters.reply?.({} as Message)),
-      forwardMessage: vi.fn(() => emitters.forward?.({} as Message)),
       recallMessage: vi.fn(() => emitters.recall?.({} as Message)),
-      selectMessage: vi.fn(() => emitters.select?.({} as Message)),
       handleRetry: vi.fn(() => emitters.retry?.('msg-1')),
       handleTouchStart: vi.fn(),
       handleTouchEnd: vi.fn(),
@@ -192,9 +189,7 @@ vi.mock('@/components/icons', () => ({
   FileIcon: { template: '<svg class="file-icon" />' },
   ImageIcon: { template: '<svg class="image-icon" />' },
   CopyIcon: { template: '<svg class="copy-icon" />' },
-  ReplyIcon: { template: '<svg class="reply-icon" />' },
   MoreVerticalIcon: { template: '<svg class="more-icon" />' },
-  ForwardIcon: { template: '<svg class="forward-icon" />' },
   TrashIcon: { template: '<svg class="trash-icon" />' },
 }))
 
@@ -764,7 +759,7 @@ describe('MessageBubble.vue', () => {
     })
 
     it('keeps the hover toolbar minimal: quick copy + a single more-actions entry', async () => {
-      // Reply (and the rest) moved into the popover menu; the hover toolbar
+      // The rest lives in the popover menu; the hover toolbar
       // now only exposes the one-click copy and the ⋯ entry, so it no longer
       // crowds the bubble or intercepts clicks / text selection.
       const wrapper = mountBubble({ senderType: 'customer' })
@@ -774,8 +769,17 @@ describe('MessageBubble.vue', () => {
 
       expect(wrapper.find('.action-btn[title="複製"]').exists()).toBe(true)
       expect(wrapper.find('.action-btn[title="更多操作"]').exists()).toBe(true)
-      // Reply is no longer a hover quick-button.
-      expect(wrapper.find('.action-btn[title="回覆"]').exists()).toBe(false)
+    })
+
+    it('offers only copy (and recall) in the menu: no reply, forward or select', async () => {
+      const wrapper = mountBubble({ senderType: 'customer' })
+      const vm = wrapper.vm as unknown as { showActionsMenu: boolean }
+      vm.showActionsMenu = true
+      await wrapper.vm.$nextTick()
+
+      const items = [...document.body.querySelectorAll('.dropdown-item')].map(el => el.textContent?.trim())
+      expect(items).toEqual(['複製'])
+      wrapper.unmount()
     })
   })
 

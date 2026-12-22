@@ -390,37 +390,12 @@
             </button>
 
             <button
-              v-if="!isOutgoing"
-              class="dropdown-item"
-              @click="replyToMessage"
-            >
-              <ReplyIcon />
-              <span>回覆</span>
-            </button>
-
-            <button
-              class="dropdown-item"
-              @click="forwardMessage"
-            >
-              <ForwardIcon />
-              <span>轉發</span>
-            </button>
-
-            <button
               v-if="isOutgoing && canRecall"
               class="dropdown-item danger"
               @click="recallMessage"
             >
               <TrashIcon />
               <span>撤回</span>
-            </button>
-
-            <button
-              class="dropdown-item"
-              @click="selectMessage"
-            >
-              <CheckIcon />
-              <span>選擇</span>
             </button>
           </div>
         </Teleport>
@@ -590,9 +565,7 @@
     SearchIcon,
     DownloadIcon,
     CopyIcon,
-    ReplyIcon,
     MoreVerticalIcon,
-    ForwardIcon,
     TrashIcon,
   } from '@/components/icons'
 
@@ -621,10 +594,7 @@
     preview: [message: Message]
     'image-error': [message: Message]
     copy: [message: Message]
-    reply: [message: Message]
-    forward: [message: Message]
     recall: [message: Message]
-    select: [message: Message]
     retry: [messageId: string] //  New: Retry failed message
   }>()
 
@@ -678,10 +648,7 @@
 
   const actionsEmit = {
     copy: (message: Message) => emit('copy', message),
-    reply: (message: Message) => emit('reply', message),
-    forward: (message: Message) => emit('forward', message),
     recall: (message: Message) => emit('recall', message),
-    select: (message: Message) => emit('select', message),
     retry: (messageId: string) => emit('retry', messageId),
   }
 
@@ -691,10 +658,7 @@
     handleRightClick,
     toggleActionsMenu,
     copyMessage,
-    replyToMessage,
-    forwardMessage,
     recallMessage,
-    selectMessage,
     handleRetry,
     handleTouchStart,
     handleTouchEnd,
@@ -945,7 +909,7 @@
 
   // Refactored: All action methods moved to useMessageActions composable
   // - handleRightClick(), toggleActionsMenu(), copyMessage()
-  // - replyToMessage(), forwardMessage(), recallMessage(), selectMessage()
+  // - copyMessage(), recallMessage()
   // - handleRetry()
   // - showActions, showActionsMenu state
 

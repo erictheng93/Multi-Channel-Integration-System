@@ -37,10 +37,7 @@ describe('useMessageBubble', () => {
   beforeEach(() => {
     mockEmit = {
       copy: vi.fn(),
-      reply: vi.fn(),
-      forward: vi.fn(),
       recall: vi.fn(),
-      select: vi.fn(),
       retry: vi.fn(),
       preview: vi.fn(),
       'image-load': vi.fn(),
@@ -76,10 +73,7 @@ describe('useMessageBubble', () => {
       const result = useMessageBubble(props, mockEmit)
 
       expect(result.copyMessage).toBeTypeOf('function')
-      expect(result.replyToMessage).toBeTypeOf('function')
-      expect(result.forwardMessage).toBeTypeOf('function')
       expect(result.recallMessage).toBeTypeOf('function')
-      expect(result.selectMessage).toBeTypeOf('function')
       expect(result.handleRetry).toBeTypeOf('function')
     })
   })
@@ -332,7 +326,7 @@ describe('useMessageBubble', () => {
     it('should emit action events correctly', async () => {
       const props = ref({ message: createMessage() })
 
-      const { copyMessage, replyToMessage, forwardMessage } = useMessageBubble(props, mockEmit)
+      const { copyMessage } = useMessageBubble(props, mockEmit)
 
       // Mock clipboard
       Object.assign(navigator, {
@@ -343,12 +337,6 @@ describe('useMessageBubble', () => {
 
       await copyMessage()
       expect(mockEmit.copy).toHaveBeenCalledWith(props.value.message)
-
-      replyToMessage()
-      expect(mockEmit.reply).toHaveBeenCalledWith(props.value.message)
-
-      forwardMessage()
-      expect(mockEmit.forward).toHaveBeenCalledWith(props.value.message)
     })
 
     it('should handle attachment preview with custom emit', () => {

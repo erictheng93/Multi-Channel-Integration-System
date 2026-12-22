@@ -27,10 +27,7 @@ describe('useMessageActions', () => {
   beforeEach(() => {
     mockEmit = {
       copy: vi.fn(),
-      reply: vi.fn(),
-      forward: vi.fn(),
       recall: vi.fn(),
-      select: vi.fn(),
       retry: vi.fn()
     }
   })
@@ -174,32 +171,6 @@ describe('useMessageActions', () => {
     })
   })
 
-  describe('replyToMessage', () => {
-    it('should emit reply event and close menu', () => {
-      const props = ref({ message: createMessage() })
-      const { replyToMessage, showActionsMenu } = useMessageActions(props, mockEmit)
-
-      showActionsMenu.value = true
-      replyToMessage()
-
-      expect(mockEmit.reply).toHaveBeenCalledWith(props.value.message)
-      expect(showActionsMenu.value).toBe(false)
-    })
-  })
-
-  describe('forwardMessage', () => {
-    it('should emit forward event and close menu', () => {
-      const props = ref({ message: createMessage() })
-      const { forwardMessage, showActionsMenu } = useMessageActions(props, mockEmit)
-
-      showActionsMenu.value = true
-      forwardMessage()
-
-      expect(mockEmit.forward).toHaveBeenCalledWith(props.value.message)
-      expect(showActionsMenu.value).toBe(false)
-    })
-  })
-
   describe('recallMessage', () => {
     it('should emit recall event and close menu', () => {
       const props = ref({ message: createMessage() })
@@ -209,19 +180,6 @@ describe('useMessageActions', () => {
       recallMessage()
 
       expect(mockEmit.recall).toHaveBeenCalledWith(props.value.message)
-      expect(showActionsMenu.value).toBe(false)
-    })
-  })
-
-  describe('selectMessage', () => {
-    it('should emit select event and close menu', () => {
-      const props = ref({ message: createMessage() })
-      const { selectMessage, showActionsMenu } = useMessageActions(props, mockEmit)
-
-      showActionsMenu.value = true
-      selectMessage()
-
-      expect(mockEmit.select).toHaveBeenCalledWith(props.value.message)
       expect(showActionsMenu.value).toBe(false)
     })
   })
