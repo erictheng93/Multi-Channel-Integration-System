@@ -1,7 +1,7 @@
 <!--
   GeneralSettingsPage.vue
   The settings home. Signature: today as a 24 hour ribbon in the system's time zone (the time zone select
-  drives it), then the identity form beside the connections, then the parameters in force as a strip.
+  drives it), then the connections beside the parameters in force.
 -->
 
 <template>
@@ -15,12 +15,10 @@
       @update:model-value="(zone) => (controller.settings.general.timezone = zone)"
     />
 
-    <GeneralSettingsForm
-      class="g-form"
-      :settings="controller.settings.general"
-      :saving="controller.saving.value"
-      @save="controller.saveGeneralSettings"
-      @update:settings="(data) => Object.assign(controller.settings.general, data)"
+    <!-- The time zone select in the ribbon belongs to this form; the floating save button submits it -->
+    <form
+      :id="SETTINGS_FORM_ID"
+      @submit.prevent="controller.saveGeneralSettings"
     />
 
     <SettingsGroup
@@ -63,10 +61,7 @@
               stroke-linejoin="round"
               aria-hidden="true"
             ><path d="m9 6 6 6-6 6" /></svg>
-            <span
-              class="adv-value"
-              :class="item.state"
-            >{{ item.value }}</span>
+            <span class="adv-value">{{ item.value }}</span>
             <span class="adv-note">{{ item.note }}</span>
           </router-link>
         </li>
@@ -78,7 +73,6 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, ref } from 'vue'
 import { SETTINGS_CONTROLLER_KEY } from '@/types/system-settings'
-import { GeneralSettingsForm } from '@/components/system-settings'
 import GeneralSettingsOverview from '@/components/system-settings/GeneralSettingsOverview.vue'
 import GeneralDayRibbon from '@/components/system-settings/GeneralDayRibbon.vue'
 import type { RibbonEvent } from '@/components/system-settings/GeneralDayRibbon.vue'
@@ -184,15 +178,12 @@ const advancedRows = computed(() => {
   const a = controller.settings.advanced
   return [
     { label: '訊息可撤回時間', value: a.recallWindowSeconds > 0 ? `${a.recallWindowSeconds} 秒` : '關閉', note: '延遲發送，期間可撤回' },
-    { label: '訊息處理逾時', value: `${Math.round(a.messageTimeout / 1000)} 秒`, note: '處理逾時前的等待時間' },
-    { label: '登入有效期限', value: `${Math.round(a.sessionExpiry / 3600)} 小時`, note: '登入狀態可保持的時間' },
-    { label: '速率限制', value: a.enableRateLimit ? '已開啟' : '已關閉', note: '限制過量請求以保護服務', state: a.enableRateLimit ? 'on' : 'off' },
   ]
 })
 </script>
 
 <style scoped>
-/* bento: the day ribbon on top; the form beside the connections; the parameters in force as a strip */
+/* bento: the day ribbon on top; the connections beside the parameters in force */
 .general {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -201,12 +192,17 @@ const advancedRows = computed(() => {
   min-width: 0;
 }
 
-.g-ribbon,
-.g-adv {
+.g-ribbon {
   grid-column: 1 / -1;
 }
 
-.g-conn {
+/* the form holds no fields of its own, so it must not take a grid cell */
+.general > form {
+  display: none;
+}
+
+.g-conn,
+.g-adv {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
 }
@@ -222,14 +218,9 @@ const advancedRows = computed(() => {
 /* read-only values: one cell each, label over value, every cell opens the advanced page */
 .adv-list {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.adv-list li + li {
-  box-shadow: inset 0.5px 0 0 var(--ui-sep);
 }
 
 .adv-item {
@@ -271,14 +262,6 @@ const advancedRows = computed(() => {
   grid-column: 1 / -1;
 }
 
-.adv-value.on {
-  color: var(--ui-green-ink);
-}
-
-.adv-value.off {
-  color: var(--ui-muted);
-}
-
 .adv-label {
   font-size: 13px;
   font-weight: 600;
@@ -302,25 +285,6 @@ const advancedRows = computed(() => {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .adv-list {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .adv-list li:nth-child(n) {
-    box-shadow: none;
-  }
-
-  .adv-list li:nth-child(2n) {
-    box-shadow: inset 0.5px 0 0 var(--ui-sep);
-  }
-
-  .adv-list li:nth-child(n + 3) {
-    box-shadow: inset 0 0.5px 0 var(--ui-sep);
-  }
-
-  .adv-list li:nth-child(4) {
-    box-shadow: inset 0.5px 0.5px 0 var(--ui-sep);
-  }
 }
 
 @media (max-width: 768px) {

@@ -320,7 +320,7 @@ const FIELD_LABELS: Record<string, string> = {
   day4: '週四',
   day5: '週五',
   day6: '週六',
-  // System settings, in the unit they are stored in
+  // System settings, in the unit they are stored in. Retired keys stay: old activity rows still name them
   'general.systemName': '系統名稱',
   'general.contactEmail': '聯絡信箱',
   'general.timezone': '時區',

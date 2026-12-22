@@ -16,23 +16,13 @@ import type { useSystemSettingsController } from '@/composables/useSystemSetting
  * General system settings
  */
 export interface GeneralSettings {
-  systemName: string
-  contactEmail: string
   timezone: string
-  language: string
 }
 
 /**
  * Advanced system configuration
  */
 export interface AdvancedSettings {
-  messageQueueSize: number
-  messageTimeout: number
-  cacheExpiry: number
-  sessionExpiry: number
-  enableRateLimit: boolean
-  enableLogging: boolean
-  enableMetrics: boolean
   /** 訊息可撤回窗口（秒）：0=關閉（立即發送），允許 0/30/60/120/300 */
   recallWindowSeconds: number
 }
@@ -101,33 +91,6 @@ export interface TabConfig {
 }
 
 // ============================================================================
-// Form Data Types
-// ============================================================================
-
-/**
- * General settings form data
- */
-export interface GeneralSettingsFormData {
-  systemName: string
-  contactEmail: string
-  timezone: string
-  language: string
-}
-
-/**
- * Advanced settings form data
- */
-export interface AdvancedSettingsFormData {
-  messageQueueSize: number
-  messageTimeout: number
-  cacheExpiry: number
-  sessionExpiry: number
-  enableRateLimit: boolean
-  enableLogging: boolean
-  enableMetrics: boolean
-}
-
-// ============================================================================
 // Controller State Types
 // ============================================================================
 
@@ -143,18 +106,6 @@ export interface SystemSettingsState {
   message: string
   messageType: MessageType
   settings: SystemSettings
-}
-
-// ============================================================================
-// Event Payload Types
-// ============================================================================
-
-/**
- * Save settings event payload
- */
-export interface SaveSettingsPayload {
-  type: 'general' | 'advanced'
-  data: GeneralSettingsFormData | AdvancedSettingsFormData
 }
 
 // ============================================================================
