@@ -5,7 +5,6 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
-import type { TestComponentInstance, MockProps } from '@/types/test-types'
 
 // Mock the message API first before importing the component
 vi.mock('@/api/message', () => ({
@@ -78,7 +77,7 @@ describe('MessageInput Component', () => {
     vi.restoreAllMocks()
   })
 
-  const createWrapper = (props: MockProps = {}): VueWrapper<TestComponentInstance> => {
+  const createWrapper = (props: Record<string, unknown> = {}): VueWrapper => {
     return mount(MessageInput, {
       props: {
         conversationId: 'test-conversation-id',

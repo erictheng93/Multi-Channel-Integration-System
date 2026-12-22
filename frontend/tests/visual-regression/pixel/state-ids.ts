@@ -61,20 +61,6 @@ export const VRT_STATES = [
   { id: 'empty-state-loading', group: 'ui', label: 'EmptyState loading spinner' },
   { id: 'empty-state-small', group: 'ui', label: 'EmptyState small padding' },
   { id: 'empty-state-large', group: 'ui', label: 'EmptyState large padding' },
-  { id: 'skeleton-loader-list', group: 'ui', label: 'SkeletonLoader list variant (seeded)' },
-  { id: 'skeleton-loader-grid', group: 'ui', label: 'SkeletonLoader grid variant (seeded)' },
-  { id: 'primary-action-button-default', group: 'ui', label: 'PrimaryActionButton idle' },
-  { id: 'primary-action-button-loading', group: 'ui', label: 'PrimaryActionButton loading' },
-
-  // --- src/components/conversation ---------------------------------------
-  { id: 'typing-indicator-single', group: 'conversation', label: 'TypingIndicator one user' },
-  { id: 'typing-indicator-two', group: 'conversation', label: 'TypingIndicator two users' },
-  { id: 'typing-indicator-overflow', group: 'conversation', label: 'TypingIndicator overflow count' },
-  { id: 'typing-indicator-compact', group: 'conversation', label: 'TypingIndicator compact variant' },
-  { id: 'typing-indicator-idle', group: 'conversation', label: 'TypingIndicator hidden (no users)' },
-  { id: 'quick-assign-actions-default', group: 'conversation', label: 'QuickAssignActions unassigned' },
-  { id: 'quick-assign-actions-compact', group: 'conversation', label: 'QuickAssignActions compact' },
-  { id: 'quick-assign-actions-assigned', group: 'conversation', label: 'QuickAssignActions assigned team pill' },
 
   // --- src/components/conversation-list ----------------------------------
   { id: 'conversation-filters-idle', group: 'conversation-list', label: 'ConversationFilters collapsed, no filters' },

@@ -1,20 +1,11 @@
 // Composables index file
 export { useAuth } from './useAuth'
 export { useError } from './useError'
-export { useModernVue, useModernForm } from './useModernVue'
-export { useAsyncData, useApi, useAsyncList } from './useAsyncData'
-export { useLocalStorage, useLocalStorageObject, useLocalStorageArray } from './useLocalStorage'
 export { useDebounce, useDebouncedFunction } from './useDebounce'
-export { useFilter } from './useFilter'
-export { useSearch, useAdvancedSearch } from './useSearch'
-export { useConversations } from './useConversations'
-export { useTeam } from './useTeam'
-export { useSystem } from './useSystem'
 export { useTokenRefresh } from './useTokenRefresh'
 export { useActivityTracker } from './useActivityTracker'
 export { useFileUpload } from './useFileUpload'
 export { useAccountStatusMonitor } from './useAccountStatusMonitor'
-export { usePrefetch } from './usePrefetch'
 
 // Note: P1-2 composables (useConversationActions, useMessageEventHandlers) removed
 // These can be re-added when integration with existing types is completed

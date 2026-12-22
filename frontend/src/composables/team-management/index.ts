@@ -29,11 +29,6 @@ export {
 } from './useTeamOperations'
 
 export {
-  useQRCodeOperations,
-  type UseQRCodeOperationsReturn
-} from './useQRCodeOperations'
-
-export {
   useTeamStats,
   type UseTeamStatsReturn,
   type TeamStatsData

@@ -42,10 +42,6 @@ vi.mock('@/components/team/TeamMemberCard.vue', () => ({
   },
 }))
 
-vi.mock('@/components/ui/PrimaryActionButton.vue', () => ({
-  default: { name: 'PrimaryActionButton', template: '<div class="primary-action-btn-stub" />', props: ['text', 'icon', 'loading'], emits: ['click'] },
-}))
-
 vi.mock('@/components/ui/SortDropdown.vue', () => ({
   default: {
     name: 'SortDropdown',
@@ -57,7 +53,6 @@ vi.mock('@/components/ui/SortDropdown.vue', () => ({
 
 // Mock all icons — inline stubs because vi.mock is hoisted before variable declarations
 vi.mock('@/components/icons/UsersIcon.vue', () => ({ default: { template: '<span class="icon-stub" />' } }))
-vi.mock('@/components/icons/PlusIcon.vue', () => ({ default: { template: '<span class="icon-stub" />' } }))
 vi.mock('@/components/icons/CheckSquareIcon.vue', () => ({ default: { template: '<span class="icon-stub" />' } }))
 vi.mock('@/components/icons/SquareIcon.vue', () => ({ default: { template: '<span class="icon-stub" />' } }))
 vi.mock('@/components/icons/TrashIcon.vue', () => ({ default: { template: '<span class="icon-stub" />' } }))

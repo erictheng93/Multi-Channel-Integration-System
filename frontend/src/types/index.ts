@@ -21,49 +21,6 @@ export type {
   SendMessageRequest
 } from '@shared/api-types';
 
-// Activity Stream 型別
-export type {
-  Activity,
-  ActivityType,
-  ActivityPriority,
-  ActivityStreamEvent
-} from './activity';
-
-// WebSocket Event 型別
-export type {
-  WebSocketEvent,
-  NewMessageEvent,
-  MessageReadEvent,
-  MessageRecalledEvent,
-  UserConnectedEvent,
-  UserDisconnectedEvent,
-  TypingStartEvent,
-  TypingStopEvent,
-  ConnectionStateEvent,
-  HeartbeatEvent,
-  ErrorEvent,
-  MessageRelatedEvent,
-  PresenceRelatedEvent,
-  ConnectionRelatedEvent,
-  EventPayload
-} from './websocket-events';
-
-export {
-  isNewMessageEvent,
-  isMessageReadEvent,
-  isMessageRecalledEvent,
-  isUserConnectedEvent,
-  isUserDisconnectedEvent,
-  isTypingStartEvent,
-  isTypingStopEvent,
-  isConnectionStateEvent,
-  isHeartbeatEvent,
-  isErrorEvent,
-  isMessageRelatedEvent,
-  isPresenceRelatedEvent,
-  isConnectionRelatedEvent
-} from './websocket-events';
-
 import type { Agent, Platform } from '@shared/types/index';
 
 // 前端專用型別
@@ -218,21 +175,6 @@ export interface SystemSettings {
     messagePreview: boolean;
   };
 }
-
-// 測試相關型別 - 僅在測試環境中使用
-export type {
-  TestComponentInstance,
-  MockApiResponse,
-  MockMessageApi,
-  MockFileApi,
-  MockProps,
-  TestEmits,
-  CreateWrapperFunction,
-  SetupTestFunction,
-  CleanupTestFunction,
-  TestGlobalConfig,
-  FileItem
-} from './test-types'
 
 // WebSocket `customer_updated` 事件 payload（name = 已解析名稱）
 export interface CustomerUpdatedPayload {
