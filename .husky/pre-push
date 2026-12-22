@@ -88,36 +88,42 @@ echo "   (tsc + vue-tsc + eslint + scripts tsc + scripts eslint running concurre
 # Ensure cache dirs exist for incremental tsc/vue-tsc/eslint
 mkdir -p node_modules/.cache frontend/node_modules/.cache
 
-TMPDIR="${TMPDIR:-/tmp}"
-LOG_TSC="$TMPDIR/mcis-prepush-tsc.log"
-LOG_VUETSC="$TMPDIR/mcis-prepush-vuetsc.log"
-LOG_ESLINT="$TMPDIR/mcis-prepush-eslint.log"
-LOG_SCRIPTS="$TMPDIR/mcis-prepush-scripts.log"
-LOG_SCRIPTS_LINT="$TMPDIR/mcis-prepush-scripts-lint.log"
-EXIT_TSC="$TMPDIR/mcis-prepush-tsc.exit"
-EXIT_VUETSC="$TMPDIR/mcis-prepush-vuetsc.exit"
-EXIT_ESLINT="$TMPDIR/mcis-prepush-eslint.exit"
-EXIT_SCRIPTS="$TMPDIR/mcis-prepush-scripts.exit"
-EXIT_SCRIPTS_LINT="$TMPDIR/mcis-prepush-scripts-lint.exit"
+# A private directory per run: other worktrees and sessions must not see these results
+LOGDIR=$(mktemp -d) || exit 1
+trap 'rm -rf "$LOGDIR"' EXIT
+trap 'exit 1' INT TERM
+LOG_TSC="$LOGDIR/tsc.log"
+LOG_VUETSC="$LOGDIR/vuetsc.log"
+LOG_ESLINT="$LOGDIR/eslint.log"
+LOG_SCRIPTS="$LOGDIR/scripts.log"
+LOG_SCRIPTS_LINT="$LOGDIR/scripts-lint.log"
+EXIT_TSC="$LOGDIR/tsc.exit"
+EXIT_VUETSC="$LOGDIR/vuetsc.exit"
+EXIT_ESLINT="$LOGDIR/eslint.exit"
+EXIT_SCRIPTS="$LOGDIR/scripts.exit"
+EXIT_SCRIPTS_LINT="$LOGDIR/scripts-lint.exit"
 
 START=$(date +%s)
 
 # Job 1: Backend TypeScript (incremental via tsBuildInfoFile)
 (
-  bunx tsc --noEmit > "$LOG_TSC" 2>&1
-  echo $? > "$EXIT_TSC"
+  rc=0
+  bunx tsc --noEmit > "$LOG_TSC" 2>&1 || rc=$?
+  echo "$rc" > "$EXIT_TSC"
 ) &
 PID_TSC=$!
 
 # Job 2: Frontend TypeScript (vue-tsc, incremental)
 (
-  cd frontend && bunx vue-tsc --noEmit > "$LOG_VUETSC" 2>&1
-  echo $? > "$EXIT_VUETSC"
+  rc=0
+  cd frontend && bunx vue-tsc --noEmit > "$LOG_VUETSC" 2>&1 || rc=$?
+  echo "$rc" > "$EXIT_VUETSC"
 ) &
 PID_VUETSC=$!
 
 # Job 3: Frontend ESLint (with cache)
 (
+  rc=0
   # --max-warnings 0 mirrors CI's `bun run lint:check`; without it warnings
   # pass locally and only fail in GitHub Actions.
   cd frontend && bunx eslint . \
@@ -125,22 +131,24 @@ PID_VUETSC=$!
     --cache \
     --cache-location node_modules/.cache/eslint/ \
     --cache-strategy content \
-    > "$LOG_ESLINT" 2>&1
-  echo $? > "$EXIT_ESLINT"
+    > "$LOG_ESLINT" 2>&1 || rc=$?
+  echo "$rc" > "$EXIT_ESLINT"
 ) &
 PID_ESLINT=$!
 
 # Job 4: scripts/, database/ TypeScript (tsconfig.scripts.json, incremental, ~1s warm)
 (
-  bunx tsc -p tsconfig.scripts.json --noEmit > "$LOG_SCRIPTS" 2>&1
-  echo $? > "$EXIT_SCRIPTS"
+  rc=0
+  bunx tsc -p tsconfig.scripts.json --noEmit > "$LOG_SCRIPTS" 2>&1 || rc=$?
+  echo "$rc" > "$EXIT_SCRIPTS"
 ) &
 PID_SCRIPTS=$!
 
 # Job 5: scripts/, database/ ESLint (frontend/eslint.scripts.config.js; --max-warnings 0 like CI)
 (
-  bun run lint:scripts > "$LOG_SCRIPTS_LINT" 2>&1
-  echo $? > "$EXIT_SCRIPTS_LINT"
+  rc=0
+  bun run lint:scripts > "$LOG_SCRIPTS_LINT" 2>&1 || rc=$?
+  echo "$rc" > "$EXIT_SCRIPTS_LINT"
 ) &
 PID_SCRIPTS_LINT=$!
 
