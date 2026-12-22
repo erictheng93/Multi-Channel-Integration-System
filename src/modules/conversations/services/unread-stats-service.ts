@@ -3,7 +3,7 @@
 // DEFINITION (unchanged; "unread" is per agent, NOT the team-wide "awaiting" of awaiting_since):
 //   For every conversation visible to the agent:
 //     closed                       -> 0 unread, never manually unread
-//     threshold T                  -> MAX(last agent/system message, this agent's last_read_at,
+//     threshold T                  -> MAX(last agent/system message that is not a broadcast (0080), this agent's last_read_at,
 //                                      conversations.unread_floor_at)    (missing = 1970)
 //     unread messages              -> non-deleted customer messages with created_at > T
 //     manually unread              -> this agent's conversation_read_states.marked_unread_at set
@@ -25,6 +25,7 @@
 
 import { getConversationVisibilitySql, type ConversationVisibilityUser } from '@/services/conversation-visibility';
 import type { RowsReadMeter } from '@/utils/d1-rows-read';
+import { endsUnreadSql } from './message-markers-service';
 import { createContextLogger } from '@/utils/logger';
 
 const log = createContextLogger('UnreadStats');
@@ -95,6 +96,7 @@ const LEGACY_SQL = `
             INNER JOIN visible ON visible.id = message.conversation_id
             WHERE message.sender_type IN ('agent', 'system')
               AND message.deleted_at IS NULL
+              AND ${endsUnreadSql('message')}
             GROUP BY message.conversation_id
           ) AS last_agent ON last_agent.conversation_id = visible.id
         ) AS threshold
