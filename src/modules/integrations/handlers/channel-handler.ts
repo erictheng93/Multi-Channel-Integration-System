@@ -95,7 +95,7 @@ channelHandler.get('/:id/stats', requireIntId(), async (c: Context) => {
   try {
     const user = c.get('user');
     const channelId = getValidatedParam<number>(c, 'id');
-    if (!user || !user.primaryTeamId) {
+    if (!user || (user.role !== 'admin' && !user.primaryTeamId)) {
       return c.json({ error: 'Team ID not found in user context' }, HTTP_STATUS.BAD_REQUEST);
     }
 
@@ -107,7 +107,7 @@ channelHandler.get('/:id/stats', requireIntId(), async (c: Context) => {
     }
 
     // Verify user has access to this channel
-    if (channel.teamId !== user.primaryTeamId) {
+    if (user.role !== 'admin' && channel.teamId !== user.primaryTeamId) {
       return c.json({ error: 'Access denied' }, HTTP_STATUS.FORBIDDEN);
     }
 
@@ -135,7 +135,7 @@ channelHandler.get('/:id/health', requireIntId(), async (c: Context) => {
   try {
     const user = c.get('user');
     const channelId = getValidatedParam<number>(c, 'id');
-    if (!user || !user.primaryTeamId) {
+    if (!user || (user.role !== 'admin' && !user.primaryTeamId)) {
       return c.json({ error: 'Team ID not found in user context' }, HTTP_STATUS.BAD_REQUEST);
     }
 
@@ -147,7 +147,7 @@ channelHandler.get('/:id/health', requireIntId(), async (c: Context) => {
     }
 
     // Verify user has access to this channel
-    if (channel.teamId !== user.primaryTeamId) {
+    if (user.role !== 'admin' && channel.teamId !== user.primaryTeamId) {
       return c.json({ error: 'Access denied' }, HTTP_STATUS.FORBIDDEN);
     }
 
@@ -188,7 +188,7 @@ channelHandler.post('/:id/verify', requireIntId(), async (c: Context) => {
   try {
     const user = c.get('user');
     const channelId = getValidatedParam<number>(c, 'id');
-    if (!user || !user.primaryTeamId) {
+    if (!user || (user.role !== 'admin' && !user.primaryTeamId)) {
       return c.json({ error: 'Team ID not found in user context' }, HTTP_STATUS.BAD_REQUEST);
     }
 
@@ -205,7 +205,7 @@ channelHandler.post('/:id/verify', requireIntId(), async (c: Context) => {
     }
 
     // Verify user has access to this channel
-    if (channel.teamId !== user.primaryTeamId) {
+    if (user.role !== 'admin' && channel.teamId !== user.primaryTeamId) {
       return c.json({ error: 'Access denied' }, HTTP_STATUS.FORBIDDEN);
     }
 
@@ -236,7 +236,7 @@ channelHandler.put('/:id', requireIntId(), async (c: Context) => {
   try {
     const user = c.get('user');
     const channelId = getValidatedParam<number>(c, 'id');
-    if (!user || !user.primaryTeamId) {
+    if (!user || (user.role !== 'admin' && !user.primaryTeamId)) {
       return c.json({ error: 'Team ID not found in user context' }, HTTP_STATUS.BAD_REQUEST);
     }
 
@@ -256,7 +256,7 @@ channelHandler.put('/:id', requireIntId(), async (c: Context) => {
     }
 
     // Verify user has access to this channel
-    if (channel.teamId !== user.primaryTeamId) {
+    if (user.role !== 'admin' && channel.teamId !== user.primaryTeamId) {
       return c.json({ error: 'Access denied' }, HTTP_STATUS.FORBIDDEN);
     }
 
@@ -307,7 +307,7 @@ channelHandler.delete('/:id', requireIntId(), async (c: Context) => {
   try {
     const user = c.get('user');
     const channelId = getValidatedParam<number>(c, 'id');
-    if (!user || !user.primaryTeamId) {
+    if (!user || (user.role !== 'admin' && !user.primaryTeamId)) {
       return c.json({ error: 'Team ID not found in user context' }, HTTP_STATUS.BAD_REQUEST);
     }
 
@@ -327,7 +327,7 @@ channelHandler.delete('/:id', requireIntId(), async (c: Context) => {
     }
 
     // Verify user has access to this channel
-    if (channel.teamId !== user.primaryTeamId) {
+    if (user.role !== 'admin' && channel.teamId !== user.primaryTeamId) {
       return c.json({ error: 'Access denied' }, HTTP_STATUS.FORBIDDEN);
     }
 
