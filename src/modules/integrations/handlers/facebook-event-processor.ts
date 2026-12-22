@@ -186,13 +186,16 @@ export async function processFacebookMessage(env: Bindings, messaging: FacebookM
     })());
 
     // B+C. Media processing + follow-up message_updated broadcast
-    if (mediaData && mediaData.url && messageType !== 'location') {
-      const fbMediaUrl = mediaData.url;
-      const fbMediaTitle = mediaData.title;
+    // Every file of the message; a redelivery that lost the insert race leaves them to the winner.
+    const files = (message.attachments ?? []).filter(a => a.type !== 'location' && a.payload?.url);
+    if (files.length > 0 && !saved.duplicate) {
       const fbMid = message.mid || messageId;
       defer((async () => {
         try {
-          await processFacebookMedia(env, messageId, fbMediaUrl, messageType, fbMid, fbMediaTitle);
+          for (const [index, file] of files.entries()) {
+            const suffix = index > 0 ? `_${index}` : '';
+            await processFacebookMedia(env, messageId, file.payload.url || '', file.type, `${fbMid}${suffix}`, file.payload.title);
+          }
           const broadcastService = new WebSocketBroadcastService(env);
           await broadcastService.broadcastMessageEvent({
             type: 'message_updated',

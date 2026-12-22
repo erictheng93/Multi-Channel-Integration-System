@@ -1,0 +1,73 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { processFacebookMedia, saveMessage, findOrCreateCustomer } = vi.hoisted(() => ({
+  processFacebookMedia: vi.fn(),
+  saveMessage: vi.fn(),
+  findOrCreateCustomer: vi.fn(),
+}));
+
+vi.mock('@/modules/integrations/services/webhook-media-service', () => ({ processFacebookMedia }));
+vi.mock('@/modules/integrations/services/webhook-conversation-service', () => ({
+  findOrCreateConversation: vi.fn(async () => ({ id: 'conv-1', assignedTeamId: null })),
+  isDuplicateMessage: vi.fn(async () => false),
+  notifyNewConversation: vi.fn(),
+  saveMessage,
+}));
+vi.mock('@/modules/integrations/services/webhook-customer-service', () => ({
+  findOrCreateCustomer,
+  triggerBackgroundSyncIfNeeded: vi.fn(),
+}));
+vi.mock('@/services/websocket-broadcast-service', () => ({
+  WebSocketBroadcastService: vi.fn().mockImplementation(function () {
+    return { broadcastNewMessage: vi.fn(), broadcastMessageEvent: vi.fn() };
+  }),
+}));
+vi.mock('@modules/activities', () => ({
+  ActivityService: vi.fn().mockImplementation(function () {
+    return { logActivity: vi.fn() };
+  }),
+}));
+
+import { processFacebookMessage } from '@/modules/integrations/handlers/facebook-event-processor';
+
+const attachment = (type: string, n: number) => ({ type, payload: { url: `https://cdn.example/${n}` } });
+const messaging = {
+  sender: { id: 'fb-user-1' },
+  message: { mid: 'mid-1', attachments: [attachment('image', 1), attachment('image', 2), attachment('video', 3)] },
+} as never;
+
+async function run() {
+  const deferred: Promise<unknown>[] = [];
+  await processFacebookMessage({} as never, messaging, (p) => { deferred.push(p); });
+  await Promise.all(deferred);
+}
+
+describe('processFacebookMessage attachments', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    findOrCreateCustomer.mockResolvedValue({ id: 7, displayName: 'C' });
+    saveMessage.mockResolvedValue('msg-1');
+  });
+
+  it('stores every attachment on the one message', async () => {
+    await run();
+
+    expect(saveMessage).toHaveBeenCalledOnce();
+    expect(processFacebookMedia.mock.calls.map((call) => [call[1], call[2], call[3], call[4]])).toEqual([
+      ['msg-1', 'https://cdn.example/1', 'image', 'mid-1'],
+      ['msg-1', 'https://cdn.example/2', 'image', 'mid-1_1'],
+      ['msg-1', 'https://cdn.example/3', 'video', 'mid-1_2'],
+    ]);
+  });
+
+  it('stores nothing again when a redelivery lost the insert race', async () => {
+    saveMessage.mockImplementation(async (...args: unknown[]) => {
+      (args[9] as { duplicate?: boolean }).duplicate = true;
+      return 'msg-1';
+    });
+
+    await run();
+
+    expect(processFacebookMedia).not.toHaveBeenCalled();
+  });
+});
