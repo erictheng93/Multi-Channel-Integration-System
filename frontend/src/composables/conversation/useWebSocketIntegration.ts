@@ -102,19 +102,16 @@ export function useWebSocketIntegration(
     }
   }
 
-  // FIX: 追蹤前一個連接狀態，用於檢測重連
   let previousConnectionState: ConnectionState = 'disconnected'
-  // FIX: 追蹤是否已經首次連接成功，避免重複觸發
   let hasConnectedOnce = false
+  // The socket was down at some point, so events may have been missed
+  let hadGap = false
 
   /**
    * 處理統一連接狀態變化
    */
   function handleUnifiedStateChange(newState: ConnectionState) {
     log.debug(`Unified connection state changed: ${previousConnectionState} → ${newState}`)
-
-    const wasReconnecting = previousConnectionState === 'reconnecting'
-    const wasConnecting = previousConnectionState === 'connecting'
     previousConnectionState = newState
 
     unifiedConnectionState.value = newState
@@ -123,19 +120,17 @@ export function useWebSocketIntegration(
     // Update state composable
     state.setUnifiedConnected(newState === 'connected')
 
-    // FIX: 重連成功後檢查並同步訊息
-    // 當從 reconnecting 狀態變為 connected 時，觸發訊息同步
-    if (newState === 'connected' && wasReconnecting) {
-      log.info('Reconnected, checking message sync...')
-      triggerMessageSyncAfterReconnection()
-    }
-
-    // FIX: 首次連接成功時，如果 HTTP 訊息為空，重新載入訊息
-    // 解決問題：初始 HTTP 請求因權限失敗 (403) 後，WebSocket 連接成功但訊息未重新載入
-    if (newState === 'connected' && wasConnecting && !hasConnectedOnce) {
+    if (newState === 'connected') {
+      // The server replays nothing, so every later connect has to fetch what was missed.
+      // A clean first connect only fetches when the initial HTTP load left nothing (e.g. 403).
+      if (hasConnectedOnce || hadGap) {
+        triggerMessageSyncAfterReconnection()
+      } else {
+        triggerMessageSyncOnFirstConnection()
+      }
       hasConnectedOnce = true
-      log.info('First connection successful, checking if HTTP messages need refresh...')
-      triggerMessageSyncOnFirstConnection()
+    } else if (newState !== 'connecting') {
+      hadGap = true
     }
   }
 
@@ -161,43 +156,13 @@ export function useWebSocketIntegration(
   }
 
   /**
-   * 重連後觸發訊息同步（基於時間戳的智能同步）
-   *
-   * 舊邏輯：檢查 unifiedMessages.length === 0
-   * 新邏輯：使用 serverLastMessageAt vs clientLastTs 時間戳比較
-   *
-   * 注意：這個方法現在作為 fallback，主要同步由 connection_established 事件驅動
+   * 重連後補抓斷線期間的訊息
    */
   async function triggerMessageSyncAfterReconnection() {
     try {
-      log.debug('Triggering reconnection sync check...')
-
-      // 新邏輯：基於時間戳的同步由 connection_established 事件處理
-      // 這裡作為 fallback，當 connection_established 未觸發時使用
-      const conn = unifiedConnection.value
-      if (!conn) {
-        log.warn('No connection for sync check')
-        return
-      }
-
-      // 檢查 unifiedMessages 是否為空
-      const unifiedMsgCount = conn.messages
-        ? ((conn.messages as unknown) as Ref<Message[]>).value?.length ?? 0
-        : 0
-
-      if (unifiedMsgCount === 0) {
-        // Fallback: 如果 unifiedMessages 為空，使用 HTTP 刷新
-        log.info('Fallback: refreshing via HTTP (unifiedMessages is empty)')
-        await state.refreshMessagesAfterReconnection()
-        log.info('Fallback message sync completed')
-      } else {
-        // 主要同步邏輯：等待 connection_established 事件中的 serverLastMessageAt
-        // 這裡只記錄狀態，實際同步由 handleConnectionEstablished 處理
-        log.debug(`Reconnection sync check passed (${unifiedMsgCount} messages in buffer)`)
-        log.debug('Note: Timestamp-based sync is handled by connection_established event')
-      }
+      await state.refreshMessagesAfterReconnection()
     } catch (error) {
-      log.error('Reconnection sync check failed:', error)
+      log.error('Reconnection sync failed:', error)
     }
   }
 

@@ -188,6 +188,28 @@ export function useCustomerMessages(conversationId: string, options?: CustomerMe
   }
 
   /**
+   * Apply the newest page without dropping what it cannot contain: unsent bubbles,
+   * messages newer than the page, and older history already scrolled into view.
+   */
+  const mergeLatestPage = (page: Message[], pageHasMore: boolean) => {
+    const time = (m: Message) => new Date(m.createdAt).getTime()
+    const sorted = [...page].sort((a, b) => time(a) - time(b))
+    const pageIds = new Set(sorted.map(m => m.id))
+    // No overlap means more than a page arrived meanwhile: keeping old history would leave a hole
+    const overlaps = messages.value.some(m => pageIds.has(m.id))
+    const oldest = sorted[0] ? time(sorted[0]) : 0
+    const last = sorted[sorted.length - 1]
+    const newest = last ? time(last) : 0
+    const kept = messages.value.filter(m => !pageIds.has(m.id) &&
+      (m.id.startsWith('temp-') || time(m) > newest || (overlaps && time(m) < oldest)))
+
+    if (!kept.some(m => time(m) < oldest && !m.id.startsWith('temp-'))) {
+      hasMore.value = pageHasMore
+    }
+    messages.value = [...kept, ...sorted].sort((a, b) => time(a) - time(b))
+  }
+
+  /**
    * 傳統方式：一次性加載所有消息
    */
   const fetchAllMessages = async () => {
@@ -204,10 +226,7 @@ export function useCustomerMessages(conversationId: string, options?: CustomerMe
       const data = await response.json()
 
       if (data.success && data.messages) {
-        messages.value = data.messages.sort((a: Message, b: Message) =>
-          new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-        )
-        hasMore.value = data.hasMore || false
+        mergeLatestPage(data.messages, data.hasMore || false)
 
         frontendLogger.debug(`[useCustomerMessages] Loaded ${messages.value.length} messages`)
 
