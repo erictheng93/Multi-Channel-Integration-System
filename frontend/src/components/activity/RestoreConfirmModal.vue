@@ -23,10 +23,17 @@
 
           <div class="restore-modal__body">
             <p class="restore-modal__description">
-              {{ activity.userName }} 的 {{ activity.action }} 將被還原。
+              將還原{{ getActorName(activity) }}的操作：{{ getActivityDescription(activity) }}
+            </p>
+            <p
+              v-if="error"
+              class="restore-modal__error"
+              role="alert"
+            >
+              {{ error }}
             </p>
 
-            <template v-if="hasConflict">
+            <template v-if="hasConflict && !error">
               <p class="restore-modal__warning">
                 這筆資料在原始操作後已有變更，請確認差異後再覆蓋還原。
               </p>
@@ -45,7 +52,7 @@
                     :key="row.field"
                   >
                     <td class="conflict-table__field">
-                      {{ row.field }}
+                      {{ fieldLabel(row.field) }}
                     </td>
                     <td>{{ formatValue(row.valueAtOriginalAction) }}</td>
                     <td class="value--current">
@@ -67,10 +74,10 @@
               :disabled="loading"
               @click="emit('cancel')"
             >
-              取消
+              {{ error ? '關閉' : '取消' }}
             </button>
             <button
-              v-if="!hasConflict"
+              v-if="!hasConflict && !error"
               class="btn btn-primary btn-sm"
               data-test="restore-confirm"
               :disabled="loading"
@@ -79,7 +86,7 @@
               確認還原
             </button>
             <button
-              v-else
+              v-else-if="!error"
               class="btn btn-primary btn-sm"
               data-test="restore-force"
               :disabled="loading"
@@ -98,12 +105,14 @@
 import { computed } from 'vue'
 import type { ActivityLog } from '@/api/activities'
 import type { MidChange } from './types'
+import { fieldLabel, getActivityDescription, getActorName } from './utils'
 
 const props = defineProps<{
   open: boolean
   activity: ActivityLog
   midChanges: MidChange[] | null
   loading: boolean
+  error?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -114,8 +123,8 @@ const emit = defineEmits<{
 const hasConflict = computed(() => (props.midChanges?.length ?? 0) > 0)
 
 function formatValue(value: unknown): string {
-  if (value === null) {return 'null'}
-  if (value === undefined) {return 'undefined'}
+  if (value === null || value === undefined || value === '') {return '（無）'}
+  if (typeof value === 'boolean') {return value ? '是' : '否'}
   if (typeof value === 'string') {return value}
   return JSON.stringify(value)
 }
@@ -171,7 +180,17 @@ function formatValue(value: unknown): string {
 }
 
 .restore-modal__warning {
-  color: #8E8E93;
+  color: var(--ui-muted);
+}
+
+.restore-modal__error {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--ui-red-soft);
+  color: var(--ui-red-ink);
+  font-size: 14px;
+  line-height: 1.6;
 }
 
 .conflict-table {
@@ -183,7 +202,7 @@ function formatValue(value: unknown): string {
 .conflict-table th {
   padding: 8px 0;
   border-bottom: 1px solid rgb(0 0 0 / 0.06);
-  color: #8E8E93;
+  color: var(--ui-muted);
   font-weight: 500;
   text-align: left;
 }
@@ -200,11 +219,11 @@ function formatValue(value: unknown): string {
 }
 
 .value--current {
-  color: #FF9500;
+  color: var(--ui-orange-ink);
 }
 
 .value--restore {
-  color: #34C759;
+  color: var(--ui-green-ink);
 }
 
 .restore-modal__footer {

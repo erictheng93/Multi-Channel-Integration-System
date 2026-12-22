@@ -293,6 +293,26 @@ const FIELD_LABELS: Record<string, string> = {
   allowPushFallback: '允許改用推播',
   conditions: '條件',
   actions: '回覆內容',
+  force: '強制覆蓋',
+  teams: '所屬團隊',
+  tagIds: '標籤',
+  days: '營業時間',
+  content: '訊息內容',
+  config: '渠道設定',
+  configMetadata: '渠道資訊',
+  color: '顏色',
+  deletedAt: '刪除時間',
+  // Database columns, as restore conflicts report them
+  'display_name': '顯示名稱',
+  'custom_name': '客戶暱稱',
+  'assigned_team_id': '指派團隊',
+  'team_id': '團隊',
+  'is_active': '啟用狀態',
+  'qr_code': 'QR Code',
+  'closed_at': '結案時間',
+  'deleted_at': '刪除時間',
+  'created_by': '建立者',
+  'created_at': '建立時間',
   day0: '週日',
   day1: '週一',
   day2: '週二',
@@ -317,6 +337,11 @@ const FIELD_LABELS: Record<string, string> = {
   'advanced.recallWindowSeconds': '訊息可撤回時間（秒）',
 }
 
+/** Label of a recorded field; restore states prefix member fields with the member id ("<id>:role"). */
+export function fieldLabel(field: string): string {
+  return humanizeKey(field.slice(field.lastIndexOf(':') + 1))
+}
+
 function humanizeKey(key: string): string {
   if (FIELD_LABELS[key]) { return FIELD_LABELS[key] }
   return key
@@ -333,6 +358,11 @@ const DESCRIPTION_FIELDS = new Set([
   'tagName', 'assigneeName', 'fromTeamName', 'toTeamName',
   'previousTeamName', 'customerName', 'updatedAgentName', 'invitedEmail',
   'title', 'channelName', 'ruleName', 'filename',
+])
+
+/** Restore bookkeeping: the restore button and the reason line already say what matters. */
+const RESTORE_FIELDS = new Set([
+  'reversible', 'irreversibleReason', 'restoreHandler', 'previousState', 'newState', 'restorePolicy', 'restoredByActivityId',
 ])
 
 function isIdField(key: string): boolean {
@@ -355,6 +385,16 @@ export function formatActivityDetails(
   _action: string,
 ): DetailEntry[] {
   if (details === null || details === undefined) { return [] }
+
+  const shown = Object.fromEntries(Object.entries(details).filter(([key]) => !RESTORE_FIELDS.has(key)))
+  const reason = details['irreversibleReason']
+  return [
+    ...formatRecordedDetails(shown),
+    ...(typeof reason === 'string' ? [{ key: '無法還原', value: reason, type: 'default' as const }] : []),
+  ]
+}
+
+function formatRecordedDetails(details: Record<string, unknown>): DetailEntry[] {
 
   // MODE 1: Diff view — changes[] array
   if (Array.isArray(details['changes']) && details['changes'].length > 0) {
@@ -455,7 +495,6 @@ const ACTION_TEMPLATES: Record<string, DescriptionResolver> = {
   user_delete: (det, rid) => `刪除用戶${name(det, 'targetName') ? ` ${  name(det, 'targetName')}` : (rid ? ` #${  truncateId(rid)}` : '')}`,
   user_bulk_delete: (det) => `批量刪除 ${det['deletedCount'] ?? det['count'] ?? ''} 位用戶`,
   user_bulk_update: (det) => `批量更新 ${det['updatedCount'] ?? det['count'] ?? ''} 位用戶`,
-  user_restore: (det, rid) => `恢復用戶${name(det, 'targetName') ? ` ${  name(det, 'targetName')}` : (rid ? ` #${  truncateId(rid)}` : '')}`,
 
   // Team
   team_create: (det, rid) => `建立團隊${name(det, 'teamName') ? ` ${  name(det, 'teamName')}` : (rid ? ` #${  truncateId(rid)}` : '')}`,
@@ -516,6 +555,7 @@ const ACTION_TEMPLATES: Record<string, DescriptionResolver> = {
   // Message
   message_send: () => d('發送訊息'),
   message_recall: () => d('撤回訊息'),
+  message_update: () => d('編輯訊息'),
   message_forward: () => d('轉發訊息'),
   message_received: () => d('收到訊息'),
 
@@ -564,6 +604,18 @@ const ACTION_TEMPLATES: Record<string, DescriptionResolver> = {
   },
   tag_bulk_update: () => d('批量更新標籤'),
 
+  // Restore
+  tag_restore: () => d('還原標籤'),
+  customer_restore: () => d('還原客戶資料'),
+  conversation_restore: () => d('還原對話'),
+  team_restore: () => d('還原團隊'),
+  team_member_restore: () => d('還原團隊成員'),
+  user_restore: () => d('還原成員'),
+  settings_restore: () => d('還原系統設定'),
+  integration_restore: () => d('還原渠道'),
+  auto_reply_restore: () => d('還原自動回覆'),
+  message_restore: () => d('還原訊息'),
+
   // Other
   qr_code_generate: () => d('產生 QR Code'),
   delayed_message_schedule: () => d('排程延遲訊息'),
@@ -603,6 +655,7 @@ const ACTION_LABEL_MAP: Record<string, string> = {
   conversation_bulk_assign: '批量對話指派',
   message_send: '訊息發送',
   message_recall: '撤回訊息',
+  message_update: '編輯訊息',
   message_forward: '轉發訊息',
   message_received: '收到訊息',
   user_login: '用戶登入',
@@ -639,6 +692,16 @@ const ACTION_LABEL_MAP: Record<string, string> = {
   auto_reply_schedule_update: '更新營業時間',
   file_delete: '刪除檔案',
   system_backup: '系統備份',
+  tag_restore: '還原標籤',
+  customer_restore: '還原客戶資料',
+  conversation_restore: '還原對話',
+  team_restore: '還原團隊',
+  team_member_restore: '還原團隊成員',
+  user_restore: '還原成員',
+  settings_restore: '還原系統設定',
+  integration_restore: '還原渠道',
+  auto_reply_restore: '還原自動回覆',
+  message_restore: '還原訊息',
   delayed_message_schedule: '排程延遲訊息',
   delayed_message_cancel: '取消延遲訊息',
 }
