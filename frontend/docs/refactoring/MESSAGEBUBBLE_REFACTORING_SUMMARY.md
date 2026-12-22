@@ -561,7 +561,7 @@ npm run lint:check
 npm run type-check
 
 # Deployment
-npm run deploy:pages
+bun run deploy:pages  # run from the repository root
 npm run health:check
 ```
 

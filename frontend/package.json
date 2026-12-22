@@ -21,8 +21,6 @@
     "build": "vue-tsc && vite build",
     "build:pages": "bun run build && bun run copy-pages-config",
     "copy-pages-config": "node scripts/copy-pages-config.js",
-    "deploy:pages": "bun scripts/deploy-to-pages.ts",
-    "deploy:pages-quick": "bun scripts/deploy-to-pages.ts --skip-build",
     "verify:deployment": "node scripts/verify-deployment.cjs production",
     "verify:deployment:dev": "node scripts/verify-deployment.cjs development",
     "preview": "vite preview",

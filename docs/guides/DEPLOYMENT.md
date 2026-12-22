@@ -46,7 +46,6 @@ bun run deploy:pages
 
 - **為什麼不能直接 `wrangler pages deploy`**：Vite 在建置時把 `VITE_*` 寫死進 bundle。若建置時沒有讀到 `VITE_BACKEND_URL`，產出的 bundle 一載入就壞掉（Vue 不會掛載，畫面停在「載入中...」），而 `wrangler pages deploy` 不會發現。第 3 步的檢查就是為了擋下這種 bundle。
 - **`frontend/.env.production` 是必要的，且被 gitignore**（`frontend/.gitignore`）。以 `frontend/.env.production.example` 為範本建立，值與 Cloudflare Pages 後台一致。Pages 後台的環境變數不會進入建置，因為建置在本機執行。
-- `frontend/package.json` 也有一個 `deploy:pages`（`frontend/scripts/deploy-to-pages.ts`），它沒有第 3 步的檢查。請一律在根目錄執行。
 
 ## 同時變更 Worker 與前端時的順序
 
