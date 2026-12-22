@@ -247,6 +247,35 @@ describe('Conversations Store - Background Sync Feature', () => {
     })
   })
 
+  describe('Cross-tab lock', () => {
+    afterEach(() => { vi.mocked(localStorage.getItem).mockReturnValue(null) })
+
+    it('holds back interval polls only, not the reconnect or becoming-visible syncs', async () => {
+      vi.mocked(localStorage.getItem).mockReturnValue(JSON.stringify({ tabId: 'other-tab', updatedAt: Date.now() }))
+      // The factory alone: stores from other tests would also answer visibilitychange
+      const { createBackgroundSync } = await import('@/stores/conversations/backgroundSync')
+      const pollConversations = vi.fn().mockResolvedValue(undefined)
+      const sync = createBackgroundSync({ conversations: ref([]), pollConversations, updateStatsFromConversations: vi.fn() })
+      const setVisibility = (value: string) => {
+        Object.defineProperty(document, 'visibilityState', { value, writable: true })
+        sync.handleVisibilityChange()
+      }
+
+      sync.startBackgroundSync()
+      await vi.advanceTimersByTimeAsync(120000)
+      expect(pollConversations).not.toHaveBeenCalled()
+
+      await sync.triggerReconnectionSync()
+      expect(pollConversations).toHaveBeenCalledTimes(1)
+
+      await vi.advanceTimersByTimeAsync(11000)
+      setVisibility('hidden')
+      setVisibility('visible')
+      expect(pollConversations).toHaveBeenCalledTimes(2)
+      sync.stopBackgroundSync()
+    })
+  })
+
   describe('Cleanup', () => {
     it('should clean up all timers and listeners on cleanup', async () => {
       // Arrange
