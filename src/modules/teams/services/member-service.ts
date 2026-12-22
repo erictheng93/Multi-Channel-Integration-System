@@ -335,6 +335,8 @@ export class MemberService {
   async deleteMember(memberId: string): Promise<boolean> {
     assertNotSystemAgent(memberId);
     const now = nowISO();
+    // Before the write, so a restore never revives sessions from before the deletion
+    if (this.env) await bumpTokensValidAfter(this.env.CACHE, memberId);
     await this.db.batch([
       this.db.update(agents)
         .set({ deletedAt: now, isActive: false, updatedAt: now })
@@ -358,6 +360,13 @@ export class MemberService {
     let purged = 0;
     for (const { id } of expired) {
       try {
+        // Erasing is irreversible: the member may have been restored or added again since the query above
+        const [stillDeleted] = await this.db
+          .select({ id: agents.id })
+          .from(agents)
+          .where(and(eq(agents.id, id), lt(agents.deletedAt, cutoff)))
+          .limit(1);
+        if (!stillDeleted) continue;
         await this.hardDeleteMember(id);
         purged++;
       } catch (error) {

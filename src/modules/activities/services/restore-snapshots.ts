@@ -9,6 +9,7 @@ import { createDbClient } from '@/db/drizzle-factory'
 import { autoReplyRules, autoReplySchedules } from '@/db/schema'
 import { revalidateWebSocketAccess } from '@/services/websocket-access-revocation'
 import { WebSocketBroadcastService } from '@/services/websocket-broadcast-service'
+import type { Bindings } from '@/types'
 import { nowISO } from '@/utils/timestamp'
 import { AWAITING_EXPRESSION } from '@modules/dashboard/services/awaiting-service'
 import { loadRelations, ruleState, scheduleState } from '@modules/auto-reply/services/rule-state'
@@ -171,6 +172,37 @@ export const channelUpdate: RestoreHandler = {
 
 const agentIdsOf = (state: State) => [...new Set(Object.keys(state).map(key => splitMemberKey(key).agentId))]
 
+/** The events the membership endpoints send, one per team joined or left through the restore. */
+async function announceMemberships(env: Bindings, restored: State, replaced: State, changedBy: string) {
+  const teamIds = (value: unknown) => ((value ?? []) as Array<{ teamId: number }>).map(team => team.teamId)
+  const changes = Object.keys(restored).filter(key => splitMemberKey(key).field === 'teams').flatMap(key => {
+    const { agentId } = splitMemberKey(key)
+    const now = teamIds(restored[key])
+    const before = teamIds(replaced[key])
+    return [
+      ...now.filter(id => !before.includes(id)).map(teamId => ({ type: 'added' as const, agentId, teamId })),
+      ...before.filter(id => !now.includes(id)).map(teamId => ({ type: 'removed' as const, agentId, teamId }))
+    ]
+  })
+  if (changes.length === 0) return
+
+  const [teams, agents] = await env.DB.batch<{ id: number | string; name: string; members: number }>([
+    env.DB.prepare(`SELECT t.id, t.name, (SELECT COUNT(*) FROM agent_teams a WHERE a.team_id = t.id) AS members
+                      FROM teams t WHERE t.id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(changes.map(c => c.teamId))),
+    env.DB.prepare('SELECT id, display_name AS name FROM agents WHERE id IN (SELECT value FROM json_each(?))')
+      .bind(JSON.stringify(changes.map(c => c.agentId)))
+  ])
+  const service = new WebSocketBroadcastService(env)
+  await Promise.all(changes.map(({ type, agentId, teamId }) => {
+    const team = teams?.results.find(row => row.id === teamId)
+    return team && service.broadcastTeamMemberEvent({
+      type: type === 'added' ? 'team_member_added' : 'team_member_removed',
+      teamId, teamName: team.name, agentId, agentName: agents?.results.find(row => row.id === agentId)?.name,
+      memberCount: team.members, changedBy
+    })
+  }))
+}
+
 export const membersUpdate: RestoreHandler = {
   // The member endpoints refuse this too: it is what keeps the last admin from locking everyone out
   affectsCallerAccess: (previousState, callerId) =>
@@ -204,11 +236,22 @@ export const membersUpdate: RestoreHandler = {
       `${id}:role` in state && (!state[`${id}:deletedAt`] || `${id}:deletedAt` in recorded)
     return agentIds.every(restorable) ? state : null
   },
-  async afterRestore({ env, previousState }) {
+  async blockedBy(db, previousState) {
+    const emails = Object.entries(previousState).filter(([key]) => splitMemberKey(key).field === 'email')
+    for (const [key, email] of emails) {
+      // Members restored together may be swapping addresses back
+      const owner = await db.prepare('SELECT id FROM agents WHERE email = ? AND id <> ?')
+        .bind(email, splitMemberKey(key).agentId).first<{ id: string }>()
+      if (owner && !(`${owner.id}:email` in previousState)) return 'EMAIL_IN_USE'
+    }
+    return null
+  },
+  async afterRestore({ env, previousState, replacedState, callerId }) {
     const affected = Object.keys(previousState).map(splitMemberKey)
       .filter(({ field }) => field !== 'displayName' && field !== 'email')
     await Promise.all([...new Set(affected.map(({ agentId }) => agentId))]
       .map(agentId => revalidateWebSocketAccess(env, 'user', agentId)))
+    await announceMemberships(env, previousState, replacedState, callerId)
   }
 }
 

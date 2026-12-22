@@ -46,6 +46,14 @@ describe('purging deleted members', () => {
     expect(await purge()).toBe(0)
   })
 
+  it('keeps a member who was added again after the purge started', async () => {
+    db.prepare("UPDATE agents SET deleted_at = ? WHERE id = 'recent'").run(daysAgo(40))
+    // 'recent' is purged first; 'old' comes back meanwhile
+    db.exec("CREATE TRIGGER readd AFTER DELETE ON agents WHEN old.id = 'recent' BEGIN UPDATE agents SET deleted_at = NULL WHERE id = 'old'; END")
+    expect(await purge()).toBe(1)
+    expect(ids()).toEqual(['active', 'old', 'system'])
+  })
+
   it('knows about the references it has to clear', () => {
     expect(REFERENCES.length).toBeGreaterThan(10)
   })

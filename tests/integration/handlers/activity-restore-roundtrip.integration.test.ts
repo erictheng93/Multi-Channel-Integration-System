@@ -283,6 +283,41 @@ describe('restore round trip', () => {
     expect(stubs.revalidated.sort()).toEqual(['user:a1', 'user:a2'])
   })
 
+  it('tells open team pages who joined and left', async () => {
+    await send('POST', '/members/batch-edit', { members: [{ memberId: 'a1', teamChanges: { add: [3], remove: [1] } }] })
+    stubs.events.length = 0
+    expect((await restore(lastActivity().id)).status).toBe(200)
+    const teamEvents = stubs.events.filter(e => e.method === 'broadcastTeamMemberEvent').map(e => e.event)
+    expect(teamEvents).toHaveLength(2)
+    expect(teamEvents).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: 'team_member_added', teamId: 1, teamName: 'Sales', agentId: 'a1', memberCount: 2 }),
+      expect.objectContaining({ type: 'team_member_removed', teamId: 3, teamName: 'Ops', agentId: 'a1', memberCount: 0 })
+    ]))
+  })
+
+  it('still announces the restore when a cache cannot be cleared', async () => {
+    await send('DELETE', '/channels/5')
+    stubs.env.CACHE.delete.mockRejectedValue(new Error('kv down'))
+    stubs.events.length = 0
+    expect((await restore(lastActivity().id)).status).toBe(200)
+    expect(stubs.events.map(e => e.method)).toContain('broadcastResourceRestoredEvent')
+  })
+
+  it('says so when another member now uses the email to restore', async () => {
+    await send('PUT', '/members/a1', { email: 'new@x' })
+    const activity = lastActivity()
+    db.prepare("UPDATE agents SET email = 'a1@x' WHERE id = 'a2'").run()
+    const res = await restore(activity.id, { force: true })
+    expect(res.status).toBe(422)
+    expect(await res.json()).toMatchObject({ code: 'EMAIL_IN_USE' })
+  })
+
+  it('deleting a member revokes their sign-ins, so a restore does not revive them', async () => {
+    const put = vi.spyOn(stubs.env.CACHE, 'put')
+    await send('DELETE', '/members/a1')
+    expect(put).toHaveBeenCalledWith('tokens-valid-after:a1', expect.any(String), expect.any(Object))
+  })
+
   it('clears the caches the original operation clears', async () => {
     const cleared = async (op: () => Promise<Response>) => {
       await op()
