@@ -22,6 +22,7 @@ const handlerMocks = vi.hoisted(() => ({
   broadcastMessageEvent: vi.fn(),
   logActivity: vi.fn(),
   fetch: vi.fn(),
+  notify: vi.fn(),
 }));
 
 function makeSelectChain() {
@@ -132,6 +133,7 @@ function makeEnv(): Bindings {
   return {
     DB: {},
     CACHE: { get: vi.fn(), put: vi.fn(), delete: vi.fn() },
+    CUSTOMER_CONVERSATION_DO: { idFromName: vi.fn((name: string) => name), get: vi.fn(() => ({ fetch: handlerMocks.notify })) },
   } as unknown as Bindings;
 }
 
@@ -201,6 +203,20 @@ describe('conversation message recall handler', () => {
       content: '[This message has been recalled]',
     }));
     expect(handlerMocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it('tells open conversation views that the message was recalled', async () => {
+    handlerMocks.notify.mockResolvedValue(new Response('{}'));
+
+    await recall();
+
+    const request = handlerMocks.notify.mock.calls[0]?.[0] as Request;
+    expect(request.url).toContain('/notify-message-updated');
+    expect(await request.json()).toEqual({
+      conversationId: 'conv-1',
+      messageId: 'msg-1',
+      data: { isRecalled: true, recalledAt: '2026-01-15T12:00:00Z' },
+    });
   });
 
   it('rejects a buffered recall when scheduler cancel says the deadline passed', async () => {
