@@ -490,10 +490,15 @@
             title="发送失败"
           />
           <span
-            v-if="failedReason"
+            v-if="wasRetried"
+            class="failed-reason"
+          >已重新傳送</span>
+          <span
+            v-else-if="failedReason"
             class="failed-reason"
           >{{ failedReason }}</span>
           <button
+            v-if="!wasRetried"
             type="button"
             class="retry-btn"
             title="重新傳送這則訊息"
@@ -946,12 +951,17 @@
 
 // Server-provided send error (stored in metadata.error by handleMessageFailed), e.g. Shopee's 「尚未開通…發訊權限」
 // The conversation-room endpoint returns metadata as a JSON string; the REST list returns an object.
-const failedReason = computed(() => {
+const parsedMetadata = computed((): Record<string, unknown> => {
   const raw = props.message.metadata as unknown
   const meta = typeof raw === 'string' ? (() => { try { return JSON.parse(raw) as unknown } catch { return null } })() : raw
-  const err = meta && typeof meta === 'object' ? (meta as Record<string, unknown>).error : undefined
+  return meta && typeof meta === 'object' ? meta as Record<string, unknown> : {}
+})
+const failedReason = computed(() => {
+  const err = parsedMetadata.value.error
   return typeof err === 'string' ? err : ''
 })
+// Set by the server once a failed message has been resent; it cannot be retried again
+const wasRetried = computed(() => !!parsedMetadata.value.retriedBy)
 </script>
 
 <style scoped>

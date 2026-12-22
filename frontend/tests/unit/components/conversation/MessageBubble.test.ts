@@ -519,6 +519,16 @@ describe('MessageBubble.vue', () => {
       const retryBtn = wrapper.find('.retry-btn')
       expect(retryBtn.exists()).toBe(true)
     })
+
+    it('offers no retry on a failed message that was already resent', () => {
+      const wrapper = mountBubble({
+        senderType: 'agent',
+        deliveryStatus: 'failed',
+        metadata: JSON.stringify({ error: 'x', retriedBy: 'msg-2' }) as unknown as Message['metadata'],
+      })
+      expect(wrapper.find('.retry-btn').exists()).toBe(false)
+      expect(wrapper.find('.failed-reason').text()).toBe('已重新傳送')
+    })
   })
 
   // --------------------------------------------------------------------------

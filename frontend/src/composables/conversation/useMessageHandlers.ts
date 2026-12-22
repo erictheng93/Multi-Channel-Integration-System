@@ -539,7 +539,9 @@ export function useMessageHandlers(
       const response = await state.httpMessages.sendMessageWithAttachments(retryContent, attachmentIds, {
         messageType: attachmentIds.length > 0 ? 'file' : 'text',
         platform: 'line',
-        correlationId
+        correlationId,
+        // A temp- bubble never reached the server, so there is no stored message to replace
+        replacesMessageId: messageId.startsWith('temp-') ? undefined : messageId
       })
       const success = response.success
       const sent = response.message as Message | undefined
@@ -547,7 +549,19 @@ export function useMessageHandlers(
         pendingByCorrelationId.delete(correlationId)
       }
 
-      if (success) {
+      if (response.code === 'MESSAGE_NOT_RETRYABLE') {
+        // Retried from another tab, or an earlier response was lost
+        updateOptimisticMessageStatus(messageId, 'failed')
+        const current = failedMessage.metadata as unknown
+        failedMessage.metadata = {
+          ...(typeof current === 'object' ? current as Record<string, unknown> : {}),
+          retriedBy: true
+        }
+        showError('這則訊息已重新傳送過或無法再重試')
+        await state.refreshMessagesAfterReconnection().catch(refreshError => {
+          console.error('[MessageHandlers] Refresh after refused retry failed:', refreshError)
+        })
+      } else if (success) {
         // The bubble takes the new message's id, outcome and recall window
         if (sent?.id) {
           handleMessageConfirmed({
