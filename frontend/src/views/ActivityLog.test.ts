@@ -115,6 +115,20 @@ describe('ActivityLog restore refresh integration', () => {
     )
   })
 
+  it.each([
+    ['EXPORT_TOO_LARGE', '超過 5,000 筆，請縮小篩選範圍後再匯出'],
+    [undefined, '匯出失敗，請稍後再試'],
+  ])('shows why an export failed (%s)', async (code, message) => {
+    vi.mocked(activitiesApi.export).mockResolvedValue({ success: false, error: 'Export failed', code } as never)
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.find('[aria-label="匯出記錄"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.activity-log__error').text()).toBe(message)
+  })
+
   it('subscribes to activity channel and reloads on resource.restored websocket messages', async () => {
     const ws = useWebSocketStore()
     const subscribeSpy = vi.spyOn(ws, 'subscribe')

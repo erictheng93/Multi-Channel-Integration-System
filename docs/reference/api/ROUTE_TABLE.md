@@ -215,15 +215,16 @@ CORS 預檢（非端點）：全域 CORS 中介層 src/index.ts:47 先攔截所�
 
 | 方法 | 路徑 | 驗證 | 用途 | 呼叫者 | 30 天請求數 | Handler |
 |------|------|------|------|--------|------------:|---------|
-| GET | `/api/activities` | JWT（非 admin 只看自己的紀錄） | 活動紀錄列表 | `activityContracts.list`（frontend/src/api/activities.ts） | 2983 | src/modules/activities/handlers/activity.ts:24 |
+| GET | `/api/activities` | JWT（非 admin 只看自己的紀錄） | 活動紀錄列表 | `activityContracts.list`（frontend/src/api/activities.ts） | 2983 | src/modules/activities/handlers/activity.ts:25 |
 | GET | `/api/activities/overview` | JWT（handler 限 admin） | 活動統計概覽 | `activityContracts.getOverview`（frontend/src/api/activities.ts） | 24 | src/modules/activities/handlers/activity.ts:17 |
-| POST | `/api/activities/:id/restore` | JWT（handler 依目前角色限 admin） | 還原一筆可逆的活動紀錄 | frontend/src/api/activities.ts（useRestoreActivity.ts） | 0 | src/modules/activities/handlers/activity-restore.ts:81 |
+| GET | `/api/activities/export` | JWT（非 admin 只匯出自己的紀錄） | 匯出活動紀錄 CSV | frontend/src/api/activities.ts（`activitiesApi.export`） | — | src/modules/activities/handlers/activity.ts:18 |
+| POST | `/api/activities/:id/restore` | JWT（handler 依目前角色限 admin） | 還原一筆可逆的活動紀錄 | frontend/src/api/activities.ts（useRestoreActivity.ts） | 0 | src/modules/activities/handlers/activity-restore.ts:144 |
 
 中介層（非端點）：
 
 | 方法 | 路徑 | 類型 | 作用 | 註冊位置 |
 |------|------|------|------|----------|
-| ALL | `/api/activities/:id/restore` | `.use()` 中介層 | `jwtAuth` + `requireIntId()` | src/modules/activities/handlers/activity.ts:20 |
+| ALL | `/api/activities/:id/restore` | `.use()` 中介層 | `jwtAuth` + `requireIntId()` | src/modules/activities/handlers/activity.ts:21 |
 
 ## 12. 推播 (broadcasts)
 

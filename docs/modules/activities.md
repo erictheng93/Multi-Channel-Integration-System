@@ -40,6 +40,7 @@
 |---|---|---|---|
 | GET | `/api/activities` | JWT（非 admin 只看自己的紀錄） | 列表 + 篩選 + 分頁 |
 | GET | `/api/activities/overview` | JWT（handler 限 admin） | 總覽 |
+| GET | `/api/activities/export` | JWT（非 admin 只匯出自己的紀錄） | 匯出 CSV，篩選同列表；超過 5,000 筆回 400 `EXPORT_TOO_LARGE`，不截斷 |
 | POST | `/api/activities/:id/restore` | JWT（handler 依目前角色限 admin） | 復原一筆可逆紀錄 |
 
 ## 6. 涉及的 Durable Objects
@@ -70,7 +71,7 @@
 
 - `ActivityCapture` creates reversible activity INSERT statements with `previousState`, `newState`, `restorePolicy`, `restoreHandler`, and `restoredByActivityId` metadata.
 - `RestoreRegistry` (`services/restore-registry.ts`) maps a `details.restoreHandler` key to a `RestoreHandler` with both `buildMutation()` and `getCurrentState()`.
-- `POST /api/activities/:id/restore` performs policy validation, permission checks, expiry checks, idempotency checks, mid-air conflict detection, CAS slot acquisition, D1 batch dispatch, and restore-event broadcast.
+- `POST /api/activities/:id/restore` performs policy validation, permission checks, expiry checks, idempotency checks, mid-air conflict detection, CAS slot acquisition, D1 batch dispatch, and broadcast. The mutation is built before the slot is claimed (an unusable recorded state returns 422 `INVALID_RESTORE_STATE`), and the slot is finalized inside the same batch. Afterwards it sends `resource.restored`, plus the conversation or customer event the original operation sends; a restored assignment also re-checks WebSocket access.
 
 Write sites that emit reversible logs today:
 
@@ -78,7 +79,7 @@ Write sites that emit reversible logs today:
 |---------------------|------|
 | `tag.create`, `tag.update`, `tag.delete` | `src/modules/tags/services/tag-service.ts` |
 | `team.create`, `team.update`, `team.delete` | `src/modules/teams/handlers/team-crud.ts` |
-| `team_member.remove` | `src/modules/teams/services/team-service.ts` |
+| `team_member.remove` | `src/modules/teams/services/team-service.ts` (`removeMember` has no caller today, so nothing emits it) |
 | `conversation.assign`, `conversation.unassign`, `conversation.transfer` | `src/modules/conversations/handlers/conversation-assignment.ts` |
 | `customer.update` | `src/modules/customer/handlers/customer-main.ts` |
 | `agent.update` | `src/modules/auth/handlers/auth-main.ts` |

@@ -120,7 +120,8 @@ export const activitiesApi = {
           : response.status === 404 
           ? 'Export endpoint not found'
           : 'Export failed'
-        return { success: false, error: sanitizedError }
+        const body = (await response.json().catch(() => ({}))) as { code?: string }
+        return { success: false, error: sanitizedError, code: body.code }
       }
 
       const blob = await response.blob()
