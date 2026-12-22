@@ -62,6 +62,8 @@ export function useNotificationController() {
   const notifications = computed(() => store.notifications)
   const stats = computed(() => store.stats)
   const loading = computed(() => store.loading)
+  const loadFailed = computed(() => store.loadFailed)
+  const retryLoad = () => Promise.all([store.fetchNotifications(), store.fetchStats()])
   const loadingMore = computed(() => store.loadingMore)
   const pagination = computed(() => store.pagination)
   const canLoadMore = computed(() => store.canLoadMore)
@@ -164,6 +166,8 @@ export function useNotificationController() {
     notifications,
     stats,
     loading,
+    loadFailed,
+    retryLoad,
     loadingMore,
     pagination,
     canLoadMore,
