@@ -253,18 +253,18 @@ export const reportContracts = {
 
   details: defineApiContract<{ reportId: string }, void, ReportDetails>({
     method: 'GET',
-    path: ({ reportId }) => `/reports/${reportId}`
+    path: ({ reportId }) => `/reports/${encodeURIComponent(reportId)}`
   }),
 
   download: defineApiContract<{ reportId: string }, void, never, ReportDownloadResponse>({
     method: 'GET',
     transport: 'download',
-    path: ({ reportId }) => `/reports/${reportId}/download`
+    path: ({ reportId }) => `/reports/${encodeURIComponent(reportId)}/download`
   }),
 
   delete: defineApiContract<{ reportId: string }, void, void, ReportDeleteResponse>({
     method: 'DELETE',
-    path: ({ reportId }) => `/reports/${reportId}`
+    path: ({ reportId }) => `/reports/${encodeURIComponent(reportId)}`
   }),
 
   stats: defineApiContract<{ timeRange: ReportTimeRange }, void, ReportStatistics>({

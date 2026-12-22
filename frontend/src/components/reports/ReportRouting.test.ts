@@ -23,13 +23,24 @@ import RetentionShelf from './dashboard/RetentionShelf.vue'
 import DashboardHeader from './dashboard/DashboardHeader.vue'
 import { summariseReport } from './reportViewerUtils'
 
+const uuid = '123e4567-e89b-42d3-a456-426614174000'
+
 describe('report routing', () => {
   beforeEach(() => push.mockClear())
 
   it('passes the URL id to the viewer as reportId', () => {
-    const record = router.resolve('/reports/abc').matched.at(-1)!
+    const record = router.resolve(`/reports/${uuid}`).matched.at(-1)!
     const props = record.props.default as (_route: unknown) => Record<string, unknown>
-    expect(props({ params: { id: 'abc' } })).toEqual({ reportId: 'abc' })
+    expect(props({ params: { id: uuid } })).toEqual({ reportId: uuid })
+  })
+
+  it('routes only report ids to the viewer', () => {
+    expect(router.resolve(`/reports/${uuid}`).name).toBe('ReportViewer')
+    expect(router.resolve(`/reports/report_${uuid}`).name).toBe('ReportViewer')
+    for (const path of ['/reports/..%2F..%2Fx', '/reports/schedule', `/reports/${uuid}%2F..`]) {
+      expect(router.resolve(path).name).toBe('NotFound')
+    }
+    expect(router.resolve('/reports/templates').name).toBe('ReportTemplates')
   })
 
   it('navigates from the dashboard instead of emitting to nobody', () => {
