@@ -183,9 +183,6 @@ function createChainableDrizzleMock() {
       }),
     })),
 
-    // ---- BATCH: statements are the already-built chain promises ----
-    batch: vi.fn((statements: Promise<unknown>[]) => Promise.all(statements)),
-
     // ---- RAW SQL (drizzleDb.all(sql.raw(...))) -- no longer reached by
     //      handlers after the 2026-04 refactor, kept for safety in case a
     //      future handler regresses back to sql.raw().
