@@ -740,7 +740,7 @@ describe('useMessageHandlers', () => {
 
       await handlers.retryFailedMessage('retry-1')
 
-      expect(state.httpMessages.sendMessage).toHaveBeenCalledWith('Retry me')
+      expect(state.httpMessages.sendMessageWithAttachments).toHaveBeenCalledWith('Retry me', [], expect.any(Object))
       expect(state.httpMessages.messages.value[0].status).toBe('sent')
       expect(mockShowSuccess).toHaveBeenCalled()
     })
@@ -751,7 +751,7 @@ describe('useMessageHandlers', () => {
 
       await handlers.retryFailedMessage('nonexistent')
 
-      expect(state.httpMessages.sendMessage).not.toHaveBeenCalled()
+      expect(state.httpMessages.sendMessageWithAttachments).not.toHaveBeenCalled()
     })
 
     it('should do nothing if message is not in failed status', async () => {
@@ -761,7 +761,7 @@ describe('useMessageHandlers', () => {
 
       await handlers.retryFailedMessage('not-failed')
 
-      expect(state.httpMessages.sendMessage).not.toHaveBeenCalled()
+      expect(state.httpMessages.sendMessageWithAttachments).not.toHaveBeenCalled()
     })
 
     it('should use retryContent from metadata if available', async () => {
@@ -779,7 +779,7 @@ describe('useMessageHandlers', () => {
 
       await handlers.retryFailedMessage('retry-meta')
 
-      expect(state.httpMessages.sendMessage).toHaveBeenCalledWith('Corrected content')
+      expect(state.httpMessages.sendMessageWithAttachments).toHaveBeenCalledWith('Corrected content', [], expect.any(Object))
     })
 
     it('should retry with attachments and re-upload files', async () => {
@@ -812,7 +812,7 @@ describe('useMessageHandlers', () => {
       expect(state.httpMessages.sendMessageWithAttachments).toHaveBeenCalledWith(
         'With file',
         ['uploaded-1'],
-        { messageType: 'file', platform: 'line' }
+        { messageType: 'file', platform: 'line', correlationId: expect.any(String) }
       )
       expect(mockShowSuccess).toHaveBeenCalled()
     })
@@ -843,7 +843,7 @@ describe('useMessageHandlers', () => {
       expect(mockShowError).toHaveBeenCalled()
     })
 
-    it('should mark as failed if sendMessage returns false', async () => {
+    it('should mark as failed if the send is rejected', async () => {
       const messages = [
         createMessage({
           id: 'retry-send-fail',
@@ -855,7 +855,7 @@ describe('useMessageHandlers', () => {
       ]
       state = createMockState(messages)
       handlers = useMessageHandlers('conv-1', state)
-      ;(state.httpMessages.sendMessage as ReturnType<typeof vi.fn>).mockResolvedValue(false)
+      ;(state.httpMessages.sendMessageWithAttachments as ReturnType<typeof vi.fn>).mockResolvedValue({ success: false })
 
       await handlers.retryFailedMessage('retry-send-fail')
 
@@ -875,7 +875,7 @@ describe('useMessageHandlers', () => {
       ]
       state = createMockState(messages)
       handlers = useMessageHandlers('conv-1', state)
-      ;(state.httpMessages.sendMessage as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('Network'))
+      ;(state.httpMessages.sendMessageWithAttachments as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('Network'))
 
       await handlers.retryFailedMessage('retry-exception')
 

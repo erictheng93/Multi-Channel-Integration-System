@@ -439,7 +439,8 @@ export function useMessageHandlers(
    */
   async function retryFailedMessage(messageId: string) {
     const messageList = state.httpMessages.messages.value
-    const failedMessage = messageList.find(m => m.id === messageId && m.status === 'failed')
+    // Messages from history carry only deliveryStatus
+    const failedMessage = messageList.find(m => m.id === messageId && (m.status ?? m.deliveryStatus) === 'failed')
 
     if (!failedMessage) {
       console.warn('[MessageHandlers] Failed message not found:', messageId)
@@ -449,10 +450,19 @@ export function useMessageHandlers(
     frontendLogger.debug('[MessageHandlers] Retrying failed message:', messageId)
 
     // 從 metadata 獲取重試資料
-    const meta = failedMessage.metadata as Record<string, unknown> | undefined
+    // (history rows hold it as a JSON string, which cannot be written to)
+    const meta = typeof failedMessage.metadata === 'object'
+      ? failedMessage.metadata as Record<string, unknown>
+      : undefined
     const retryContent = (meta?.retryContent as string) || failedMessage.content
     const retryAttachments = (meta?.retryAttachments as RetryAttachment[]) || []
     const hasAttachments = retryAttachments.length > 0
+
+    // A delivery failure keeps no File objects: resending would silently drop the attachments
+    if (!hasAttachments && (failedMessage.file_attachments?.length || failedMessage.messageType === 'file')) {
+      showError('這則訊息含有附件，請重新選擇檔案後傳送')
+      return
+    }
 
     frontendLogger.debug('[MessageHandlers] Retry data:', {
       content: retryContent,
@@ -521,24 +531,36 @@ export function useMessageHandlers(
       // 發送訊息
       updateOptimisticMessageStatus(messageId, 'sending')
 
-      // 使用 httpMessages（customer-conversations API）以支持 WebSocket 廣播
-      let success: boolean
-      if (attachmentIds.length > 0) {
-        const response = await state.httpMessages.sendMessageWithAttachments(
-          retryContent,
-          attachmentIds,
-          {
-            messageType: 'file',
-            platform: 'line'
-          }
-        )
-        success = response.success
-      } else {
-        success = await state.httpMessages.sendMessage(retryContent)
+      // Registered before the request so the new_message echo is recognised as our own
+      const correlationId = `corr-retry-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
+      pendingByCorrelationId.set(correlationId, {
+        tempId: messageId, correlationId, content: retryContent, createdAt: Date.now()
+      })
+      const response = await state.httpMessages.sendMessageWithAttachments(retryContent, attachmentIds, {
+        messageType: attachmentIds.length > 0 ? 'file' : 'text',
+        platform: 'line',
+        correlationId
+      })
+      const success = response.success
+      const sent = response.message as Message | undefined
+      if (!success) {
+        pendingByCorrelationId.delete(correlationId)
       }
 
       if (success) {
-        updateOptimisticMessageStatus(messageId, 'sent')
+        // The bubble takes the new message's id, outcome and recall window
+        if (sent?.id) {
+          handleMessageConfirmed({
+            tempId: messageId,
+            realId: sent.id,
+            correlationId,
+            deliveryStatus: sent.deliveryStatus,
+            recallDeadline: sent.recallDeadline,
+            file_attachments: sent.file_attachments
+          })
+        } else {
+          updateOptimisticMessageStatus(messageId, 'sent')
+        }
         // 清理重試資料
         if (meta) {
           delete meta.retryContent
@@ -547,8 +569,13 @@ export function useMessageHandlers(
           delete meta.uploadProgress
           delete meta.error
         }
-        frontendLogger.debug('[MessageHandlers] Retry successful')
-        showSuccess('訊息重試發送成功')
+        if (sent?.deliveryStatus === 'failed') {
+          showError('訊息重試發送失敗，請再試一次')
+        } else if (sent?.deliveryStatus === 'partial') {
+          showError('訊息僅部分送達，請確認缺漏內容')
+        } else {
+          showSuccess('訊息重試發送成功')
+        }
       } else {
         updateOptimisticMessageStatus(messageId, 'failed')
         if (meta) {
