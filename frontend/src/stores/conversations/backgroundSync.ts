@@ -80,7 +80,9 @@ export function createBackgroundSync(deps: BackgroundSyncDeps) {
       return
     }
 
-    if (!acquireBackgroundSyncLock()) {
+    // The lock only spares duplicate timer polls. After a reconnect or on becoming visible this
+    // tab's own list is stale, whichever tab holds the lock.
+    if (reason === 'interval' && !acquireBackgroundSyncLock()) {
       frontendLogger.debug('[ConversationsStore] Another tab owns background sync, skipping')
       return
     }
