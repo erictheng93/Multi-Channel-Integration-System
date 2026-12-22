@@ -59,6 +59,12 @@ async function withOptimisticAssignment(
 
   error.value = null
 
+  // By id again after every await: the list reorders and is replaced while the request is in flight
+  const writeToList = (row: Conversation) => {
+    const index = conversations.value.findIndex(c => c.id === conversationId)
+    if (index !== -1) { conversations.value[index] = row }
+  }
+
   try {
     // 3. API call
     const response = await apiCall()
@@ -76,10 +82,7 @@ async function withOptimisticAssignment(
       }
 
       if (updatedConv) {
-        if (conversationIndex !== -1) {
-          conversations.value[conversationIndex] = updatedConv
-          frontendLogger.debug(`[ConversationsStore] Updated conversation in list`)
-        }
+        writeToList(updatedConv)
         if (currentConversation.value && currentConversation.value.id === conversationId) {
           currentConversation.value = updatedConv
           frontendLogger.debug(`[ConversationsStore] Updated currentConversation`)
@@ -90,9 +93,7 @@ async function withOptimisticAssignment(
     } else {
       console.error(`[ConversationsStore] Assignment API call failed:`, response.error)
       // 5. Rollback
-      if (originalConversation && conversationIndex !== -1) {
-        conversations.value[conversationIndex] = originalConversation
-      }
+      if (originalConversation) { writeToList(originalConversation) }
       if (currentConversation.value && currentConversation.value.id === conversationId && originalConversation) {
         currentConversation.value = originalConversation
       }
@@ -102,9 +103,7 @@ async function withOptimisticAssignment(
   } catch (err) {
     console.error(`[ConversationsStore] Assignment failed with exception:`, err)
     // 5. Rollback
-    if (originalConversation && conversationIndex !== -1) {
-      conversations.value[conversationIndex] = originalConversation
-    }
+    if (originalConversation) { writeToList(originalConversation) }
     if (currentConversation.value && currentConversation.value.id === conversationId && originalConversation) {
       currentConversation.value = originalConversation
     }
