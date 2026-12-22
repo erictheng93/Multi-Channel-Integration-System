@@ -155,7 +155,10 @@ export async function aggregateMessageRollup(db: D1Database, nowMs: number): Pro
   if (upTo <= current) { return { status: 'up-to-date', watermark: current }; }
 
   const stamp = isoOf(nowMs);
-  const range = 'm.created_at > (SELECT value FROM stats_watermarks WHERE key = ?) AND m.created_at <= ?';
+  // The sender_type list (every type written) is what lets the range seek
+  // idx_messages_sender_type_created_at: no index leads with created_at alone.
+  const range = `m.sender_type IN ('customer', 'agent', 'system')
+    AND m.created_at > (SELECT value FROM stats_watermarks WHERE key = ?) AND m.created_at <= ?`;
 
   await db.batch([
     db.prepare(insertCounts('team', range, true)).bind(ROLLUP_WATERMARK_KEY, upTo),
