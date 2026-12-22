@@ -76,12 +76,28 @@
         <!-- LINE 6-month history retention notice (informational, no DB record) -->
         <HistoryRetentionNotice :platform="conversation?.platform" />
 
+        <!-- A failed load must not read as an empty conversation -->
+        <div
+          v-if="messageLoadFailed"
+          class="load-error"
+          role="alert"
+        >
+          <span>訊息載入失敗，目前看不到完整的對話紀錄</span>
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            @click="retryLoadMessages"
+          >
+            重試
+          </button>
+        </div>
+
         <!-- High Performance Virtual Message List with WebSocket -->
         <div class="messages-container-wrapper">
           <!--  優化的加載狀態：動態骨架屏 with Progressive Loading -->
           <!--  FIX: 骨架屏保持顯示直到滾動完成，確保平滑過渡 -->
           <MessageListSkeleton
-            v-show="!isScrollReady"
+            v-show="!isScrollReady && !(messageLoadFailed && displayedMessages.length === 0)"
             :count="skeletonCount"
             :loading-text="skeletonLoadingText"
             class="skeleton-layer"
@@ -442,6 +458,17 @@ const {
 
 // Extract httpMessages from controller internals
 const httpMessages = _internals.state.httpMessages
+
+const messageLoadFailed = computed(() => httpMessages.loadFailed?.value === true)
+
+async function retryLoadMessages() {
+  try {
+    await _internals.state.loadConversation()
+  } catch (error) {
+    console.error('Failed to reload conversation:', error)
+    showError('無法載入對話，請重新整理頁面')
+  }
+}
 
 // Component refs
 const virtualMessageListRef = ref<VirtualMessageListInstance | null>(null)
@@ -839,6 +866,20 @@ defineExpose({
   visibility: hidden;
   opacity: 0;
   pointer-events: none; /* 防止隱藏時的意外點擊 */
+}
+
+.load-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 8px 16px;
+  padding: 10px 16px;
+  border-radius: 16px;
+  background: var(--ui-red-soft);
+  color: var(--ui-red-ink);
+  font-size: 14px;
 }
 
 .empty-state-wrapper {

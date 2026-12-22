@@ -32,6 +32,9 @@ export function useCustomerMessages(conversationId: string, options?: CustomerMe
   const loadingHistory = ref(false)
   const isLoadingInitial = ref(false) //  初始加載狀態
   const initialLoadComplete = ref(false) //  初始加載是否完成
+  // True until a first fetch succeeds after one has failed: the history on screen is not the history
+  const loadFailed = ref(false)
+  let loadedFromServer = false
   const isHistoryPrepending = ref(false) //  FIX: 標記歷史消息正在前插（用於滾動位置保持）
   const historyPrependCount = ref(0) //  FIX: 前插的歷史消息數量
 
@@ -53,12 +56,12 @@ export function useCustomerMessages(conversationId: string, options?: CustomerMe
   /**
    * 漸進式加載：先加載最近消息，然後加載歷史
    */
-  const fetchMessages = async () => {
+  const fetchMessages = async (): Promise<boolean> => {
     if (enableProgressiveLoading) {
       await fetchProgressively()
-    } else {
-      await fetchAllMessages()
+      return true
     }
+    return fetchAllMessages()
   }
 
   /**
@@ -188,10 +191,33 @@ export function useCustomerMessages(conversationId: string, options?: CustomerMe
   }
 
   /**
+   * Apply the newest page without dropping what it cannot contain: unsent bubbles,
+   * messages newer than the page, and older history already scrolled into view.
+   */
+  const mergeLatestPage = (page: Message[], pageHasMore: boolean) => {
+    const time = (m: Message) => new Date(m.createdAt).getTime()
+    const sorted = [...page].sort((a, b) => time(a) - time(b))
+    const pageIds = new Set(sorted.map(m => m.id))
+    // No overlap means more than a page arrived meanwhile: keeping old history would leave a hole
+    const overlaps = messages.value.some(m => pageIds.has(m.id))
+    const oldest = sorted[0] ? time(sorted[0]) : 0
+    const last = sorted[sorted.length - 1]
+    const newest = last ? time(last) : 0
+    const kept = messages.value.filter(m => !pageIds.has(m.id) &&
+      (m.id.startsWith('temp-') || time(m) > newest || (overlaps && time(m) < oldest)))
+
+    if (!kept.some(m => time(m) < oldest && !m.id.startsWith('temp-'))) {
+      hasMore.value = pageHasMore
+    }
+    messages.value = [...kept, ...sorted].sort((a, b) => time(a) - time(b))
+  }
+
+  /**
    * 傳統方式：一次性加載所有消息
    */
-  const fetchAllMessages = async () => {
+  const fetchAllMessages = async (): Promise<boolean> => {
     loading.value = true
+    let succeeded = false
 
     try {
       const response = await authenticatedFetch(
@@ -204,10 +230,9 @@ export function useCustomerMessages(conversationId: string, options?: CustomerMe
       const data = await response.json()
 
       if (data.success && data.messages) {
-        messages.value = data.messages.sort((a: Message, b: Message) =>
-          new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-        )
-        hasMore.value = data.hasMore || false
+        mergeLatestPage(data.messages, data.hasMore || false)
+        succeeded = true
+        loadedFromServer = true
 
         frontendLogger.debug(`[useCustomerMessages] Loaded ${messages.value.length} messages`)
 
@@ -224,16 +249,16 @@ export function useCustomerMessages(conversationId: string, options?: CustomerMe
     } catch (error) {
       console.error('[useCustomerMessages] Error fetching messages:', error)
     } finally {
+      loadFailed.value = !succeeded && !loadedFromServer
       loading.value = false
     }
+    return succeeded
   }
 
   /**
    * 刷新消息（重新載入最新的）
    */
-  const refreshMessages = async () => {
-    await fetchMessages()
-  }
+  const refreshMessages = async (): Promise<boolean> => fetchMessages()
 
   /**
    * 載入更多歷史消息（分頁）
@@ -466,6 +491,7 @@ export function useCustomerMessages(conversationId: string, options?: CustomerMe
     messages: computed(() => messages.value),
     loading: computed(() => loading.value),
     hasMore,
+    loadFailed: computed(() => loadFailed.value),
     isLoadingInitial: computed(() => isLoadingInitial.value), //  初始加載狀態
     initialLoadComplete: computed(() => initialLoadComplete.value), //  初始加載完成
     loadingHistory: computed(() => loadingHistory.value), //  歷史加載狀態

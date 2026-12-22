@@ -10,7 +10,7 @@ export type ConversationStatus = 'active' | 'pending' | 'in-progress' | 'assigne
 export type MessageType = 'text' | 'image' | 'video' | 'audio' | 'file' | 'location' | 'sticker'
 export type SenderType = 'user' | 'agent' | 'system' | 'customer' // 保留 customer 以支援現有代碼
 // 'buffered' = 撤回窗口內暫存，窗口到期才實際推送平台（可撤回）
-export type DeliveryStatus = 'pending' | 'buffered' | 'sending' | 'sent' | 'delivered' | 'failed'
+export type DeliveryStatus = 'pending' | 'buffered' | 'sending' | 'sent' | 'delivered' | 'failed' | 'partial'
 
 // 時間戳類型
 export type Timestamp = number // Unix timestamp in milliseconds

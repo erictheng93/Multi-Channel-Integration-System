@@ -815,6 +815,19 @@ conversationMessagesHandler.put('/:id/messages/:messageId', jwtAuth, async (c) =
       return c.json({ success: false, error: 'Content cannot be empty' }, HTTP_STATUS.BAD_REQUEST);
     }
 
+    // Authorship is not enough: the sender may have lost access to the conversation since
+    const user = c.get('user');
+    const hasPermission = await PermissionService.checkPermission(
+      user.id,
+      'conversation',
+      'view',
+      { userId: Number(user.id), role: user.role, resourceId: conversationId },
+      c.env.DB
+    );
+    if (!hasPermission) {
+      return c.json({ success: false, error: 'Permission denied' }, HTTP_STATUS.FORBIDDEN);
+    }
+
     const db = createDbClient(c.env.DB);
     const existing = await db
       .select({
@@ -928,8 +941,21 @@ conversationMessagesHandler.delete('/:id/messages/:messageId', jwtAuth, async (c
     const conversationId = c.req.param('id')!;
     const messageId = c.req.param('messageId')!;
     const userPayload = c.get('jwtPayload') as JWTPayload;
-    const db = createDbClient(c.env.DB);
 
+    // Authorship is not enough: the sender may have lost access to the conversation since
+    const user = c.get('user');
+    const hasPermission = await PermissionService.checkPermission(
+      user.id,
+      'conversation',
+      'view',
+      { userId: Number(user.id), role: user.role, resourceId: conversationId },
+      c.env.DB
+    );
+    if (!hasPermission) {
+      return c.json({ success: false, error: 'Permission denied' }, HTTP_STATUS.FORBIDDEN);
+    }
+
+    const db = createDbClient(c.env.DB);
     const existing = await db
       .select({
         id: messages.id,
@@ -1062,6 +1088,26 @@ conversationMessagesHandler.delete('/:id/messages/:messageId', jwtAuth, async (c
       },
       priority: 'high'
     });
+
+    // Open conversation views only hear CustomerConversationDO; the broadcast above never reaches them.
+    try {
+      const doId = c.env.CUSTOMER_CONVERSATION_DO.idFromName(conversationId);
+      const response = await c.env.CUSTOMER_CONVERSATION_DO.get(doId).fetch(
+        new Request('https://customer-conversation-do/notify-message-updated', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ conversationId, messageId, data: { isRecalled: true, recalledAt } })
+        })
+      );
+      if (!response.ok) {
+        log.warn('Recall notify returned non-ok', { messageId, status: response.status });
+      }
+    } catch (error) {
+      log.warn('Recall notify failed', {
+        messageId,
+        error: error instanceof Error ? error.message : String(error)
+      });
+    }
 
     const activityService = new ActivityService(c.env.DB);
     activityService.logActivity({

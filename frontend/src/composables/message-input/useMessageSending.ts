@@ -233,7 +233,10 @@ export function useMessageSending(options: MessageSendingOptions) {
           file_attachments: fileAttachmentsData,
         })
       } else {
-        const errorMsg = (response.error as { message?: string })?.message || '發送失敗'
+        // CustomerMessageDO sends a string; the global error handler sends { message }
+        const errorMsg = (typeof response.error === 'string'
+          ? response.error
+          : (response.error as { message?: string } | undefined)?.message) || '發送失敗'
         options.emit('message-failed', {
           tempId,
           correlationId,

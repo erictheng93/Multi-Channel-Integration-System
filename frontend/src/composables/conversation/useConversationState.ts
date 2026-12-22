@@ -334,7 +334,7 @@ export function useConversationState(
           lastMessageTimestamp.value = new Date(lastMsg.createdAt).toISOString()
           frontendLogger.debug('[useConversationState] Initialized lastMessageTimestamp:', lastMessageTimestamp.value)
         }
-      } else {
+      } else if (!httpMessages.loadFailed?.value) {
         // FIX: 確認真的沒有訊息
         frontendLogger.debug('[useConversationState] No messages found, confirming empty state')
         confirmNoMessages()
@@ -350,7 +350,9 @@ export function useConversationState(
    */
   async function refreshMessages() {
     try {
-      await httpMessages.refreshMessages()
+      if (await httpMessages.refreshMessages() === false) {
+        throw new Error('Failed to load messages')
+      }
       frontendLogger.debug('[useConversationState] Messages refreshed')
     } catch (error) {
       console.error('[useConversationState] Failed to refresh messages:', error)
@@ -371,7 +373,9 @@ export function useConversationState(
 
     try {
       // 1. 重新載入 HTTP 訊息
-      await httpMessages.fetchMessages()
+      if (await httpMessages.fetchMessages() === false) {
+        throw new Error('Failed to load messages')
+      }
 
       // 2. 立即更新 smoothMessages（繞過防抖）
       if (httpMessages.messages.value.length > 0) {
@@ -381,6 +385,7 @@ export function useConversationState(
         frontendLogger.debug(`[useConversationState] Refreshed ${httpMessages.messages.value.length} messages after reconnection (lastMessagesLength updated)`)
       } else {
         frontendLogger.debug('[useConversationState] No messages found after reconnection refresh')
+        confirmNoMessages()
       }
     } catch (error) {
       console.error('[useConversationState] Failed to refresh messages after reconnection:', error)
@@ -452,6 +457,8 @@ export function useConversationState(
     const target = message as Message & Record<string, unknown>
     if (updates.deliveryStatus !== undefined) {
       target.deliveryStatus = updates.deliveryStatus as Message['deliveryStatus']
+      // messageStatus reads `status` first, so a local 'sent'/'buffered' would mask this
+      target.status = target.deliveryStatus
     }
     if (updates.isSent !== undefined) {
       target.isSent = updates.isSent

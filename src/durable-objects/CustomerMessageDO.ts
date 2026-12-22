@@ -514,6 +514,8 @@ export class CustomerMessageDO extends DurableObject<Bindings> {
           // Clients will receive it on next fetch
         }
 
+        // What deliver() recorded; stays at the stored values if it cannot be read back.
+        let deliveryOutcome: Partial<Pick<MessageInsert, 'deliveryStatus' | 'isSent' | 'metadata'>> = {};
         if (deliverAfterInitialBroadcast) {
           // deliver() swallows platform errors internally and marks the row
           // failed, but an exceptional throw (import failure, D1 outage)
@@ -523,6 +525,19 @@ export class CustomerMessageDO extends DurableObject<Bindings> {
             await new MessageDeliveryService(this.env).deliver(messageId);
           } catch (deliveryError) {
             console.error('[CustomerMessageDO] Immediate delivery failed (message stored, will show as pending):', deliveryError);
+          }
+
+          // deliver()'s message_updated reaches the sender while its bubble still has a
+          // temp id, so the response has to carry the outcome (sent / failed / partial).
+          try {
+            const stored = await db
+              .select({ deliveryStatus: messages.deliveryStatus, isSent: messages.isSent, metadata: messages.metadata })
+              .from(messages)
+              .where(eq(messages.id, messageId))
+              .get();
+            if (stored) deliveryOutcome = stored;
+          } catch (readError) {
+            console.error('[CustomerMessageDO] Could not read delivery status back:', readError);
           }
         }
 
@@ -577,7 +592,7 @@ export class CustomerMessageDO extends DurableObject<Bindings> {
         console.log(`[CustomerMessageDO] Returning success response`);
         return c.json({
           success: true,
-          message: createdMessage
+          message: { ...createdMessage, ...deliveryOutcome }
         });
       } catch (error) {
         console.error('[CustomerMessageDO] Error creating message:', error);

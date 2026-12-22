@@ -60,6 +60,8 @@ export interface MessageConfirmedData {
   file_attachments?: FileAttachmentData[]
 }
 
+type ConfirmedStatus = 'buffered' | 'pending' | 'sent' | 'failed' | 'partial'
+
 /**
  * Phase 2: 待處理訊息資訊（用於 Correlation ID 追蹤）
  */
@@ -255,7 +257,26 @@ export function useMessageHandlers(
     // 撤回窗口（ADR-0003）：後端回傳 'buffered' 時訊息尚未推送平台，
     // 必須保留 buffered + recallDeadline 讓氣泡進入可撤回倒數，不可標記為已送達
     const isBufferedConfirm = data.deliveryStatus === 'buffered' && !!data.recallDeadline
-    const confirmedStatus: 'buffered' | 'sent' = isBufferedConfirm ? 'buffered' : 'sent'
+    // 'failed' / 'partial' are what the platform actually did; 'pending' means unknown
+    const reported = data.deliveryStatus
+    const confirmedStatus: ConfirmedStatus = isBufferedConfirm
+      ? 'buffered'
+      : reported === 'failed' || reported === 'partial' || reported === 'pending'
+        ? reported
+        : 'sent'
+
+    // A message_updated that already landed on the real message outranks an unsettled answer
+    const applyConfirmedStatus = (message: Message) => {
+      const settled = message.deliveryStatus === 'failed' || message.deliveryStatus === 'partial'
+      const status = settled && reported !== 'sent'
+        ? message.deliveryStatus as 'failed' | 'partial'
+        : confirmedStatus
+      message.status = status
+      message.deliveryStatus = status
+      if (isBufferedConfirm) {
+        message.recallDeadline = data.recallDeadline
+      }
+    }
 
     // FIX: 轉移標記從 tempId 到 realId
     pendingMessageIds.delete(data.tempId)
@@ -324,11 +345,7 @@ export function useMessageHandlers(
       }
 
       // 確保狀態正確（buffered 訊息保留倒數欄位）
-      existingRealMessage.status = confirmedStatus
-      existingRealMessage.deliveryStatus = confirmedStatus
-      if (isBufferedConfirm) {
-        existingRealMessage.recallDeadline = data.recallDeadline
-      }
+      applyConfirmedStatus(existingRealMessage)
 
       frontendLogger.debug('[MessageHandlers] Race condition resolved - duplicate removed')
     } else if (pendingMessage) {
@@ -338,11 +355,7 @@ export function useMessageHandlers(
       frontendLogger.debug(`[MessageHandlers] Updated message ID: ${data.tempId} -> ${data.realId}`)
 
       // 更新訊息狀態（buffered 訊息保留倒數欄位，不可標記為已送達）
-      pendingMessage.status = confirmedStatus
-      pendingMessage.deliveryStatus = confirmedStatus
-      if (isBufferedConfirm) {
-        pendingMessage.recallDeadline = data.recallDeadline
-      }
+      applyConfirmedStatus(pendingMessage)
 
       // 如果有真實的檔案附件資料，更新它
       if (data.file_attachments && data.file_attachments.length > 0) {
@@ -360,11 +373,7 @@ export function useMessageHandlers(
     } else if (existingRealMessage) {
       // 邊界情況：只有 realId 訊息存在（tempId 可能已被其他機制處理）
       frontendLogger.debug(`[MessageHandlers] Only realId exists, ensuring status is correct`)
-      existingRealMessage.status = confirmedStatus
-      existingRealMessage.deliveryStatus = confirmedStatus
-      if (isBufferedConfirm) {
-        existingRealMessage.recallDeadline = data.recallDeadline
-      }
+      applyConfirmedStatus(existingRealMessage)
 
       if (data.file_attachments && data.file_attachments.length > 0) {
          
@@ -430,7 +439,8 @@ export function useMessageHandlers(
    */
   async function retryFailedMessage(messageId: string) {
     const messageList = state.httpMessages.messages.value
-    const failedMessage = messageList.find(m => m.id === messageId && m.status === 'failed')
+    // Messages from history carry only deliveryStatus
+    const failedMessage = messageList.find(m => m.id === messageId && (m.status ?? m.deliveryStatus) === 'failed')
 
     if (!failedMessage) {
       console.warn('[MessageHandlers] Failed message not found:', messageId)
@@ -440,10 +450,19 @@ export function useMessageHandlers(
     frontendLogger.debug('[MessageHandlers] Retrying failed message:', messageId)
 
     // 從 metadata 獲取重試資料
-    const meta = failedMessage.metadata as Record<string, unknown> | undefined
+    // (history rows hold it as a JSON string, which cannot be written to)
+    const meta = typeof failedMessage.metadata === 'object'
+      ? failedMessage.metadata as Record<string, unknown>
+      : undefined
     const retryContent = (meta?.retryContent as string) || failedMessage.content
     const retryAttachments = (meta?.retryAttachments as RetryAttachment[]) || []
     const hasAttachments = retryAttachments.length > 0
+
+    // A delivery failure keeps no File objects: resending would silently drop the attachments
+    if (!hasAttachments && (failedMessage.file_attachments?.length || failedMessage.messageType === 'file')) {
+      showError('這則訊息含有附件，請重新選擇檔案後傳送')
+      return
+    }
 
     frontendLogger.debug('[MessageHandlers] Retry data:', {
       content: retryContent,
@@ -512,24 +531,36 @@ export function useMessageHandlers(
       // 發送訊息
       updateOptimisticMessageStatus(messageId, 'sending')
 
-      // 使用 httpMessages（customer-conversations API）以支持 WebSocket 廣播
-      let success: boolean
-      if (attachmentIds.length > 0) {
-        const response = await state.httpMessages.sendMessageWithAttachments(
-          retryContent,
-          attachmentIds,
-          {
-            messageType: 'file',
-            platform: 'line'
-          }
-        )
-        success = response.success
-      } else {
-        success = await state.httpMessages.sendMessage(retryContent)
+      // Registered before the request so the new_message echo is recognised as our own
+      const correlationId = `corr-retry-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
+      pendingByCorrelationId.set(correlationId, {
+        tempId: messageId, correlationId, content: retryContent, createdAt: Date.now()
+      })
+      const response = await state.httpMessages.sendMessageWithAttachments(retryContent, attachmentIds, {
+        messageType: attachmentIds.length > 0 ? 'file' : 'text',
+        platform: 'line',
+        correlationId
+      })
+      const success = response.success
+      const sent = response.message as Message | undefined
+      if (!success) {
+        pendingByCorrelationId.delete(correlationId)
       }
 
       if (success) {
-        updateOptimisticMessageStatus(messageId, 'sent')
+        // The bubble takes the new message's id, outcome and recall window
+        if (sent?.id) {
+          handleMessageConfirmed({
+            tempId: messageId,
+            realId: sent.id,
+            correlationId,
+            deliveryStatus: sent.deliveryStatus,
+            recallDeadline: sent.recallDeadline,
+            file_attachments: sent.file_attachments
+          })
+        } else {
+          updateOptimisticMessageStatus(messageId, 'sent')
+        }
         // 清理重試資料
         if (meta) {
           delete meta.retryContent
@@ -538,8 +569,13 @@ export function useMessageHandlers(
           delete meta.uploadProgress
           delete meta.error
         }
-        frontendLogger.debug('[MessageHandlers] Retry successful')
-        showSuccess('訊息重試發送成功')
+        if (sent?.deliveryStatus === 'failed') {
+          showError('訊息重試發送失敗，請再試一次')
+        } else if (sent?.deliveryStatus === 'partial') {
+          showError('訊息僅部分送達，請確認缺漏內容')
+        } else {
+          showSuccess('訊息重試發送成功')
+        }
       } else {
         updateOptimisticMessageStatus(messageId, 'failed')
         if (meta) {
