@@ -101,14 +101,15 @@ export function useConversationActions(
       if (websocket.unifiedConnectionState.value === 'error' ||
           websocket.unifiedConnectionState.value === 'disconnected') {
         frontendLogger.debug('[ConversationActions] Reconnecting WebSocket...')
-        await websocket.reconnect()
+        // The HTTP fetch below does not need the socket
+        await websocket.reconnect().catch(error => {
+          console.error('[ConversationActions] WebSocket reconnect failed:', error)
+        })
       }
 
-      // Priority 2: 如果未連接，使用 HTTP 刷新
-      if (!websocket.unifiedIsConnected.value) {
-        frontendLogger.debug('[ConversationActions] Using HTTP API refresh...')
-        await state.refreshMessages()
-      }
+      // Priority 2: always fetch, a connected socket replays nothing. Applied immediately
+      // because the queued update skips a list whose length did not change.
+      await state.refreshMessagesAfterReconnection()
 
       frontendLogger.debug('[ConversationActions] Messages refreshed')
     } catch (error) {
