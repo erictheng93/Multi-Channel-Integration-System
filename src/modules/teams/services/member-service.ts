@@ -662,7 +662,8 @@ export class MemberService {
           },
           teamChanges: {
             add: currentTeams.map(t => t.teamId),
-            remove: []
+            // Undo removes only the teams this edit newly adds
+            remove: (teamChanges?.add ?? []).filter(id => !currentTeams.some(t => t.teamId === id))
           }
         });
 
