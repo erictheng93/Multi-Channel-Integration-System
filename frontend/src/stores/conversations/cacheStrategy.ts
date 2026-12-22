@@ -4,7 +4,7 @@ import { conversationApi } from '@/api/conversations'
 import { messageApi } from '@/api/message'
 import { conversationCache, cacheManager } from '@/services/cacheManager'
 import { hasConversationChanged } from './helpers'
-import type { ListWindow } from './listMerge'
+import { buildListParams, type ListWindow } from './listMerge'
 import { createLogger } from '@/utils/logger'
 
 const frontendLogger = createLogger('cacheStrategy')
@@ -128,20 +128,10 @@ export function createCacheStrategy(deps: CacheStrategyDeps) {
     try {
       frontendLogger.debug(`[ConversationsStore] ${wasFromCache ? 'Background' : 'Initial'} API call`)
 
-      const cleanFilters: Record<string, unknown> = {}
-      if (cacheFilters.scope) { cleanFilters.scope = cacheFilters.scope }
-      if (cacheFilters.awaiting) { cleanFilters.awaiting = cacheFilters.awaiting }
-      if (cacheFilters.status) { cleanFilters.status = cacheFilters.status }
-      if (cacheFilters.platform) { cleanFilters.platform = cacheFilters.platform }
-      if (cacheFilters.teamId) { cleanFilters.teamId = cacheFilters.teamId }
-      if (cacheFilters.customerName) { cleanFilters.customerName = cacheFilters.customerName }
-      if (cacheFilters.updatedAfter) { cleanFilters.updatedAfter = cacheFilters.updatedAfter }
-      if (cacheFilters.updatedBefore) { cleanFilters.updatedBefore = cacheFilters.updatedBefore }
-
       const response = await conversationApi.list({
         page,
         pageSize: listWindow.requestSize(cacheFilters),
-        ...cleanFilters
+        ...buildListParams(cacheFilters)
       })
 
       if (response.success && response.data) {

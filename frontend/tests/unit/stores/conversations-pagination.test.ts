@@ -112,6 +112,19 @@ describe('conversations store pagination', () => {
     expect(mockList).not.toHaveBeenCalled()
   })
 
+  it('sends every filter on the first load and on a background refresh', async () => {
+    const store = useConversationsStore()
+    const filters = { scope: 'open' as const, unassigned: true, search: 'x', tagIds: [3] }
+    store.setActiveFilters(filters)
+
+    await store.loadWithCache(filters)
+    expect(lastRequest()).toMatchObject(filters)
+
+    mockList.mockClear()
+    await store.triggerReconnectionSync()
+    expect(lastRequest()).toMatchObject(filters)
+  })
+
   it('starts again at page 1 when the filter changes', async () => {
     const store = useConversationsStore()
     await store.fetchConversations({ scope: 'open' })
