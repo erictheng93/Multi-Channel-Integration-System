@@ -78,7 +78,7 @@
             type="password"
             required
             placeholder="請輸入新密碼"
-            minlength="6"
+            minlength="8"
             class="password-input"
           >
           <small class="form-hint">密碼至少需要 6 個字符</small>
@@ -200,7 +200,7 @@ const passwordMismatch = computed(() => {
 })
 
 const isFormValid = computed(() => {
-  return form.newPassword.length >= 6 && 
+  return form.newPassword.length >= 8 && 
          form.confirmPassword && 
          !passwordMismatch.value
 })

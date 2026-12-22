@@ -37,13 +37,13 @@ describe('member edit validation helpers', () => {
   })
 
   it('validates password form and match status consistently', () => {
-    expect(isMemberEditPasswordFormValid({ newPassword: 'secret1', confirmPassword: 'secret1' })).toBe(true)
+    expect(isMemberEditPasswordFormValid({ newPassword: 'secret12', confirmPassword: 'secret12' })).toBe(true)
     expect(getPasswordMatchStatus({ newPassword: '', confirmPassword: '' })).toBe('idle')
-    expect(getPasswordMatchStatus({ newPassword: 'secret1', confirmPassword: 'secret2' })).toBe('mismatch')
-    expect(getPasswordMatchStatus({ newPassword: 'secret1', confirmPassword: 'secret1' })).toBe('match')
+    expect(getPasswordMatchStatus({ newPassword: 'secret12', confirmPassword: 'secret2' })).toBe('mismatch')
+    expect(getPasswordMatchStatus({ newPassword: 'secret12', confirmPassword: 'secret12' })).toBe('match')
 
-    expect(validateMemberEditPasswordForm({ newPassword: '123', confirmPassword: '456' })).toEqual({
-      newPassword: '密碼至少需要 6 個字元',
+    expect(validateMemberEditPasswordForm({ newPassword: 'secret1', confirmPassword: '456' })).toEqual({
+      newPassword: '密碼至少需要 8 個字元',
       confirmPassword: '密碼不一致'
     })
   })
