@@ -13,6 +13,7 @@ export function useAutoReplyController() {
   const preloadStore = usePreloadStore()
   const activeTab = ref<TabName>('rules')
   const loading = ref(true)
+  const loadFailed = ref(false)
   const searchQuery = ref('')
   const filterTriggerType = ref<string>('')
   const filterRuleId = ref<string>('')
@@ -96,6 +97,7 @@ export function useAutoReplyController() {
   // Init
   async function initialize() {
     loading.value = true
+    loadFailed.value = false
     try {
       const teamId = resolveTeamId()
       await Promise.all([
@@ -108,6 +110,7 @@ export function useAutoReplyController() {
       startPolling()
     } catch (err) {
       console.error('Failed to initialize auto-reply:', err)
+      loadFailed.value = true
     } finally {
       loading.value = false
     }
@@ -198,6 +201,7 @@ export function useAutoReplyController() {
   return {
     // State
     loading,
+    loadFailed,
     activeTab,
     searchQuery,
     filterTriggerType,

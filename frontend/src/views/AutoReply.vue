@@ -4,7 +4,7 @@
       <!-- Page Header -->
       <UiPageHead
         title="自動回覆"
-        :subtitle="!loading && headline ? headline : ''"
+        :subtitle="!loading && !loadFailed && headline ? headline : ''"
       >
         <template #actions>
           <button
@@ -26,7 +26,7 @@
             重新整理
           </button>
           <button
-            v-if="!loading && activeTab === 'rules'"
+            v-if="!loading && !loadFailed && activeTab === 'rules'"
             class="btn btn-primary"
             type="button"
             @click="ruleEditor.startCreate()"
@@ -52,6 +52,25 @@
       >
         <LoadingSpinner />
       </div>
+
+      <!-- A failed load is not "no rules yet" -->
+      <UiEmptyState
+        v-else-if="loadFailed"
+        class="ui-card"
+        tone="red"
+        title="無法載入自動回覆設定"
+        description="請檢查網路連線後再試一次。"
+      >
+        <template #action>
+          <button
+            class="btn btn-secondary"
+            type="button"
+            @click="refresh"
+          >
+            重試
+          </button>
+        </template>
+      </UiEmptyState>
 
       <template v-else>
         <!-- Stats -->
@@ -195,6 +214,7 @@ import UiPageHead from '@/components/ui/UiPageHead.vue'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import AppLayout from '@/components/ui/AppLayout.vue'
 import LoadingSpinner from '@/components/ui/LoadingSpinner.vue'
+import UiEmptyState from '@/components/ui/UiEmptyState.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import AutoReplyStats, { type WeekPlan } from '@/components/auto-reply/AutoReplyStats.vue'
 import RuleList from '@/components/auto-reply/RuleList.vue'
@@ -206,6 +226,7 @@ import { useToast } from '@/composables/useToast'
 
 const {
   loading,
+  loadFailed,
   activeTab,
   searchQuery,
   filterTriggerType,
