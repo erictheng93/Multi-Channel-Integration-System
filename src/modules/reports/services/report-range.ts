@@ -10,6 +10,16 @@ const ROLLING_DAYS: Partial<Record<ReportTimeRange, number>> = {
   last_90_days: 90
 };
 
+/** [months per period, periods back] for the calendar options. */
+const CALENDAR: Partial<Record<ReportTimeRange, [number, number]>> = {
+  current_month: [1, 0],
+  last_month: [1, 1],
+  current_quarter: [3, 0],
+  last_quarter: [3, 1],
+  current_year: [12, 0],
+  last_year: [12, 1]
+};
+
 /** Taipei calendar date (YYYY-MM-DD) of a date-only or ISO timestamp input; null if it is not a real date. */
 export function toTaipeiDay(value: string): string | null {
   const match = /^(\d{4}-\d{2}-\d{2})(T\d{2}:\d{2}:\d{2}(\.\d{3})?Z?)?$/.exec(value);
@@ -41,7 +51,19 @@ export function reportDateRange(
     return { startDate: isoOf(dayStartMs(first)), endDate: isoOf(dayStartMs(last) + DAY_MS - 1) };
   }
 
-  const days = ROLLING_DAYS[timeRange] ?? (timeRange === 'current_month' || timeRange === 'last_month' ? 30
-    : timeRange === 'current_quarter' || timeRange === 'last_quarter' ? 90 : 365);
-  return { startDate: isoOf(nowMs - days * DAY_MS), endDate: isoOf(nowMs) };
+  const calendar = CALENDAR[timeRange];
+  if (calendar) {
+    const [months, back] = calendar;
+    const today = new Date(nowMs + TAIPEI_OFFSET_MS);
+    const year = today.getUTCFullYear();
+    const firstMonth = Math.floor(today.getUTCMonth() / months) * months - back * months;
+    // Date.UTC carries negative months into the previous year
+    const monthStartMs = (month: number) => Date.UTC(year, month, 1) - TAIPEI_OFFSET_MS;
+    return {
+      startDate: isoOf(monthStartMs(firstMonth)),
+      endDate: isoOf(back === 0 ? nowMs : monthStartMs(firstMonth + months) - 1)
+    };
+  }
+
+  return { startDate: isoOf(nowMs - (ROLLING_DAYS[timeRange] ?? 30) * DAY_MS), endDate: isoOf(nowMs) };
 }
