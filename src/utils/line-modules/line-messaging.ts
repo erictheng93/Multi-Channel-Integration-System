@@ -180,6 +180,9 @@ export async function multicastLineMessage(
   // 執行每個批次
   for (let batchIndex = 0; batchIndex < batches.length; batchIndex++) {
     const batch = batches[batchIndex];
+    // One key per batch, reused on every attempt: if LINE accepted an earlier attempt whose
+    // response was lost, it answers 409 instead of delivering (and billing) the batch again.
+    const retryKey = crypto.randomUUID();
     let retryCount = 0;
     let batchSuccess = false;
 
@@ -196,32 +199,24 @@ export async function multicastLineMessage(
           headers: {
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${accessToken}`,
+            'X-Line-Retry-Key': retryKey,
           },
           body: JSON.stringify(multicastRequest),
         });
 
         apiCalls++;
 
-        if (response.ok) {
+        if (response.ok || response.status === 409) {
           successCount += batch.length;
           batchSuccess = true;
-          log.info('LINE Multicast batch sent successfully', { batchIndex: batchIndex + 1, totalBatches: batches.length, userCount: batch.length });
+          log.info('LINE Multicast batch sent successfully', { batchIndex: batchIndex + 1, totalBatches: batches.length, userCount: batch.length, status: response.status });
         } else {
+          // errorText carries LINE's message and, for 400, the per-field details.
           const errorText = await response.text();
           log.error('LINE Multicast batch failed', { batchIndex: batchIndex + 1, status: response.status, errorText });
 
-          // 如果是 400 錯誤，可能是部分用戶 ID 無效
-          if (response.status === 400) {
-            // 嘗試解析錯誤以找出無效的用戶 ID
-            try {
-              const errorJson = JSON.parse(errorText);
-              if (errorJson.details) {
-                log.error('LINE Multicast error details', { details: errorJson.details });
-              }
-            } catch {
-              // 忽略 JSON 解析錯誤
-            }
-          }
+          // A 4xx (including 429: rate limit or monthly quota) will not change on an immediate retry.
+          if (response.status < 500) break;
 
           retryCount++;
           if (retryCount <= maxRetries && retryOnFail) {
