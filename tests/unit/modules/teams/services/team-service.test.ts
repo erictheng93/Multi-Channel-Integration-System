@@ -16,7 +16,6 @@ vi.mock('drizzle-orm', () => ({
   like: (...args: any[]) => ({ type: 'like', args }),
   count: (...args: any[]) => ({ type: 'count', args }),
   inArray: (...args: any[]) => ({ type: 'inArray', args }),
-  isNull: (...args: any[]) => ({ type: 'isNull', args }),
   sql: Object.assign((..._args: any[]) => ({ type: 'sql', as: () => ({ type: 'sql_alias' }) }), {
     raw: (..._args: any[]) => ({ type: 'sql_raw' }),
   }),
