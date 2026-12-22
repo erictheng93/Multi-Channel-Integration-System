@@ -119,12 +119,6 @@ vi.mock('@/services/websocket-broadcast-service', () => ({
   }),
 }));
 
-vi.mock('@/workers/latest-message-worker', () => ({
-  LatestMessageJobQueue: vi.fn().mockImplementation(() => ({
-    updateLatestMessage: vi.fn().mockResolvedValue(undefined),
-  })),
-}));
-
 import {
   findOrCreateConversation,
   notifyNewConversation,
@@ -562,27 +556,6 @@ describe('webhook-conversation-service', () => {
           platformMessageId: null,
         })
       );
-    });
-
-    it('does not call the latest-message coordinator (its cache has no readers)', async () => {
-      const { LatestMessageJobQueue } = await import(
-        '@/workers/latest-message-worker'
-      );
-      vi.mocked(LatestMessageJobQueue).mockClear();
-
-      await saveMessage(
-        mockEnv,
-        'conv-1',
-        1,
-        'Hello',
-        'text',
-        'msg-1',
-        null,
-        null,
-        'line'
-      );
-
-      expect(LatestMessageJobQueue).not.toHaveBeenCalled();
     });
 
     it('should update conversation timestamps only after message insert succeeds', async () => {

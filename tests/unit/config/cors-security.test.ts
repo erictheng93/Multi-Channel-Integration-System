@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEVELOPMENT_ORIGINS, getAllowedOrigins, isOriginAllowed } from '@/config/cors'
 import { getSecurityConfig, getSecurityHeaders } from '@/config/security'
-import { DEVELOPMENT_LOCALHOST_URLS } from '@/config/environment'
-import { getCorsOrigins } from '@/utils/environment'
 
 describe('CORS development origins', () => {
   it('allows the default Vite dev server on localhost:5173', () => {
@@ -20,8 +18,6 @@ describe('CORS development origins', () => {
     const expected = [...DEVELOPMENT_ORIGINS]
 
     expect(getSecurityConfig('development').cors.allowedOrigins).toEqual(expected)
-    expect([...DEVELOPMENT_LOCALHOST_URLS]).toEqual(expected)
-    expect(getCorsOrigins({ ENVIRONMENT: 'development' })).toEqual(expected)
   })
 })
 

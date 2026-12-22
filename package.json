@@ -71,7 +71,6 @@
     "hash": "bun scripts/generate-hash.ts",
     "hash:batch": "bun scripts/generate-hash.ts batch",
     "sync:db:structure": "bun scripts/sync-database.ts --schema-only",
-    "monitor:start": "bun src/monitoring/performance-monitor.ts",
     "monitor:phase1.4": "bun scripts/monitoring/queue-monitor-phase1-4.ts",
     "monitor:phase1.4:status": "tail -f QUEUE_MONITORING_PHASE1_4_*.md",
     "dashboard": "echo 'Dashboard available at http://localhost:8787/dashboard'",
