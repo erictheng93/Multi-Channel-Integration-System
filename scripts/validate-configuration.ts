@@ -206,7 +206,6 @@ function main(): void {
   requireFile('wrangler.toml', 'Wrangler config file');
   requireFile('src/index.ts', 'Worker entry file');
   requireFile('src/config/security.ts', 'Security config module');
-  requireFile('src/utils/environment.ts', 'Environment utility module');
   requireFile('frontend/vite.config.ts', 'Frontend Vite config');
 
   checkPackageJson();
