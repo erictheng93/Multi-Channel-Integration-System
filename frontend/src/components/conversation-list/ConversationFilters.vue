@@ -368,7 +368,7 @@
           <div class="panel-field">
             <label class="field-label">開始日期</label>
             <input
-              :value="filters.updatedAfter ? filters.updatedAfter.substring(0, 10) : ''"
+              :value="toDateInput(filters.updatedAfter)"
               type="date"
               class="field-input"
               @change="onDateChange('updatedAfter', ($event.target as HTMLInputElement).value)"
@@ -377,7 +377,7 @@
           <div class="panel-field">
             <label class="field-label">結束日期</label>
             <input
-              :value="filters.updatedBefore ? filters.updatedBefore.substring(0, 10) : ''"
+              :value="toDateInput(filters.updatedBefore)"
               type="date"
               class="field-input"
               @change="onDateChange('updatedBefore', ($event.target as HTMLInputElement).value)"
@@ -595,6 +595,14 @@ function applyTimePreset(preset: { label: string; daysAgo: number }) {
     emit('update:filter', 'updatedAfter', daysAgo.toISOString())
   }
   emit('update:filter', 'updatedBefore', undefined)
+}
+
+// The stored value is a UTC instant built from local midnight; show the local day again
+function toDateInput(iso?: string): string {
+  if (!iso) {return ''}
+  const d = new Date(iso)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
 function onDateChange(key: 'updatedAfter' | 'updatedBefore', value: string) {
