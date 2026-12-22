@@ -332,6 +332,7 @@
         :html="processedMessageContent"
         class="message-text"
       />
+      <!-- Always rendered so Tab reaches it; CSS keeps it invisible until hover or keyboard focus -->
       <!--
         Message Actions: a minimal hover toolbar (one-click 複製 + a single
         ⋯ entry) plus a popover menu. The menu opens via the ⋯ button, a
@@ -339,10 +340,9 @@
         toolbar no longer needs to crowd the bubble with every action.
       -->
       <div
-        v-if="showActions || showActionsMenu"
         ref="actionsEl"
         class="message-actions"
-        :class="{ 'actions-outgoing': isOutgoing }"
+        :class="{ 'actions-outgoing': isOutgoing, 'is-visible': showActions || showActionsMenu }"
       >
         <!-- Quick action: one-click copy (kept for frequency) -->
         <button
@@ -355,9 +355,10 @@
 
         <!-- Entry point: open the full actions menu -->
         <button
+          ref="menuTriggerEl"
           class="action-btn"
           title="更多操作"
-          @click.stop="toggleActionsMenu"
+          @click.stop="handleMenuTrigger"
         >
           <MoreVerticalIcon />
         </button>
@@ -380,6 +381,8 @@
               visibility: menuPositioned ? 'visible' : 'hidden',
             }"
             @click.stop
+            @keydown.esc.stop.prevent="showActionsMenu = false"
+            @keydown.tab="showActionsMenu = false"
           >
             <button
               class="dropdown-item"
@@ -703,6 +706,15 @@
   const menuTop = ref(0)
   const menuLeft = ref(0)
   const menuPositioned = ref(false)
+  const menuTriggerEl = ref<HTMLButtonElement | null>(null)
+  let focusMenuOnOpen = false
+
+  // The menu sits at the end of <body>, out of Tab order: a keyboard activation
+  // (click without a pointer, detail 0) takes focus into it.
+  const handleMenuTrigger = (event: MouseEvent) => {
+    focusMenuOnOpen = event.detail === 0
+    toggleActionsMenu()
+  }
 
   // Place the floating menu next to its toolbar anchor: aligned to the inner
   // side of the column, flipping above when there is no room below. Computed
@@ -740,7 +752,14 @@
   watch(showActionsMenu, (open) => {
     if (open) {
       menuPositioned.value = false
-      nextTick(positionMenu)
+      nextTick(async () => {
+        positionMenu()
+        if (focusMenuOnOpen) {
+          focusMenuOnOpen = false
+          await nextTick()
+          menuEl.value?.querySelector('button')?.focus()
+        }
+      })
 
       const close = () => {
         showActionsMenu.value = false
@@ -757,6 +776,10 @@
         window.removeEventListener('resize', close)
       }
     } else {
+      // Runs before the menu is removed, so focus can still be handed back to its trigger
+      if (menuEl.value?.contains(document.activeElement)) {
+        menuTriggerEl.value?.focus()
+      }
       menuPositioned.value = false
       teardownMenu?.()
       teardownMenu = null
