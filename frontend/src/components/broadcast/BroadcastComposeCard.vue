@@ -244,7 +244,12 @@
     preview: [input: BroadcastPreviewRequest]
     // The parent calls onCreateSettled once the create request ends: true when the broadcast
     // exists and references the uploads, false when it was not created.
-    send: [input: CreateBroadcastRequest, onCreateSettled: (_created: boolean) => void]
+    // It calls onSent once the broadcast has gone out, which clears the form.
+    send: [
+      input: CreateBroadcastRequest,
+      onCreateSettled: (_created: boolean) => void,
+      onSent: () => void,
+    ]
     // Live draft for the LINE preview card (text + object URLs of the picked images, in order)
     draft: [value: { content: string; imageUrls: string[] }]
   }>()
@@ -451,6 +456,16 @@
     target?.focus({ preventScroll: true })
   }
 
+  // Only for a sent broadcast: it owns the uploads, so nothing is cleaned up here.
+  function resetForm() {
+    images.value.forEach(image => URL.revokeObjectURL(image.objectUrl))
+    images.value = []
+    imageNotice.value = ''
+    title.value = ''
+    content.value = ''
+    selectedTagId.value = 0
+  }
+
   function handleSubmit() {
     if (missing.value.length > 0) {
       focusFirstMissing()
@@ -471,6 +486,7 @@
       `即將發送「${parts.join(' + ')}」給 ${currentPreview.value?.sendable ?? 0} 位 LINE 客戶，送出後無法復原。`
     )
     if (confirmed) {
+      const submitted = JSON.stringify(input.value)
       const sent = input.value.attachments
       sent.forEach(attachment => submittedIds.add(attachment.attachmentId))
       emit('send', input.value, created => {
@@ -484,8 +500,11 @@
           // meanwhile; that cleanup was deferred to here.
           const stillInForm =
             !disposed && images.value.some(image => image.attachment?.attachmentId === attachment.attachmentId)
-          if (!stillInForm) {void cleanupBroadcastImage(attachment)}
+          if (!stillInForm && ownedByForm(attachment)) {void cleanupBroadcastImage(attachment)}
         })
+      }, () => {
+        // Keep whatever was typed or picked while the request was running.
+        if (JSON.stringify(input.value) === submitted) {resetForm()}
       })
     }
   }

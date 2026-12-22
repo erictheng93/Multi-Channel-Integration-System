@@ -323,3 +323,28 @@ describe('BroadcastComposeCard images', () => {
     })
   })
 })
+
+describe('BroadcastComposeCard after sending', () => {
+  it('clears the form without deleting the sent uploads', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    upload.mockResolvedValueOnce({ attachmentId: 'sent-original', previewAttachmentId: 'sent-preview' })
+    cleanup.mockClear()
+    const wrapper = mountCard()
+    await pick(wrapper, [image('1.jpg')])
+    await wrapper.find('input[type="text"]').setValue('Promo')
+    await wrapper.find('select').setValue(7)
+    await wrapper.find('form').trigger('submit')
+    const [, onCreateSettled, onSent] = wrapper.emitted('send')?.[0] as [
+      unknown, (_created: boolean) => void, () => void,
+    ]
+    onCreateSettled(true)
+    onSent()
+    await flushPromises()
+
+    expect((wrapper.find('input[type="text"]').element as HTMLInputElement).value).toBe('')
+    expect(wrapper.findAll('[data-image-key]')).toHaveLength(0)
+    wrapper.unmount()
+    expect(cleanup).not.toHaveBeenCalled()
+  })
+})
+

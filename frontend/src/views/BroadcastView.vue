@@ -110,6 +110,7 @@ import BroadcastLinePreview from '@/components/broadcast/BroadcastLinePreview.vu
 import LineQuotaCard from '@/components/broadcast/LineQuotaCard.vue'
 import { useTagsStore } from '@/stores/tags'
 import { useBroadcastsStore } from '@/stores/broadcasts'
+import { useToast } from '@/composables/useToast'
 import type {
   BroadcastPreviewRequest,
   BroadcastRecipientStatus,
@@ -118,6 +119,7 @@ import type {
 
 const tagsStore = useTagsStore()
 const broadcastsStore = useBroadcastsStore()
+const { showSuccess, showError, showWarning } = useToast()
 const detailOpen = ref(false)
 const detailBroadcastId = ref<string | null>(null)
 const recipientStatus = ref<BroadcastRecipientStatus | undefined>()
@@ -179,9 +181,28 @@ async function handlePreview(input: BroadcastPreviewRequest) {
   await broadcastsStore.fetchPreview(input)
 }
 
-async function handleSend(input: CreateBroadcastRequest, onCreateSettled: (_created: boolean) => void) {
-  await broadcastsStore.createAndSend(input, onCreateSettled)
-  if (!broadcastsStore.error) { composeOpen.value = false }
+async function handleSend(
+  input: CreateBroadcastRequest,
+  onCreateSettled: (_created: boolean) => void,
+  onSent: () => void
+) {
+  // A failure is already shown by the composer through the store's error.
+  const result = await broadcastsStore.createAndSend(input, onCreateSettled).catch(() => null)
+  if (!result) { return }
+  if (result.status === 'failed') {
+    showError('群發發送失敗', '請至發送紀錄查看收件人結果')
+  } else {
+    onSent()
+    broadcastsStore.clearPreview()
+    composeOpen.value = false
+    if (result.status === 'completed') {
+      showSuccess('群發已送出', `已發送給 ${result.sentCount} 位客戶`)
+    } else if (result.status === 'partial_failed') {
+      showWarning('群發部分失敗', `成功 ${result.sentCount} 位，失敗 ${result.failedCount} 位`)
+    } else {
+      showSuccess('群發處理中', '請至發送紀錄確認結果')
+    }
+  }
   if (broadcastsStore.selectedBroadcast) {
     await openDetail(broadcastsStore.selectedBroadcast.id)
   }
