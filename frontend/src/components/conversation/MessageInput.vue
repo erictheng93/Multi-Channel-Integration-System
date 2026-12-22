@@ -379,11 +379,13 @@ const props = defineProps<Props>()
     return true
   }
 
+  // Quick replies are added below a typed draft, never over it
   const setMessageText = (text: string) => {
     if (!text.trim()) {
       return false
     }
-    messageText.value = text.trim()
+    const draft = messageText.value.trimEnd()
+    messageText.value = draft ? `${draft}\n${text.trim()}` : text.trim()
     nextTick(() => {
       autoResize()
       textareaRef.value?.focus()
