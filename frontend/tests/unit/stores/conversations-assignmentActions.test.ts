@@ -321,6 +321,22 @@ describe('createAssignmentActions', () => {
       expect(deps.conversations.value[0].assignedTeamId).toBe(1)
     })
 
+    it('writes the response and the rollback to the right row after the list reordered', async () => {
+      for (const response of [{ success: true, data: makeConversation({ assignedTeamId: 5 }) }, { success: false }]) {
+        const deps = makeDeps({
+          conversations: ref([makeConversation(), makeConversation({ id: 'conv-2' })])
+        })
+        mockAssignConversation.mockImplementation(async () => {
+          deps.conversations.value.reverse()
+          return response
+        })
+
+        await createAssignmentActions(deps).assignConversationToTeam('conv-1', 5)
+
+        expect(deps.conversations.value.map(c => c.id)).toEqual(['conv-2', 'conv-1'])
+      }
+    })
+
     it('rolls back currentConversation on failure', async () => {
       const conv = makeConversation({ id: 'conv-1', assignedTeamId: 1 })
 
