@@ -185,6 +185,11 @@ export const ROUTING_RULES: Record<string, RoutingRule> = {
   'activity': () => ['activity'],
 
   /**
+   * 活動已還原 → activity channel（活動記錄頁重新載入）
+   */
+  'resource.restored': () => ['activity'],
+
+  /**
    * 用户状态变更 → presence channel
    */
   'user_presence': (message) => {

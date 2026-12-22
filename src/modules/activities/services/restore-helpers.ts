@@ -138,7 +138,8 @@ export function restoreFields(table: string): RestoreHandler {
   return {
     buildMutation(db, previousState) {
       const id = requireTargetId(table, previousState)
-      const entries = Object.entries(previousState).filter(([key]) => key !== 'id')
+      // created_at never changes, and team activities record it: ignore it instead of refusing the restore
+      const entries = Object.entries(previousState).filter(([key]) => key !== 'id' && key !== 'created_at')
       if (entries.length === 0) {
         throw new Error(`restoreFields(${table}): no fields to restore`)
       }

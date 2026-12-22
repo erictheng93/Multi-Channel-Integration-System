@@ -7,6 +7,11 @@ import { ACTIVITY_ACTIONS } from '@modules/activities/constants/actions'
 import { ActivityCapture } from '@modules/activities/services/ActivityCapture'
 import { diffStates } from '@modules/activities/services/conflict-detector'
 import { RestoreRegistry } from '@modules/activities/services/restore-registry'
+import { WebSocketBroadcastService } from '@/services/websocket-broadcast-service'
+import { createContextLogger } from '@/utils/logger'
+import { nowISO } from '@/utils/timestamp'
+
+const log = createContextLogger('ActivityRestore')
 
 const handler = new Hono<{ Bindings: Bindings }>()
 
@@ -76,6 +81,64 @@ function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, unknown>
     : {}
+}
+
+/** Send the same events the original operation sends, so open clients and socket access follow the restore. */
+async function announceRestore(
+  env: Bindings,
+  row: ActivityRow,
+  caller: RestoreCaller,
+  replacedState: Record<string, unknown>,
+  restoredByActivityId: number | null
+): Promise<void> {
+  const service = new WebSocketBroadcastService(env)
+  const resourceId = String(row.resource_id)
+
+  if (row.resource_type === 'conversation') {
+    const restored = await env.DB
+      .prepare(`SELECT c.status, c.assigned_team_id, t.name AS team_name
+                  FROM conversations c LEFT JOIN teams t ON t.id = c.assigned_team_id
+                 WHERE c.id = ?`)
+      .bind(resourceId)
+      .first<{ status: string; assigned_team_id: number | null; team_name: string | null }>()
+    if (restored) {
+      const teamId = restored.assigned_team_id
+      // Also re-checks who may keep a socket open on this conversation
+      await service.broadcastConversationEvent({
+        type: teamId ? 'conversation_assigned' : 'conversation_unassigned',
+        conversationId: resourceId,
+        userId: caller.id,
+        data: {
+          status: restored.status,
+          ...(teamId
+            ? { assignedTeamId: teamId, assignedTeamName: restored.team_name }
+            : { previousTeamId: replacedState.assigned_team_id }),
+          timestamp: nowISO()
+        }
+      })
+    }
+  }
+
+  if (row.resource_type === 'customer') {
+    const restored = await env.DB
+      .prepare('SELECT id, custom_name, display_name FROM customers WHERE id = ?')
+      .bind(resourceId)
+      .first<{ id: number; custom_name: string | null; display_name: string | null }>()
+    if (restored) {
+      await service.broadcastCustomerUpdatedEvent({
+        customerId: restored.id,
+        customName: restored.custom_name,
+        platformName: restored.display_name
+      })
+    }
+  }
+
+  await service.broadcastResourceRestoredEvent({
+    resourceType: row.resource_type,
+    resourceId,
+    restoredBy: caller.id,
+    restoredByActivityId
+  })
 }
 
 handler.post('/', async (c) => {
@@ -194,6 +257,18 @@ handler.post('/', async (c) => {
     )
   }
 
+  // Built before the slot is claimed: a recorded state that cannot be applied must not hold the slot
+  let mutationStmt: D1PreparedStatement
+  try {
+    mutationStmt = restoreHandler.buildMutation(c.env.DB, previousState)
+  } catch (error) {
+    log.error('Recorded state cannot be restored', { activityId: id }, error as Error)
+    return c.json(
+      { success: false, error: 'Recorded state cannot be restored', code: 'INVALID_RESTORE_STATE' },
+      422
+    )
+  }
+
   const casResult = await c.env.DB
     .prepare(`
       UPDATE activities
@@ -229,7 +304,6 @@ handler.post('/', async (c) => {
   }
 
   const capture = new ActivityCapture(c.env.DB)
-  const mutationStmt = restoreHandler.buildMutation(c.env.DB, previousState)
   const restoreLogStmt = capture.buildIrreversibleLog({
     userId: caller.id,
     userName: caller.name ?? caller.id,
@@ -248,7 +322,14 @@ handler.post('/', async (c) => {
 
   let newRestoreLogId: number | null = null
   try {
-    const batchResult = await c.env.DB.batch([mutationStmt, restoreLogStmt])
+    const batchResult = await c.env.DB.batch([
+      mutationStmt,
+      restoreLogStmt,
+      // Same transaction as the restore, directly after the log INSERT whose row id it records
+      c.env.DB
+        .prepare("UPDATE activities SET details = json_set(details, '$.restoredByActivityId', last_insert_rowid()) WHERE id = ?")
+        .bind(id)
+    ])
     const logResult = batchResult[1] as D1Result | undefined
     const rowId = logResult?.meta?.last_row_id
     newRestoreLogId = typeof rowId === 'number' ? rowId : null
@@ -267,36 +348,11 @@ handler.post('/', async (c) => {
     )
   }
 
-  if (newRestoreLogId !== null) {
-    await c.env.DB
-      .prepare(`
-        UPDATE activities
-           SET details = json_set(details, '$.restoredByActivityId', ?)
-         WHERE id = ?
-      `)
-      .bind(newRestoreLogId, id)
-      .run()
-  }
-
   try {
-    const broadcaster = c.env.MESSAGE_BROADCASTER
-    if (broadcaster) {
-      const stub = broadcaster.get(broadcaster.idFromName('global'))
-      await stub.fetch(new Request('https://internal/broadcast', {
-        method: 'POST',
-        body: JSON.stringify({
-          event: 'resource.restored',
-          payload: {
-            resourceType: row.resource_type,
-            resourceId: row.resource_id,
-            restoredBy: caller.id,
-            restoredByActivityId: newRestoreLogId
-          }
-        })
-      }))
-    }
-  } catch {
-    // Broadcast failures must not fail an already committed restore.
+    await announceRestore(c.env, row, caller, currentState, newRestoreLogId)
+  } catch (error) {
+    // The restore is already committed: a failed announcement must not fail it
+    log.warn('Restore broadcast failed', { activityId: id, error: error instanceof Error ? error.message : String(error) })
   }
 
   return c.json({

@@ -342,4 +342,41 @@ export class SystemEventBroadcaster extends EventBroadcasterBase {
       return false;
     }
   }
+
+  /**
+   * An admin restored a recorded activity: the activity log refetches
+   */
+  async broadcastResourceRestoredEvent(event: {
+    resourceType: string;
+    resourceId: string;
+    restoredBy: string;
+    restoredByActivityId: number | null;
+  }): Promise<boolean> {
+    try {
+      const wsEvent: DurableObjectEvent = {
+        id: crypto.randomUUID(),
+        type: 'resource.restored',
+        source: 'api',
+        timestamp: nowMs(),
+        data: event,
+        priority: 'normal',
+        deliveryOptions: {
+          broadcast: true,
+          targets: [
+            {
+              type: 'global' as const,
+              targets: ['admin'] as (string | number)[],
+              filters: { roles: ['admin'] }
+            }
+          ],
+          persistent: false,
+          ttl: 60000
+        }
+      };
+      return await this.doClient.broadcast(wsEvent);
+    } catch (error) {
+      this.logger.error('Resource restored event error', undefined, { error: error instanceof Error ? error.message : String(error) });
+      return false;
+    }
+  }
 }

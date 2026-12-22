@@ -246,10 +246,7 @@ describe('POST /api/activities/:id/restore', () => {
     let restoreLogId = 1234
     const prepare = vi.fn((sql: string) => {
       const statement = {
-        bind: vi.fn((...params: unknown[]) => {
-          boundParams = params
-          return statement
-        }),
+        bind: vi.fn(() => statement),
         first: vi.fn(async () => {
           if (sql.includes('SELECT * FROM activities')) {
             return makeActivity({
@@ -267,20 +264,16 @@ describe('POST /api/activities/:id/restore', () => {
             slot = -1
             return { meta: { changes: 1 } }
           }
-          if (sql.includes("json_set(details, '$.restoredByActivityId', ?)")) {
-            slot = typeof boundParams[0] === 'number' ? boundParams[0] : slot
-            return { meta: { changes: 1 } }
-          }
           return { meta: { changes: 1 } }
         }),
         all: vi.fn()
       }
-      let boundParams: unknown[] = []
       return statement
     })
     const batch = vi.fn(async () => {
       const assignedId = restoreLogId++
       await new Promise(resolve => setTimeout(resolve, 25))
+      slot = assignedId // the batch's last statement records the restore log id
       return [
         { meta: { changes: 1 } },
         { meta: { last_row_id: assignedId } }
