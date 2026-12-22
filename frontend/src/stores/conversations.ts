@@ -547,12 +547,18 @@ export const useConversationsStore = defineStore('conversations', () => {
     frontendLogger.debug('[ConversationsStore] Active filters updated:', activeFilters.value)
   }
 
+  // Latest-wins for the detail: a late response must not put another customer on screen
+  let detailSeq = 0
+
   const fetchConversation = async (id: string) => {
     if (!id) { return }
+    const seq = ++detailSeq
 
     const existing = conversations.value.find(c => c.id === id)
     if (existing) {
       currentConversation.value = existing
+    } else if (currentConversation.value?.id !== id) {
+      currentConversation.value = null
     }
 
     loading.value = true
@@ -561,13 +567,13 @@ export const useConversationsStore = defineStore('conversations', () => {
     try {
       const response = await conversationApi.getConversation(id)
       if (response.success && response.data) {
-        currentConversation.value = response.data
         updateConversationInList(response.data)
-      } else {
+        if (seq === detailSeq) { currentConversation.value = response.data }
+      } else if (seq === detailSeq) {
         handleError(response.error, '無法載入對話詳情')
       }
     } catch (err) {
-      handleError(err, '網路錯誤，無法載入對話')
+      if (seq === detailSeq) { handleError(err, '網路錯誤，無法載入對話') }
     } finally {
       loading.value = false
     }
