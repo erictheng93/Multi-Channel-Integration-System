@@ -14,6 +14,7 @@ const existingAttachment = {
 const mockExistingGet = vi.fn();
 const mockInsertValues = vi.fn().mockResolvedValue({ success: true });
 const mockProcessLineMediaMessage = vi.fn();
+const mockProcessFacebookMediaMessage = vi.fn();
 const mockUpdateSet = vi.fn(() => ({ where: vi.fn() }));
 
 vi.mock('@/db/drizzle-factory', () => ({
@@ -36,6 +37,7 @@ vi.mock('@/db/drizzle-factory', () => ({
 
 vi.mock('@/utils/file-storage', () => ({
   processLineMediaMessage: mockProcessLineMediaMessage,
+  processFacebookMediaMessage: mockProcessFacebookMediaMessage,
 }));
 
 vi.mock('@/utils/timestamp', () => ({
@@ -62,7 +64,7 @@ vi.mock('@/db/schema', () => ({
   messages: { id: 'id', content: 'content' },
 }));
 
-import { processLineMedia } from '@/modules/integrations/services/webhook-media-service';
+import { processFacebookMedia, processLineMedia } from '@/modules/integrations/services/webhook-media-service';
 import { InboundMediaTooLargeError } from '@/utils/inbound-media-errors';
 
 describe('processLineMedia', () => {
@@ -113,5 +115,26 @@ describe('processLineMedia', () => {
 
     await expect(processLineMedia({ DB: {} } as any, 'msg-1', 'line-msg-1', 'image')).resolves.toEqual([]);
     expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+});
+
+describe('processFacebookMedia', () => {
+  it('stores the R2 key and our own copy, not the expiring Facebook URL', async () => {
+    mockProcessFacebookMediaMessage.mockResolvedValue({
+      id: 'fb-att-1',
+      filename: 'a.jpg',
+      mimeType: 'image/jpeg',
+      size: 10,
+      url: 'https://files.example.com/media/facebook/2026/12/fb-att-1.jpg',
+      r2Key: 'media/facebook/2026/12/fb-att-1.jpg',
+      originalUrl: 'https://cdn.fbsbx.example/expiring',
+    });
+
+    await processFacebookMedia({ DB: {} } as any, 'msg-1', 'https://cdn.fbsbx.example/expiring', 'image', 'mid-1');
+
+    expect(mockInsertValues).toHaveBeenLastCalledWith(expect.objectContaining({
+      r2Key: 'media/facebook/2026/12/fb-att-1.jpg',
+      fileUrl: 'https://files.example.com/media/facebook/2026/12/fb-att-1.jpg',
+    }));
   });
 });

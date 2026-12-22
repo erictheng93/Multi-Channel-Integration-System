@@ -135,8 +135,8 @@ export async function processFacebookMedia(
         filename: mediaFile.filename,
         mimeType: mediaFile.mimeType,
         fileSize: mediaFile.size,
-        fileUrl: mediaFile.originalUrl,
-        r2Key: mediaFile.url, // Using url as r2Key for now
+        fileUrl: mediaFile.url,
+        r2Key: mediaFile.r2Key,
         createdAt: nowISO()
       };
 
