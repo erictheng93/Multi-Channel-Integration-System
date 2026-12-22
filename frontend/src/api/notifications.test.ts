@@ -51,11 +51,4 @@ describe('notificationApi', () => {
     expect(apiClient.get).toHaveBeenCalledWith('/notifications/unread-count?type=system')
   })
 
-  it('updates notification settings', async () => {
-    vi.mocked(apiClient.put).mockResolvedValueOnce({ success: true })
-
-    await notificationApi.updateSettings({ soundEnabled: false })
-
-    expect(apiClient.put).toHaveBeenCalledWith('/notifications/settings', { soundEnabled: false })
-  })
 })

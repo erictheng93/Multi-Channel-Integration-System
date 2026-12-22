@@ -7,18 +7,9 @@ import {
   __resetDesktopNotificationPrefsForTest
 } from '@/composables/notification/useDesktopNotificationPrefs'
 
-const settings = {
-  pushEnabled: true,
-  soundEnabled: true,
-  emailEnabled: false,
-  messageEnabled: true,
-  assignmentEnabled: true,
-  mentionEnabled: true
-}
-
 function mountModal() {
   return mount(NotificationSettingsModal, {
-    props: { visible: true, settings },
+    props: { visible: true },
     global: { stubs: { Modal: { props: ['show'], template: '<div v-if="show"><slot /></div>' } } }
   })
 }

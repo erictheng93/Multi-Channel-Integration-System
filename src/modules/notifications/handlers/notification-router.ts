@@ -11,7 +11,7 @@ const app = new Hono<{ Bindings: Bindings }>();
 
 // ==================== ROUTE REGISTRATION (Proper Priority Order) ====================
 // Routes MUST be registered in this order to avoid conflicts:
-// 1. SPECIFIC: /stats, /unread-count, /recent, /mark-all-read, /settings
+// 1. SPECIFIC: /stats, /unread-count, /recent, /mark-all-read
 // 3. MULTI-SEGMENT: /:id/read
 // 4. SINGLE PARAMETERIZED: /:id (DELETE)
 // 5. WILDCARD: / (GET) - MUST BE LAST!
@@ -40,17 +40,6 @@ app.get('/recent', jwtAuth, async (c) => {
 app.put('/mark-all-read', jwtAuth, async (c) => {
   const handlers = createNotificationHandlerMethods(c.env.DB);
   return handlers.markAllAsRead(c);
-});
-
-// 通知設定
-app.get('/settings', jwtAuth, async (c) => {
-  const handlers = createNotificationHandlerMethods(c.env.DB);
-  return handlers.getSettings(c);
-});
-
-app.put('/settings', jwtAuth, async (c) => {
-  const handlers = createNotificationHandlerMethods(c.env.DB);
-  return handlers.updateSettings(c);
 });
 
 // ==================== Priority 3: MULTI-SEGMENT routes (/:id/xxx) ====================

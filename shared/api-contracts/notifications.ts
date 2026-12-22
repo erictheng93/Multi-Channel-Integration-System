@@ -62,17 +62,6 @@ export interface NotificationStats {
   }
 }
 
-export interface NotificationSettings {
-  userId: string | number
-  emailEnabled: boolean
-  pushEnabled: boolean
-  soundEnabled: boolean
-  mentionEnabled: boolean
-  assignmentEnabled: boolean
-  messageEnabled: boolean
-  systemEnabled: boolean
-}
-
 export interface NotificationListParams {
   page?: number
   pageSize?: number
@@ -146,19 +135,5 @@ export const notificationContracts = {
   recent: defineApiContract<{ limit: number }, void, { notifications: Notification[]; count: number; limit: number }>({
     method: 'GET',
     path: ({ limit }) => `/notifications/recent?limit=${limit}`
-  }),
-
-  settings: defineApiContract<Record<string, never>, void, NotificationSettings>({
-    method: 'GET',
-    path: () => '/notifications/settings'
-  }),
-
-  updateSettings: defineApiContract<
-    Record<string, never>,
-    Partial<Omit<NotificationSettings, 'userId'>>,
-    void
-  >({
-    method: 'PUT',
-    path: () => '/notifications/settings'
   })
 } as const

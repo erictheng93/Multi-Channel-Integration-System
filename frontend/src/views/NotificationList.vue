@@ -136,8 +136,6 @@
       <!-- Settings Modal -->
       <NotificationSettingsModal
         v-model:visible="showSettings"
-        :settings="settings.settings.value"
-        @save="settings.saveSettings"
       />
     </div>
   </AppLayout>
@@ -176,7 +174,6 @@ const {
   hasUnread,
   filters,
   actions,
-  settings,
   keyboard
 } = controller
 

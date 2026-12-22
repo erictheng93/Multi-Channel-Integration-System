@@ -13,15 +13,15 @@ Snapshot date: 2026-12-01
 
 | 項目 | 數量 |
 |------|------|
-| 路由表行數（`METHOD /path`，不含 `ALL …*` 前綴中介層） | 176 |
-| 實際 API 端點 | 157 |
+| 路由表行數（`METHOD /path`，不含 `ALL …*` 前綴中介層） | 174 |
+| 實際 API 端點 | 155 |
 | 精確路徑 `ALL` 中介層（`.use()`，非端點） | 9 |
 | 萬用字元中介層（`.on([...], '/*', requireAdmin())`） | 6 |
 | `OPTIONS` CORS 預檢 | 3 |
 | 非 API 頁面（`GET /`） | 1 |
-| 實際 API 端點中 30 天內零請求者 | 81 |
+| 實際 API 端點中 30 天內零請求者 | 80 |
 
-157 = 176 − 9 − 6 − 3 − 1。
+155 = 174 − 9 − 6 − 3 − 1。
 
 ### 1.1 路由表與 API 介面的差異
 
@@ -32,7 +32,7 @@ Snapshot date: 2026-12-01
 - **萬用字元中介層**：`DELETE|POST|PUT /api/auto-reply/rules/*` 與 `DELETE|POST|PUT /api/auto-reply/schedules/*` 是 `requireAdmin()` 的方法限定掛載，不是端點。
 - **`OPTIONS` CORS 預檢**：`src/modules/file-management/handlers/file-proxy.ts` 註冊了 3 個 `OPTIONS` 路由。全域 CORS 中介層（`src/index.ts:47`）先於它們執行，且對所有 `OPTIONS` 請求直接回應，因此這 3 個 handler 實際上不會被執行。
 - **非 API 頁面**：`GET /` 回傳服務問候 JSON。
-- **`ALL …*` 前綴中介層不在 176 行內**：傾印腳本略過路徑以 `*` 結尾的 `ALL` 行（全域 `app.use('*', ...)` 以及 `xxx.use('/*', jwtAuth)` 這類前綴驗證）。這些中介層的效果已反映在各端點的「驗證」欄。
+- **`ALL …*` 前綴中介層不在 174 行內**：傾印腳本略過路徑以 `*` 結尾的 `ALL` 行（全域 `app.use('*', ...)` 以及 `xxx.use('/*', jwtAuth)` 這類前綴驗證）。這些中介層的效果已反映在各端點的「驗證」欄。
 
 ### 1.2 不在本表中的執行路徑（無法從外部以 HTTP 呼叫）
 
@@ -201,15 +201,13 @@ CORS 預檢（非端點）：全域 CORS 中介層 src/index.ts:47 先攔截所�
 
 | 方法 | 路徑 | 驗證 | 用途 | 呼叫者 | 30 天請求數 | Handler |
 |------|------|------|------|--------|------------:|---------|
-| GET | `/api/notifications` | JWT | 目前使用者的通知列表（類型、優先度、已讀篩選） | `notificationContracts.list`（frontend/src/api/notifications.ts） | 673 | src/modules/notifications/handlers/notification-router.ts:75 |
+| GET | `/api/notifications` | JWT | 目前使用者的通知列表（類型、優先度、已讀篩選） | `notificationContracts.list`（frontend/src/api/notifications.ts） | 673 | src/modules/notifications/handlers/notification-router.ts:64 |
 | GET | `/api/notifications/recent` | JWT | 最近的通知 | `notificationContracts.recent`（frontend/src/api/notifications.ts） | 36016 | src/modules/notifications/handlers/notification-router.ts:34 |
 | GET | `/api/notifications/unread-count` | JWT | 未讀數 | `notificationContracts.unreadCount`（frontend/src/api/notifications.ts） | 35965 | src/modules/notifications/handlers/notification-router.ts:28 |
 | GET | `/api/notifications/stats` | JWT | 通知統計（依類型與優先度） | `notificationContracts.stats`（frontend/src/api/notifications.ts） | 833 | src/modules/notifications/handlers/notification-router.ts:22 |
-| GET | `/api/notifications/settings` | JWT | 讀取通知設定 | `notificationContracts.settings`（frontend/src/api/notifications.ts） | 918 | src/modules/notifications/handlers/notification-router.ts:46 |
-| PUT | `/api/notifications/settings` | JWT | 更新通知設定 | `notificationContracts.updateSettings`（frontend/src/api/notifications.ts） | 0 | src/modules/notifications/handlers/notification-router.ts:51 |
-| PUT | `/api/notifications/:id/read` | JWT | 標記單則通知已讀 | `notificationContracts.markAsRead`（frontend/src/api/notifications.ts） | 41 | src/modules/notifications/handlers/notification-router.ts:59 |
+| PUT | `/api/notifications/:id/read` | JWT | 標記單則通知已讀 | `notificationContracts.markAsRead`（frontend/src/api/notifications.ts） | 41 | src/modules/notifications/handlers/notification-router.ts:48 |
 | PUT | `/api/notifications/mark-all-read` | JWT | 全部標記已讀 | `notificationContracts.markAllAsRead`（frontend/src/api/notifications.ts） | 22 | src/modules/notifications/handlers/notification-router.ts:40 |
-| DELETE | `/api/notifications/:id` | JWT | 刪除通知 | `notificationContracts.delete`（frontend/src/api/notifications.ts；stores/notifications.ts） | 0 | src/modules/notifications/handlers/notification-router.ts:67 |
+| DELETE | `/api/notifications/:id` | JWT | 刪除通知 | `notificationContracts.delete`（frontend/src/api/notifications.ts；stores/notifications.ts） | 0 | src/modules/notifications/handlers/notification-router.ts:56 |
 
 ## 11. 活動紀錄 (activities)
 
@@ -459,7 +457,7 @@ CORS 預檢（非端點）：全域 CORS 中介層 src/index.ts:47 先攔截所�
 - 對話：`POST /api/conversations/:id/unassign`、`POST /api/conversations/bulk`
 - 客戶與標籤：`PUT /api/customers/:customerId/tags`、`PUT /api/tags/:id`、`DELETE /api/tags/:id`、`GET /api/tags/:id/stats`、`GET /api/tags/:id/customers`
 - 檔案與匯出：`POST /api/files/upload`、`DELETE /api/files/:fileId`、`GET /api/files/line-proxy/:lineMessageId`、`GET /api/messages/export`
-- 通知與活動：`PUT /api/notifications/settings`、`DELETE /api/notifications/:id`、`POST /api/activities/:id/restore`
+- 通知與活動：`DELETE /api/notifications/:id`、`POST /api/activities/:id/restore`
 - 推播：`POST /api/broadcasts`、`POST /api/broadcasts/preview`、`POST /api/broadcasts/line-quota/refresh`、`POST /api/broadcasts/:id/send`
 - 自動回覆：`POST /api/auto-reply/rules`、`PUT /api/auto-reply/rules/:id`、`DELETE /api/auto-reply/rules/:id`、`POST /api/auto-reply/schedules`
 - 報表：`POST /api/reports`、`POST /api/reports/batch`、`GET /api/reports/:id`、`GET /api/reports/:id/download`、`DELETE /api/reports/:id`
