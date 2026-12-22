@@ -7,6 +7,22 @@ import { createContextLogger } from './logger';
 import { PLATFORMS } from '../constants/platforms';
 import { nowISO } from '@/utils/timestamp'
 import { getPublicFileUrl, isInlineSafeContentType, normalizeStoredContentType } from '@/utils/file-url'
+import { SIZE_LIMITS } from '@/constants/limits'
+import { InboundMediaTooLargeError } from '@/utils/inbound-media-errors'
+
+/** Buffer a body of unknown length, giving up as soon as it passes maxBytes. */
+async function readCapped(response: Response, maxBytes: number): Promise<ArrayBuffer> {
+  if (!response.body) {return new ArrayBuffer(0);}
+  let total = 0;
+  const capped = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      total += chunk.byteLength;
+      if (total > maxBytes) {throw new InboundMediaTooLargeError(maxBytes);}
+      controller.enqueue(chunk);
+    }
+  }));
+  return new Response(capped).arrayBuffer();
+}
 
 // Legacy interface for backward compatibility
 export interface MediaFile {
@@ -86,18 +102,24 @@ export class FileStorageService {
         return null;
       }
 
-      const fileBuffer = await response.arrayBuffer();
-      const contentLength = fileBuffer.byteLength;
-      console.log(`[FileStorage] Downloaded ${contentLength} bytes from LINE API`);
+      // Stream to R2 when the length is declared; R2 cannot take a stream of unknown length.
+      const declared = Number(response.headers.get('content-length'));
+      let fileBody: ReadableStream | ArrayBuffer;
+      let contentLength: number;
+      if (declared > SIZE_LIMITS.INBOUND_MEDIA_MAX) {
+        await response.body?.cancel();
+        throw new InboundMediaTooLargeError(SIZE_LIMITS.INBOUND_MEDIA_MAX);
+      }
+      if (response.body && declared > 0 && !response.headers.get('content-encoding')) {
+        fileBody = response.body;
+        contentLength = declared;
+      } else {
+        fileBody = await readCapped(response, SIZE_LIMITS.INBOUND_MEDIA_BUFFER_MAX);
+        contentLength = fileBody.byteLength;
+      }
 
       if (contentLength === 0) {
         storageLogger.warn('Empty content, not storing', { url: originalUrl });
-        return null;
-      }
-
-      // 檢查檔案大小限制（10MB）
-      if (contentLength > 10 * 1024 * 1024) {
-        storageLogger.error('File too large', { contentLength, maxSize: 10 * 1024 * 1024 });
         return null;
       }
 
@@ -137,7 +159,7 @@ export class FileStorageService {
       }
 
       console.log(`[FileStorage] Uploading to R2...`);
-      await this.env.R2_BUCKET.put(storageKey, fileBuffer, {
+      await this.env.R2_BUCKET.put(storageKey, fileBody, {
         httpMetadata: {
           contentType: normalizeStoredContentType(mimeType),
           contentDisposition: `${inlineSafe ? 'inline' : 'attachment'}; filename="${finalFilename.replace(/["\\\r\n]/g, '_')}"`,
@@ -172,6 +194,7 @@ export class FileStorageService {
       console.log(`[FileStorage] Returning mediaFile:`, mediaFile);
       return mediaFile;
     } catch (error) {
+      if (error instanceof InboundMediaTooLargeError) {throw error;}
       const storageLogger = createContextLogger('FileStorage');
       console.error(`[FileStorage] Exception during download/store:`, {
         error: error instanceof Error ? error.message : String(error),

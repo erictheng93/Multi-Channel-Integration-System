@@ -3,7 +3,8 @@
 
 import { eq } from 'drizzle-orm';
 import { createDbClient } from '@/db/drizzle-factory';
-import { fileAttachments } from '@/db/schema';
+import { fileAttachments, messages } from '@/db/schema';
+import { InboundMediaTooLargeError } from '@/utils/inbound-media-errors';
 import type { Bindings } from '@/types';
 import { createContextLogger } from '@/utils/logger';
 import { nowISO } from '@/utils/timestamp'
@@ -16,7 +17,8 @@ const log = createContextLogger('WebhookMedia');
  * Returns the array of file attachment data for broadcast inclusion.
  *
  * Note: Retries are handled by Cloudflare Queue (max_retries=3).
- * This function is single-attempt — returns [] on failure so queue can retry.
+ * This function is single-attempt — returns [] on failure so queue can retry,
+ * and null when the file is permanently too large to archive (do not retry).
  */
 export async function processLineMedia(
   env: Bindings,
@@ -76,6 +78,11 @@ export async function processLineMedia(
 
     return [newFileAttachment];
   } catch (storageError) {
+    if (storageError instanceof InboundMediaTooLargeError) {
+      log.warn('Media too large to archive', { messageId, lineMessageId, maxBytes: storageError.maxBytes });
+      await markMediaNotArchived(env, messageId, storageError.maxBytes);
+      return null;
+    }
     log.error('Media processing error', {
       lineMessageId,
       lineMessageType,
@@ -83,6 +90,18 @@ export async function processLineMedia(
     });
     return [];
   }
+}
+
+/**
+ * Tell the agent, in the message itself, that the file was not archived. The note must not
+ * start with "[": the conversation view hides "[type] ..." placeholders.
+ */
+export async function markMediaNotArchived(env: Bindings, messageId: string, maxBytes: number): Promise<void> {
+  const db = createDbClient(env.DB);
+  const note = `檔案超過 ${maxBytes / 1024 / 1024} MB，未封存`;
+  const row = await db.select({ content: messages.content }).from(messages).where(eq(messages.id, messageId)).get();
+  if (!row || row.content.startsWith(note)) {return;}
+  await db.update(messages).set({ content: `${note} ${row.content}` }).where(eq(messages.id, messageId));
 }
 
 /**
@@ -128,6 +147,10 @@ export async function processFacebookMedia(
       log.warn('Failed to store Facebook media', { messageType, messageId: platformMessageId });
     }
   } catch (storageError) {
+    if (storageError instanceof InboundMediaTooLargeError) {
+      await markMediaNotArchived(env, messageId, storageError.maxBytes);
+      return;
+    }
     log.error('Error storing Facebook media', { error: storageError instanceof Error ? storageError.message : String(storageError) });
   }
 }

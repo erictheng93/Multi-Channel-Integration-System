@@ -338,6 +338,9 @@ export class LineMessageQueueConsumer {
       this.env, messageId, lineMessageId, lineMessageType, fileName
     );
 
+    // Too large to archive: already noted on the message, retrying cannot help
+    if (fileAttachmentData === null) {return;}
+
     if (fileAttachmentData.length === 0) {
       // processLineMedia returns [] on failure — let queue retry
       throw new Error(`Media processing failed for LINE message ${lineMessageId}`);

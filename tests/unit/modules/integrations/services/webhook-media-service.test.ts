@@ -14,6 +14,7 @@ const existingAttachment = {
 const mockExistingGet = vi.fn();
 const mockInsertValues = vi.fn().mockResolvedValue({ success: true });
 const mockProcessLineMediaMessage = vi.fn();
+const mockUpdateSet = vi.fn(() => ({ where: vi.fn() }));
 
 vi.mock('@/db/drizzle-factory', () => ({
   createDbClient: vi.fn(() => ({
@@ -26,6 +27,9 @@ vi.mock('@/db/drizzle-factory', () => ({
     })),
     insert: vi.fn(() => ({
       values: mockInsertValues,
+    })),
+    update: vi.fn(() => ({
+      set: mockUpdateSet,
     })),
   })),
 }));
@@ -55,9 +59,11 @@ vi.mock('@/db/schema', () => ({
   fileAttachments: {
     messageId: 'message_id',
   },
+  messages: { id: 'id', content: 'content' },
 }));
 
 import { processLineMedia } from '@/modules/integrations/services/webhook-media-service';
+import { InboundMediaTooLargeError } from '@/utils/inbound-media-errors';
 
 describe('processLineMedia', () => {
   beforeEach(() => {
@@ -91,6 +97,15 @@ describe('processLineMedia', () => {
     expect(mockInsertValues).toHaveBeenCalledTimes(1);
     expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ id: 'new-att-1', messageId: 'msg-1', r2Key: 'media/line/2026/6/new-att-1.jpg' }));
     expect(result).toEqual([expect.objectContaining({ id: 'new-att-1', messageId: 'msg-1' })]);
+  });
+
+  it('notes on the message that a too-large file was not archived, and does not ask for a retry', async () => {
+    mockExistingGet.mockResolvedValueOnce(null).mockResolvedValueOnce({ content: '[影片]' });
+    mockProcessLineMediaMessage.mockRejectedValue(new InboundMediaTooLargeError(200 * 1024 * 1024));
+
+    await expect(processLineMedia({ DB: {} } as any, 'msg-1', 'line-msg-1', 'video')).resolves.toBeNull();
+    expect(mockUpdateSet).toHaveBeenCalledWith({ content: '檔案超過 200 MB，未封存 [影片]' });
+    expect(mockInsertValues).not.toHaveBeenCalled();
   });
 
   it('returns no attachment and writes no row when the download fails', async () => {
