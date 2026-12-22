@@ -15,6 +15,7 @@ import { nowMs } from '@/utils/timestamp'
  *
  * DO ID Strategy: `ratelimit:${endpoint}:${ipPrefix}`
  * - Groups similar IPs into the same DO instance
+ * - Account-scoped keys (login) hash into 16 `account-shard:N` objects per endpoint
  * - Provides good load distribution while minimizing DO instances
  *
  * @module durable-objects/RateLimiterDO

@@ -197,3 +197,31 @@ describe('login rate limiting chain (lockout resistance)', () => {
     expect(res.status).toBe(429)
   })
 })
+
+describe('account-scoped limiter storage', () => {
+  it('maps any number of submitted emails onto a fixed set of objects, with one counter per email', async () => {
+    const names = new Set<string>()
+    const clients = new Set<string>()
+    const namespace = {
+      idFromName: (name: string) => { names.add(name); return name },
+      get: () => ({
+        fetch: async (_url: string, init: { body: string }) => {
+          clients.add((JSON.parse(init.body) as { clientId: string }).clientId)
+          return Response.json({ allowed: true, limit: 1, remaining: 0, reset: 0 })
+        }
+      })
+    }
+    const app = new Hono()
+    app.post('/login', loginRateLimiter, (c) => c.json({ ok: true }))
+    const attempt = (email: string) => app.request('/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email })
+    }, { RATE_LIMITER: namespace } as never)
+
+    for (let i = 0; i < 200; i++) { await attempt(`random${i}@example.com`) }
+
+    expect(names.size).toBeLessThanOrEqual(16)
+    expect(clients.size).toBe(200)
+  })
+})

@@ -105,7 +105,8 @@ async function getLoginEmail(c: Context): Promise<string | null> {
     const body = await c.req.json<{ email?: unknown }>();
     const rawEmail = body?.email;
     if (typeof rawEmail === 'string') {
-      const email = rawEmail.trim().toLowerCase();
+      // Capped at the longest valid address: the value becomes part of a storage key.
+      const email = rawEmail.trim().toLowerCase().slice(0, 254);
       if (email) {
         return email;
       }
@@ -175,14 +176,28 @@ function getIPPrefix(ip: string): string {
   return ip;
 }
 
+/** Fixed number of objects per endpoint for account-scoped keys. */
+const ACCOUNT_SHARDS = 16;
+
+/** FNV-1a: stable, cheap spread of account keys over the shards. */
+function accountShard(clientId: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < clientId.length; i++) {
+    hash = Math.imul(hash ^ clientId.charCodeAt(i), 0x01000193);
+  }
+  return (hash >>> 0) % ACCOUNT_SHARDS;
+}
+
 /**
  * Generate DO ID for rate limiting
  */
 function generateDOId(endpoint: string, clientId: string): string {
-  // Account-scoped keys contain emails (dots are part of the name, not IPv4
-  // octet separators) - never truncate them into a shared IP-style prefix.
+  // Account-scoped keys contain submitted emails, so they are unbounded: one object per
+  // key would leave a stored row behind for every address anyone tries. Hashed into a
+  // fixed set of objects, RateLimiterDO's expiry and MAX_ENTRIES bound the storage.
+  // Each key still has its own counter inside the shard.
   if (clientId.startsWith('account:')) {
-    return `ratelimit:${endpoint}:${clientId}`;
+    return `ratelimit:${endpoint}:account-shard:${accountShard(clientId)}`;
   }
   const ipPrefix = getIPPrefix(clientId);
   return `ratelimit:${endpoint}:${ipPrefix}`;
