@@ -69,6 +69,12 @@ export class FileStorageService {
         contentLength: response.headers.get('content-length')
       });
 
+      // LINE answers 202 (still a 2xx, no binary) while a video/audio is transcoding
+      if (response.status === 202) {
+        storageLogger.warn('Content not ready yet, not storing', { url: originalUrl });
+        return null;
+      }
+
       if (!response.ok) {
         const errorBody = await response.text().catch(() => 'Could not read error body');
         console.error(`[FileStorage] LINE API download failed:`, {
@@ -83,6 +89,11 @@ export class FileStorageService {
       const fileBuffer = await response.arrayBuffer();
       const contentLength = fileBuffer.byteLength;
       console.log(`[FileStorage] Downloaded ${contentLength} bytes from LINE API`);
+
+      if (contentLength === 0) {
+        storageLogger.warn('Empty content, not storing', { url: originalUrl });
+        return null;
+      }
 
       // 檢查檔案大小限制（10MB）
       if (contentLength > 10 * 1024 * 1024) {
