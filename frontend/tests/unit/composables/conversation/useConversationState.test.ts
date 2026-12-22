@@ -765,4 +765,19 @@ describe('useConversationState', () => {
       expect(state.isUpdating.value).toBe(true)
     })
   })
+
+  describe('markMessageRecalled', () => {
+    // History rows carry metadata as a JSON string; spreading it yields one key per character
+    it.each([
+      ['{"platform":"line"}', { platform: 'line' }],
+      ['not json', {}]
+    ])('keeps string metadata %s as an object', (raw, kept) => {
+      mockHttpMessages.value = [{ id: 'msg-1', content: 'hi', metadata: raw } as unknown as Message]
+      const state = useConversationState('conv-1')
+
+      state.markMessageRecalled('msg-1')
+
+      expect(mockHttpMessages.value[0]?.metadata).toEqual({ ...kept, isRecalled: true })
+    })
+  })
 })

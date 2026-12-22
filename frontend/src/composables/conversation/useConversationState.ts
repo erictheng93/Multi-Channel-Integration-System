@@ -31,6 +31,17 @@ export interface ConversationStateOptions {
   enableProgressiveLoading?: boolean
 }
 
+/** History rows hold metadata as a JSON string. */
+function metadataObject(raw: unknown): Record<string, unknown> {
+  if (typeof raw !== 'string') {return (raw ?? {}) as Record<string, unknown>}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? parsed as Record<string, unknown> : {}
+  } catch {
+    return {}
+  }
+}
+
 export function useConversationState(
   conversationId: string,
   options: ConversationStateOptions = {}
@@ -510,7 +521,7 @@ export function useConversationState(
         msg.recalledAt = recalledAt
       }
       msg.metadata = {
-        ...msg.metadata,
+        ...metadataObject(msg.metadata),
         isRecalled: true,
         ...(recalledAt && { recalledAt })
       }
