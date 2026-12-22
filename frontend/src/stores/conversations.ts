@@ -17,6 +17,7 @@ import { createRealtimeHandler } from './conversations/realtimeHandler'
 import { createAssignmentActions } from './conversations/assignmentActions'
 import { createBackgroundSync } from './conversations/backgroundSync'
 import { createCacheStrategy } from './conversations/cacheStrategy'
+import { createListWindow, LIST_PAGE_SIZE } from './conversations/listMerge'
 import { createLogger } from '@/utils/logger'
 
 const frontendLogger = createLogger('conversations')
@@ -77,7 +78,7 @@ export const useConversationsStore = defineStore('conversations', () => {
   const activeFilters = ref<ConversationFilters>({})
   const pagination = ref({
     page: 1,
-    pageSize: 20,
+    pageSize: LIST_PAGE_SIZE,
     total: 0,
     totalPages: 0
   })
@@ -170,6 +171,13 @@ export const useConversationsStore = defineStore('conversations', () => {
       })
     }
   }
+
+  const listWindow = createListWindow({
+    conversations,
+    pagination,
+    replaceRows: updateConversationsIncrementally,
+    getUserId: () => useAuthStore().currentAgent?.id
+  })
 
   // Legacy method for backward compatibility
   const updateConversationInList = (updatedConversation: Conversation) => {
@@ -366,14 +374,13 @@ export const useConversationsStore = defineStore('conversations', () => {
     currentConversation,
     transferredConversation,
     receivedConversation,
-    stats,
     lastUpdateTime,
     activeFilters,
     error,
     loadError,
     updateConversationFromWebSocketMessage,
     updateConversationStatus,
-    updateConversationsIncrementally,
+    listWindow,
     updateStatsFromConversations,
     bumpUnreadGeneration,
     getUnreadGeneration
@@ -411,7 +418,7 @@ export const useConversationsStore = defineStore('conversations', () => {
     filters,
     pagination,
     handleError,
-    updateConversationsIncrementally,
+    listWindow,
     getCurrentUserId: () => useAuthStore().currentAgent?.id
   })
 
@@ -444,8 +451,11 @@ export const useConversationsStore = defineStore('conversations', () => {
       activeFilters.value = { ...newFilters }
     }
     const seq = ++fetchSeq
+    const requested = filters.value
+    // A refresh re-reads the loaded rows in one request, so appended pages survive it
+    const pageSize = append ? LIST_PAGE_SIZE : listWindow.requestSize(requested)
 
-    loading.value = true
+    if (append) { loadingMore.value = true } else { loading.value = true }
     error.value = null
     loadError.value = null
 
@@ -465,48 +475,22 @@ export const useConversationsStore = defineStore('conversations', () => {
 
       const response = await conversationApi.list({
         page,
-        pageSize: pagination.value.pageSize,
+        pageSize,
         ...cleanFilters
       })
 
       if (seq !== fetchSeq) { return }
 
       if (response.success && response.data) {
-        let conversationList: Conversation[]
-        let paginationData: Omit<PaginatedResponse<unknown>, 'items'>
-
-        if (Array.isArray(response.data)) {
-          conversationList = response.data as Conversation[]
-          paginationData = {
-            page: typeof page === 'string' ? parseInt(page) : page,
-            pageSize: pagination.value.pageSize,
-            total: conversationList.length,
-            totalPages: Math.ceil(conversationList.length / pagination.value.pageSize)
-          }
-        } else {
-          const data = response.data as PaginatedResponse<Conversation>
-          conversationList = data.items || []
-          paginationData = {
-            page: data.page,
-            pageSize: data.pageSize,
-            total: data.total,
-            totalPages: data.totalPages
-          }
-        }
+        const data = response.data as Conversation[] | PaginatedResponse<Conversation>
+        const conversationList = Array.isArray(data) ? data : data.items || []
+        const total = Array.isArray(data) ? data.length : data.total
 
         if (append) {
-          const existingIds = new Set(conversations.value.map(c => c.id))
-          const newConversations = conversationList.filter(c => !existingIds.has(c.id))
-          conversations.value = [...conversations.value, ...newConversations]
-
-          if (newConversations.length > 0) {
-            frontendLogger.debug(`[ConversationsStore] Loaded ${newConversations.length} more conversations`)
-          }
+          listWindow.addPage(requested, conversationList, total)
         } else {
-          updateConversationsIncrementally(conversationList, import.meta.env.DEV)
+          listWindow.setHead(requested, conversationList, total)
         }
-
-        pagination.value = paginationData
       } else {
         handleError(response.error, '獲取對話列表失敗')
         loadError.value = error.value ?? '載入對話失敗'
@@ -529,12 +513,6 @@ export const useConversationsStore = defineStore('conversations', () => {
   const refreshConversations = async () => {
     frontendLogger.debug('[ConversationsStore] User refresh triggered, activeFilters:', activeFilters.value)
     await fetchConversations(activeFilters.value, 1, false)
-  }
-
-  const loadMoreConversations = async () => {
-    const nextPage = pagination.value.page + 1
-    frontendLogger.debug(`[ConversationsStore] Loading page ${nextPage}`)
-    await fetchConversations(undefined, nextPage, true)
   }
 
   const silentRefresh = async () => {
@@ -877,8 +855,11 @@ export const useConversationsStore = defineStore('conversations', () => {
   }
 
   const loadMore = async () => {
-    if (pagination.value.page >= pagination.value.totalPages) { return }
-    await fetchConversations(filters.value, pagination.value.page + 1, true)
+    if (loadingMore.value) { return }
+    // activeFilters, not filters: the first load goes through loadWithCache, which only sets the former
+    const nextPage = listWindow.nextPage(activeFilters.value)
+    if (nextPage === null) { return }
+    await fetchConversations(activeFilters.value, nextPage, true)
   }
 
   const refresh = async () => {
@@ -1036,7 +1017,7 @@ export const useConversationsStore = defineStore('conversations', () => {
     setConversationClosed,
     bulkSetConversationsClosed,
     loadMore,
-    loadMoreConversations,
+    loadMoreConversations: loadMore,
     refresh,
     refreshConversations,
     silentRefresh,

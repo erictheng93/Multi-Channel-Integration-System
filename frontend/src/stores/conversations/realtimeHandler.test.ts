@@ -11,24 +11,30 @@ vi.mock('@/services/cacheManager', () => ({
 vi.mock('../auth', () => ({ useAuthStore: () => ({ allowedTeamIds: [2], currentAgent: { role: 'agent' } }) }))
 
 import { createRealtimeHandler, type RealtimeHandlerDeps } from './realtimeHandler'
+import { createListWindow } from './listMerge'
 
 const makeDeps = () => {
   const activeFilters = ref<ConversationFilters>({ scope: 'all' } as ConversationFilters)
   const loadError = ref<string | null>(null)
   const updateIncremental = vi.fn()
+  const conversations = ref<Conversation[]>([])
   const deps = {
-    conversations: ref<Conversation[]>([]),
+    conversations,
+    listWindow: createListWindow({
+      conversations,
+      pagination: ref({ page: 1, pageSize: 20, total: 0, totalPages: 0 }),
+      replaceRows: updateIncremental,
+      getUserId: () => 'agent-1'
+    }),
     currentConversation: ref(null),
     transferredConversation: ref(null),
     receivedConversation: ref(null),
-    stats: ref({}),
     lastUpdateTime: ref(null),
     activeFilters,
     error: ref<string | null>(null),
     loadError,
     updateConversationFromWebSocketMessage: vi.fn(),
     updateConversationStatus: vi.fn(),
-    updateConversationsIncrementally: updateIncremental,
     updateStatsFromConversations: vi.fn()
   } as unknown as RealtimeHandlerDeps
   return { deps, activeFilters, loadError, updateIncremental }

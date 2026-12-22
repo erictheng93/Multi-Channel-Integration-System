@@ -11,6 +11,8 @@ const store = reactive({
   conversations: [] as Conversation[],
   pagination: { page: 1, pageSize: 50, total: 0, totalPages: 1 },
   $state: {},
+  loadingMore: false,
+  loadMore: vi.fn(),
   fetchConversations: vi.fn(),
   loadWithCache: vi.fn(),
   setActiveFilters: vi.fn(),
@@ -165,6 +167,20 @@ describe('ConversationsTable scope tabs', () => {
     expect(lastScope()).toBe('all')
     expect(shownIds(wrapper)).toContain('closed-1')
     expect(wrapper.find('.scope-hint').text()).toContain('已結案')
+  })
+
+  it('offers 載入更多 with the loaded count while the server has more rows', async () => {
+    store.pagination.total = 45
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.find('.load-more-count').text()).toBe('已載入 2 / 共 45 筆')
+    await wrapper.find('.load-more-btn').trigger('click')
+    expect(store.loadMore).toHaveBeenCalledTimes(1)
+
+    store.pagination.total = 2
+    await flushPromises()
+    expect(wrapper.find('.load-more-btn').exists()).toBe(false)
   })
 
   describe('逾期待回覆 (stale) view', () => {

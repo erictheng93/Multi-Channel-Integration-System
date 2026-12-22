@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { ref } from 'vue'
 import type { Conversation, ConversationFilters } from '@/types'
 import { createCacheStrategy, type CacheStrategyDeps } from '@/stores/conversations/cacheStrategy'
+import { createListWindow } from '@/stores/conversations/listMerge'
 
 // ===== Mock Setup =====
 
@@ -65,19 +66,24 @@ function makeConversation(overrides: Partial<Conversation> = {}): Conversation {
   } as Conversation
 }
 
-function makeDeps(overrides: Partial<CacheStrategyDeps> = {}): CacheStrategyDeps {
+function makeDeps(overrides: Partial<CacheStrategyDeps> = {}) {
+  const conversations = overrides.conversations ?? ref<Conversation[]>([])
+  const pagination = overrides.pagination ?? ref({ page: 1, pageSize: 20, total: 0, totalPages: 0 })
+  const getCurrentUserId = vi.fn().mockReturnValue('user-123')
+  const replaceRows = vi.fn()
   return {
-    conversations: ref<Conversation[]>([]),
+    replaceRows,
+    listWindow: createListWindow({ conversations, pagination, replaceRows, getUserId: getCurrentUserId }),
     loading: ref(false),
     updating: ref(false),
     error: ref<string | null>(null),
     loadError: ref<string | null>(null),
     filters: ref<ConversationFilters>({}),
-    pagination: ref({ page: 1, pageSize: 20, total: 0, totalPages: 0 }),
     handleError: vi.fn(),
-    updateConversationsIncrementally: vi.fn(),
-    getCurrentUserId: vi.fn().mockReturnValue('user-123'),
-    ...overrides
+    getCurrentUserId,
+    ...overrides,
+    conversations,
+    pagination
   }
 }
 
@@ -229,8 +235,7 @@ describe('createCacheStrategy', () => {
         }
       })
 
-      const updateIncrementally = vi.fn()
-      const deps = makeDeps({ updateConversationsIncrementally: updateIncrementally })
+      const deps = makeDeps()
       const strategy = createCacheStrategy(deps)
 
       const result = await strategy.loadWithCache({})
@@ -238,7 +243,7 @@ describe('createCacheStrategy', () => {
       // Cache was returned first
       expect(deps.conversations.value[0].id).toBe('cached-1')
       // Then background update happened
-      expect(updateIncrementally).toHaveBeenCalled()
+      expect(deps.replaceRows).toHaveBeenCalled()
       expect(result.fromCache).toBe(true)
     })
 

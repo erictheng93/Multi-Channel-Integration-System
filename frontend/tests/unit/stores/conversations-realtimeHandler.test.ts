@@ -9,7 +9,8 @@ import { ref } from 'vue'
 import type { Conversation, ConversationFilters } from '@/types'
 import type { WebSocketMessage } from '@/services/websocketClient'
 import { createRealtimeHandler, type RealtimeHandlerDeps } from '@/stores/conversations/realtimeHandler'
-import type { ConversationStats, TransferredConversationState, ReceivedConversationState } from '@/stores/conversations/types'
+import type { TransferredConversationState, ReceivedConversationState } from '@/stores/conversations/types'
+import { createListWindow } from '@/stores/conversations/listMerge'
 
 // ===== Mock Setup =====
 
@@ -64,24 +65,31 @@ function makeConversation(overrides: Partial<Conversation> = {}): Conversation {
   } as Conversation
 }
 
-function makeDeps(overrides: Partial<RealtimeHandlerDeps> = {}): RealtimeHandlerDeps {
+function makeDeps(overrides: Partial<RealtimeHandlerDeps> = {}) {
+  const conversations = overrides.conversations ?? ref<Conversation[]>([])
+  const replaceRows = vi.fn((rows: Conversation[]) => { conversations.value = rows })
   return {
-    conversations: ref<Conversation[]>([]),
+    replaceRows,
+    listWindow: createListWindow({
+      conversations,
+      pagination: ref({ page: 1, pageSize: 20, total: 0, totalPages: 0 }),
+      replaceRows,
+      getUserId: () => 'agent-1'
+    }),
     currentConversation: ref<Conversation | null>(null),
     transferredConversation: ref<TransferredConversationState | null>(null),
     receivedConversation: ref<ReceivedConversationState | null>(null),
-    stats: ref<ConversationStats>({ total: 0, active: 0, assigned: 0, pending: 0, unreadCount: 0 }),
     lastUpdateTime: ref<Date | null>(null),
     activeFilters: ref<ConversationFilters>({}),
     error: ref<string | null>(null),
     loadError: ref<string | null>(null),
     updateConversationFromWebSocketMessage: vi.fn().mockReturnValue(true),
     updateConversationStatus: vi.fn().mockReturnValue(true),
-    updateConversationsIncrementally: vi.fn(),
     updateStatsFromConversations: vi.fn(),
     bumpUnreadGeneration: vi.fn((): number => 1),
     getUnreadGeneration: vi.fn((): number => 1),
-    ...overrides
+    ...overrides,
+    conversations
   }
 }
 
@@ -123,9 +131,9 @@ describe('createRealtimeHandler', () => {
 
       await pollConversations()
 
-      expect(deps.updateConversationsIncrementally).toHaveBeenCalledWith(convs, true)
+      expect(deps.replaceRows).toHaveBeenCalledWith(convs, true)
       expect(deps.lastUpdateTime.value).not.toBeNull()
-      expect(deps.stats.value.total).toBe(1)
+      expect(deps.updateStatsFromConversations).toHaveBeenCalled()
     })
 
     it('clears a stale loadError once a poll succeeds', async () => {
@@ -172,7 +180,7 @@ describe('createRealtimeHandler', () => {
       expect(mockConversationList).toHaveBeenCalledWith(
         expect.objectContaining({
           page: 1,
-          pageSize: 50,
+          pageSize: 20,
           search: 'hello',
           tagIds: [1, 2],
           customerName: 'Alice',
@@ -212,7 +220,7 @@ describe('createRealtimeHandler', () => {
 
       await pollConversations()
 
-      expect(deps.updateConversationsIncrementally).toHaveBeenCalledWith(convs, true)
+      expect(deps.replaceRows).toHaveBeenCalledWith(convs, true)
     })
   })
 
