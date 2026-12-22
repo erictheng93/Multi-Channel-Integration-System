@@ -5,6 +5,7 @@ import { Hono, type Context, type Next } from 'hono';
 import type { Bindings } from '@/types';
 import { jwtAuth, requireManagerOrAdmin } from '@/middleware/auth';
 import { getUserById, verifyJWT, hashPassword, verifyPassword } from '@/utils/auth';
+import { newPasswordError } from '@/utils/auth-password';
 import { bumpTokensValidAfter } from '@/utils/auth-jwt';
 import { revokeUserWebSocketSessions } from '@/services/websocket-access-revocation';
 import { createDbClient } from '@/db/drizzle-factory';
@@ -94,6 +95,11 @@ passwordHandler.post('/:memberId/reset', jwtAuth, requireManagerOrAdmin(), async
       }, HTTP_STATUS.BAD_REQUEST);
     }
 
+    const lengthError = newPasswordError(data.newPassword);
+    if (lengthError) {
+      return c.json({ success: false, error: lengthError }, HTTP_STATUS.BAD_REQUEST);
+    }
+
     const db = createDbClient(c.env.DB);
 
     // Cannot reset your own password through this endpoint
@@ -179,6 +185,11 @@ changePasswordHandler.post('/change-password', changePasswordAuth, async (c) => 
         success: false,
         error: 'currentPassword and newPassword are required'
       }, HTTP_STATUS.BAD_REQUEST);
+    }
+
+    const lengthError = newPasswordError(data.newPassword);
+    if (lengthError) {
+      return c.json({ success: false, error: lengthError }, HTTP_STATUS.BAD_REQUEST);
     }
 
     const db = createDbClient(c.env.DB);

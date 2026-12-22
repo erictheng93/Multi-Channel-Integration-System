@@ -50,6 +50,17 @@ describe('channel verify and health', () => {
     expect(state.verify).toHaveBeenCalledOnce();
   });
 
+  it.each([2, null])('lets an admin with primary team %s manage a team 1 channel', async (primaryTeamId) => {
+    state.user = { id: 'a', role: 'admin', primaryTeamId };
+    expect((await call('/api/channels/5/verify', 'POST')).status).toBe(200);
+    expect((await call('/api/channels/5/health', 'GET')).status).toBe(200);
+  });
+
+  it('still refuses an agent from another team', async () => {
+    state.user = { id: 'u', role: 'agent', primaryTeamId: 2 };
+    expect((await call('/api/channels/5/health', 'GET')).status).toBe(403);
+  });
+
   it('health is served from KV for repeat calls', async () => {
     const cache = makeCache();
     expect((await call('/api/channels/5/health', 'GET', cache)).status).toBe(200);

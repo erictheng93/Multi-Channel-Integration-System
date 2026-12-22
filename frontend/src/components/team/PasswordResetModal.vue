@@ -35,11 +35,11 @@
           id="new-password"
           v-model="form.newPassword"
           type="password"
-          placeholder="請輸入新密碼（至少 6 個字元）"
+          placeholder="請輸入新密碼（至少 8 個字元）"
           required
-          minlength="6"
+          minlength="8"
         >
-        <small class="form-hint">密碼長度至少 6 個字元</small>
+        <small class="form-hint">密碼長度至少 8 個字元</small>
       </div>
 
       <!-- 確認密碼 -->
@@ -53,7 +53,7 @@
           type="password"
           placeholder="請再次輸入新密碼"
           required
-          minlength="6"
+          minlength="8"
         >
         <div
           v-if="passwordMismatch"

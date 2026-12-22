@@ -68,7 +68,7 @@ describe('MessageService.createPendingMessage', () => {
     expect(result).toMatchObject({ success: true, conversationId: 'conv-1', content: 'Hello from agent', timestamp: NOW });
     const row = message(result.messageId!);
     expect(row).toMatchObject({ deliveryStatus: 'pending', isSent: 0, senderType: 'agent', agentSenderId: 'agent-1' });
-    expect(JSON.parse(row.metadata)).toEqual({ customField: 'value', platform: 'line', platformUserId: 'U12345' });
+    expect(JSON.parse(row.metadata)).toEqual({ platform: 'line', platformUserId: 'U12345', attachmentIds: [] });
     expect(sqlite.prepare("SELECT last_message_at AS l, updated_at AS u FROM conversations WHERE id = 'conv-1'").get())
       .toEqual({ l: NOW, u: NOW });
     expect(sqlite.prepare("SELECT updated_at AS u FROM conversations WHERE id = 'conv-2'").get()).toEqual({ u: null });
@@ -113,13 +113,13 @@ describe('MessageService.createPendingMessage', () => {
     expect(linkedTo('already-linked')).toBe('older-message');
   });
 
-  it('omits attachmentIds from metadata when none survive the ownership filter', async () => {
+  it('writes an empty attachmentIds list when none survive the ownership filter', async () => {
     const { service, addUpload, message } = setup();
     addUpload('foreign', 'agent-2', 'conv-1');
 
     const result = await service.createPendingMessage(request({ attachmentIds: ['foreign'] }));
 
-    expect(JSON.parse(message(result.messageId!).metadata)).not.toHaveProperty('attachmentIds');
+    expect(JSON.parse(message(result.messageId!).metadata)).toHaveProperty('attachmentIds', []);
   });
 
   it('throws and writes nothing when the conversation does not exist', async () => {

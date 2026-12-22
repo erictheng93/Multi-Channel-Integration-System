@@ -140,13 +140,15 @@ export class MessageService implements MessageServiceInterface {
         recallDeadline: null,
         senderName: request.senderName || null,
         createdAt: timestamp,
+        // Client metadata is never persisted: nothing reads any of it, and the awaiting
+        // triggers match text in this JSON (LIKE '%"broadcastId"%').
         metadata: JSON.stringify({
-          ...request.metadata,
           platform: customer.platform,
           platformUserId: customer.platformUserId,
           // Persisted so MessageDeliveryService can rebuild the send from D1
           // alone (delayed delivery via DO alarm has no request object).
-          ...(attachmentIds.length > 0 && { attachmentIds })
+          // Always written: the server's list is the only one delivery may see.
+          attachmentIds
         })
       };
 
@@ -356,7 +358,6 @@ export class MessageService implements MessageServiceInterface {
         senderName: request.senderName || null,
         createdAt: timestamp,
         metadata: JSON.stringify({
-          ...request.metadata,
           platform: customer.platform,
           platformUserId: customer.platformUserId,
           ...(errorMessage && { error: errorMessage })
@@ -417,7 +418,6 @@ export class MessageService implements MessageServiceInterface {
           senderName: request.senderName || null,
           createdAt: timestamp,
           metadata: JSON.stringify({
-            ...request.metadata,
             error: error instanceof Error ? error.message : 'Unknown error'
           })
         };

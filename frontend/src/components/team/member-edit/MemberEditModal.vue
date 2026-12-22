@@ -143,7 +143,7 @@
                 type="password"
                 class="form-input"
                 :class="{ 'has-error': passwordErrors.newPassword }"
-                placeholder="請輸入新密碼（至少 6 個字元）"
+                placeholder="請輸入新密碼（至少 8 個字元）"
               >
               <span
                 v-if="passwordErrors.newPassword"

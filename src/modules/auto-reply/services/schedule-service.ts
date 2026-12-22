@@ -4,8 +4,8 @@
 import type { Bindings } from '@/types';
 import type { ScheduleData } from '../types';
 import { createDbClient } from '@/db/drizzle-factory';
-import { autoReplySchedules } from '@/db/schema';
-import { eq } from 'drizzle-orm';
+import { autoReplySchedules, teams } from '@/db/schema';
+import { and, eq, getTableColumns, isNull } from 'drizzle-orm';
 import { createContextLogger } from '@/utils/logger';
 
 const log = createContextLogger('ScheduleService');
@@ -17,13 +17,21 @@ const KV_SCHEDULE_TTL = 300; // 5 minutes
  * Check if the current time is within business hours for a team.
  * Returns true if currently within business hours.
  * If no schedule is defined, returns true (always business hours = no off-hours reply).
+ * A null team (global rule, unassigned conversation) is open while any non-deleted team
+ * with a schedule is open; teams without a schedule do not count.
  */
 export async function isWithinBusinessHours(
   teamId: number | null,
   env: Bindings
 ): Promise<boolean> {
   try {
-    return evaluateBusinessHours(await getSchedules(teamId, env)).isOpen
+    const schedules = await getSchedules(teamId, env)
+    if (teamId !== null || schedules.length === 0) {
+      return evaluateBusinessHours(schedules).isOpen
+    }
+    // Each team is evaluated on its own: there is one row per weekday per team.
+    return [...new Set(schedules.map((s) => s.teamId))]
+      .some((id) => evaluateBusinessHours(schedules.filter((s) => s.teamId === id)).isOpen)
   } catch (error) {
     log.error('Error checking business hours', {
       teamId,
@@ -102,7 +110,7 @@ export async function getBusinessHoursStatus(teamId: number, env: Bindings): Pro
   return evaluateBusinessHours(await getSchedules(teamId, env));
 }
 
-/** A null team ID loads active schedules for global off-hours rules. */
+/** A null team ID loads the active schedules of all non-deleted teams. */
 async function getSchedules(teamId: number | null, env: Bindings): Promise<ScheduleData[]> {
   const kvKey = `${KV_SCHEDULE_PREFIX}${teamId ?? 'global'}`
 
@@ -118,14 +126,16 @@ async function getSchedules(teamId: number | null, env: Bindings): Promise<Sched
 
   // Query D1
   const drizzleDb = createDbClient(env.DB);
-  const rows = await drizzleDb
-    .select()
-    .from(autoReplySchedules)
-    .where(
-      teamId === null
-        ? eq(autoReplySchedules.isActive, true)
-        : eq(autoReplySchedules.teamId, teamId)
-    );
+  const rows = teamId === null
+    ? await drizzleDb
+      .select(getTableColumns(autoReplySchedules))
+      .from(autoReplySchedules)
+      .innerJoin(teams, and(eq(teams.id, autoReplySchedules.teamId), isNull(teams.deletedAt)))
+      .where(eq(autoReplySchedules.isActive, true))
+    : await drizzleDb
+      .select()
+      .from(autoReplySchedules)
+      .where(eq(autoReplySchedules.teamId, teamId));
 
   const schedules: ScheduleData[] = rows.map((row) => ({
     id: row.id,

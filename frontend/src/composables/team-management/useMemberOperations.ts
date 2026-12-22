@@ -310,7 +310,7 @@ export function useMemberOperations(): UseMemberOperationsReturn {
    * 密码表单验证
    */
   const isPasswordFormValid = computed(() => {
-    return !!(passwordResetForm.newPassword.length >= 6 &&
+    return !!(passwordResetForm.newPassword.length >= 8 &&
       passwordResetForm.confirmPassword &&
       !passwordMismatch.value)
   })

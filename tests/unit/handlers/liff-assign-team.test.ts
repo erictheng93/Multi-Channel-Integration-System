@@ -401,6 +401,8 @@ describe('LIFF Assign-Team Endpoint', () => {
       const data = await response.json();
       expect(data.success).toBe(true);
       expect(data.data.assignmentId).toBe('existing-assignment-id');
+      // Re-scanning makes this team the newest choice again
+      expect(dbOperations.updates.map(u => u.set)).toEqual([{ assignedAt: expect.any(String) }]);
       expect(data.data.message).toBe('已經記錄過團隊分配');
 
       // Should NOT insert new record
@@ -423,7 +425,7 @@ describe('LIFF Assign-Team Endpoint', () => {
       });
 
       // Should NOT update scan count for duplicate
-      expect(dbOperations.updates).toHaveLength(0);
+      expect(dbOperations.updates.filter(u => 'scanCount' in u.set)).toHaveLength(0);
     });
   });
 

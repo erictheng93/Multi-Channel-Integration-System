@@ -15,6 +15,17 @@
  * it, so a change here covers every caller.
  */
 
+/**
+ * Length rule for passwords being set (create, admin reset, change). Never apply it to
+ * login or to the current password: existing shorter passwords must keep working.
+ * Returns the user-facing error, or null when the value is acceptable.
+ */
+export function newPasswordError(password: unknown): string | null {
+  return typeof password === 'string' && password.length >= 8 && password.length <= 128
+    ? null
+    : '密碼長度需為 8 至 128 個字元';
+}
+
 // 密碼哈希 - 統一使用 bcrypt
 export async function hashPassword(password: string): Promise<string> {
   const bcrypt = await import('bcryptjs');

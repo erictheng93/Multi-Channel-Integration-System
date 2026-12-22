@@ -26,11 +26,11 @@ function canAccessCustomer(
   return (user.allowedTeamIds ?? []).includes(sourceTeamId);
 }
 
-// The nickname is edited from the conversation header, so anyone who can see
-// one of the customer's conversations may edit it. sourceTeamId alone is not
-// enough: a transfer moves conversations.assigned_team_id but never the
+// Anyone who can see one of the customer's conversations may open the record,
+// its tags and its nickname (all used from the conversation header).
+// sourceTeamId alone is not enough: a transfer moves conversations.assigned_team_id but never the
 // customer's sourceTeamId, which would lock the receiving team out.
-async function canEditCustomerName(
+async function canViewCustomer(
   db: D1Database,
   customer: { id: number; sourceTeamId?: number | null | undefined },
   user: Pick<DbUser, 'role' | 'allowedTeamIds'>
@@ -70,7 +70,7 @@ customerHandler.use('/:customerId/tags', requireIntId('customerId'), async (c, n
   const user = c.get('user') as DbUser;
   const { getCustomerById } = await import('@/utils/database');
   const customer = await getCustomerById(c.env.DB, customerId);
-  if (customer && !canAccessCustomer(customer, user)) {
+  if (customer && !(await canViewCustomer(c.env.DB, customer, user))) {
     return c.json({ success: false, error: 'Customer not found', timestamp: nowISO() }, HTTP_STATUS.NOT_FOUND);
   }
   return next();
@@ -109,9 +109,9 @@ customerHandler.get('/:customerId', requireIntId('customerId'), async (c) => {
       }, HTTP_STATUS.NOT_FOUND);
     }
 
-    // F10: same team-scope gate as the platform-lookup route. 404 hides
-    // existence to avoid enumeration of customers in other teams.
-    if (!canAccessCustomer(customer, user)) {
+    // F10: team-scope gate. 404 hides existence to avoid enumeration of
+    // customers in other teams.
+    if (!(await canViewCustomer(c.env.DB, customer, user))) {
       return c.json({
         success: false,
         error: 'Customer not found',
@@ -162,7 +162,7 @@ customerHandler.patch('/:customerId', requireIntId('customerId'), async (c) => {
     const service = new CustomerCrudService(c.env.DB);
     const { getCustomerById } = await import('@/utils/database');
     const existing = await getCustomerById(c.env.DB, customerId); // excludes soft-deleted
-    if (!existing || !(await canEditCustomerName(c.env.DB, existing, user))) {
+    if (!existing || !(await canViewCustomer(c.env.DB, existing, user))) {
       return c.json({ success: false, error: 'Customer not found', timestamp: nowISO() }, HTTP_STATUS.NOT_FOUND);
     }
 

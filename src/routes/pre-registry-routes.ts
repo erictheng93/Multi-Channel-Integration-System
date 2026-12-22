@@ -10,7 +10,7 @@ import { getConfigCheck } from '@modules/system/handlers/health-main';
 import monitoringMainHandler from '@modules/monitoring/handlers/monitoring-main';
 import fileProxyHandler from '@modules/file-management/handlers/file-proxy';
 import adminMigrationsHandler from '@modules/system/handlers/admin-migrations';
-import { webhookHandler } from '@modules/integrations/handlers/webhook';
+import { webhookBodyLimit, webhookHandler } from '@modules/integrations/handlers/webhook';
 import { customerMessagesHandler, customerWsHandler } from '@modules/customer-conversations/handlers';
 import channelHandler from '@modules/integrations/handlers/channel-handler';
 import liffHandler from '@modules/liff/handlers/liff';
@@ -71,7 +71,7 @@ export function registerPreRegistryRoutes(app: Hono<{ Bindings: Bindings }>): vo
     ]
   });
 
-  app.post('/api/webhook', (c) => webhookHandler.line(c));
+  app.post('/api/webhook', webhookBodyLimit, (c) => webhookHandler.line(c));
   app.get('/api/webhook', (c) => {
     return c.json({
       success: true,
@@ -85,7 +85,7 @@ export function registerPreRegistryRoutes(app: Hono<{ Bindings: Bindings }>): vo
     endpoint: 'POST /api/webhook'
   });
 
-  app.all('/api/webhooks/facebook', webhookHandler.facebook);
+  app.all('/api/webhooks/facebook', webhookBodyLimit, webhookHandler.facebook);
   log.info('Facebook Webhook endpoint PRE-REGISTERED', {
     endpoint: 'GET/POST /api/webhooks/facebook'
   });

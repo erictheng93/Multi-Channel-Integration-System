@@ -117,8 +117,15 @@ describe('F10/F20 customer details and tags', () => {
     { user: admin, team: 2, status: 200 }
   ])('$user.role reading source team $team gets $status', async ({ user, team, status }) => {
     sqlite.prepare('UPDATE customers SET source_team_id = ? WHERE id = 1').run(team)
+    sqlite.prepare("UPDATE conversations SET assigned_team_id = ? WHERE id = 'c1'").run(team)
     expect.soft((await get('/api/customers/1', user)).status).toBe(status)
     expect.soft((await get('/api/customers/1/tags', user)).status).toBe(status)
+  })
+
+  it('lets the team a conversation was transferred to read the customer and its tags', async () => {
+    sqlite.prepare('UPDATE customers SET source_team_id = 2 WHERE id = 1').run()
+    expect((await get('/api/customers/1', agent1)).status).toBe(200)
+    expect((await get('/api/customers/1/tags', agent1)).status).toBe(200)
   })
 
   it('returns 404 for foreign customer tag writes', async () => {

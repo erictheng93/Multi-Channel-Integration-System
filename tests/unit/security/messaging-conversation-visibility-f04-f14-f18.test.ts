@@ -73,7 +73,7 @@ describe('F18 message-service attachment linking', () => {
   it('does not link attachments the sender does not own for this conversation', async () => {
     const { inserted, updates } = await run([])
     expect(updates).toHaveLength(0)
-    expect(JSON.parse(inserted[0].metadata).attachmentIds).toBeUndefined()
+    expect(JSON.parse(inserted[0].metadata).attachmentIds).toEqual([])
   })
 
   it('links the sender own upload from the same conversation', async () => {

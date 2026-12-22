@@ -294,7 +294,7 @@ export class CustomerMessageDO extends DurableObject<Bindings> {
         const agentId = authenticatedUserId;
         const agentDisplayName = authenticatedDisplayName || null;
 
-        const { content, assets, attachmentIds, messageType, platform, correlationId } = await c.req.json<{
+        const { content, assets, attachmentIds, messageType, correlationId } = await c.req.json<{
           content?: string
           assets?: string[]
           attachmentIds?: string[]
@@ -350,13 +350,13 @@ export class CustomerMessageDO extends DurableObject<Bindings> {
           buffered = false;
         }
 
-        // Store assets and attachmentIds in metadata field as JSON
-        // Phase 3: Include correlationId for deduplication
+        // No client free text in metadata: the awaiting triggers match it with
+        // LIKE '%"broadcastId"%'. attachmentIds are verified below (unknown ids are a 400)
+        // and correlationId must be the frontend's generated form.
         const metadata = JSON.stringify({
-          assets: assets || [],
           attachmentIds: attachmentIds || [],
-          platform: targetPlatform || platform || 'system',
-          correlationId: correlationId || null  //  Phase 3: Track correlation for WebSocket dedup
+          platform: targetPlatform || 'system',
+          correlationId: /^corr-\d+-[a-z0-9]+$/.test(correlationId ?? '') ? correlationId : null
         });
 
         // Determine message type - use 'file' if there are attachments

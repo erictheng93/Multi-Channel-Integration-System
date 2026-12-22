@@ -48,8 +48,8 @@ export function validateMemberEditPasswordForm(
 
   if (!passwordForm.newPassword) {
     errors.newPassword = '請輸入新密碼'
-  } else if (passwordForm.newPassword.length < 6) {
-    errors.newPassword = '密碼至少需要 6 個字元'
+  } else if (passwordForm.newPassword.length < 8) {
+    errors.newPassword = '密碼至少需要 8 個字元'
   }
 
   if (!passwordForm.confirmPassword) {
