@@ -314,7 +314,7 @@ describe('MessageService', () => {
       expect(mockDb.update).toHaveBeenCalledTimes(2);
     });
 
-    it('should not let client metadata set server-owned keys', async () => {
+    it('should not persist any client metadata', async () => {
       mockDb._queueResults([{
         conversation: { id: 'conv-123', customerId: 1 },
         customer: { id: 1, platform: 'line', platformUserId: 'U123' }
@@ -324,22 +324,15 @@ describe('MessageService', () => {
         ...baseRequest,
         metadata: {
           attachmentIds: ['someone-elses-file'],
-          broadcastId: 'b1',
-          nested: { broadcastId: 'b2', label: 'broadcastId' },
-          lineDeliveryMethod: 'reply',
-          shopeeRequestIds: ['r'],
-          error: 'fake',
-          isQuickReply: true
+          BroadcastId: 'b1',
+          nested: { broadcastId: 'b2' },
+          label: 'a"broadcastId'
         }
       });
 
-      expect(JSON.parse(result.message?.metadata as string)).toEqual({
-        nested: {},
-        isQuickReply: true,
-        platform: 'line',
-        platformUserId: 'U123',
-        attachmentIds: []
-      });
+      const stored = result.message?.metadata as string;
+      expect(stored.toLowerCase()).not.toContain('broadcastid');
+      expect(JSON.parse(stored)).toEqual({ platform: 'line', platformUserId: 'U123', attachmentIds: [] });
     });
 
     it('should use default messageType when not provided', async () => {

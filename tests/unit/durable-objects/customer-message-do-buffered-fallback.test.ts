@@ -335,6 +335,31 @@ describe('CustomerMessageDO buffered delivery fallback', () => {
     expect(mocks.createFileFlexMessage).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['BroadcastId', null],
+    ['broadcastId', null],
+    ['a"broadcastId', null],
+    ['corr-1768483200000-ab12cd', 'corr-1768483200000-ab12cd'],
+  ])('stores no client text in metadata (correlationId %s)', async (correlationId, stored) => {
+    mocks.selectResults = [new Error('temporary D1 failure'), []];
+
+    const durableObject = new CustomerMessageDO({} as DurableObjectState, makeEnv());
+    await durableObject.fetch(new Request('https://customer-message-do/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Conversation-Id': 'conv-1',
+        'X-Session-Id': 'agent-1',
+        'X-Authenticated-User-Id': 'agent-1',
+        'X-Authenticated-Display-Name': 'Agent One',
+      },
+      body: JSON.stringify({ content: 'hello', assets: ['broadcastId'], platform: 'broadcastId', correlationId }),
+    }));
+
+    expect(JSON.parse(mocks.insertValues.mock.calls[0][0].metadata))
+      .toEqual({ attachmentIds: [], platform: 'system', correlationId: stored });
+  });
+
   it('memoizes recall-window reads within the same durable object instance', async () => {
     mocks.getRecallWindowSeconds.mockResolvedValue(30);
     mocks.selectResults = [

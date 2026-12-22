@@ -54,18 +54,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-// Written only by the server (broadcast write-back, delivery results). attachmentIds,
-// platform and platformUserId are overwritten after the spread, so they are not listed.
-const SERVER_METADATA_KEYS = new Set(['broadcastId', 'lineDeliveryMethod', 'shopeeRequestIds', 'error']);
-
-// The awaiting triggers detect broadcasts with LIKE '%"broadcastId"%' over the raw
-// JSON, so that token must not appear at any depth, as a key or as a value.
-function toClientMetadata(metadata: Record<string, unknown> | undefined): Record<string, unknown> {
-  return JSON.parse(JSON.stringify(metadata ?? {}, (key, value: unknown) =>
-    SERVER_METADATA_KEYS.has(key) || value === 'broadcastId' ? undefined : value
-  )) as Record<string, unknown>;
-}
-
 type MessageRequestType = NonNullable<MessageSendRequest['messageType']>;
 
 function isMessageRequestType(value: unknown): value is MessageRequestType {
@@ -152,8 +140,9 @@ export class MessageService implements MessageServiceInterface {
         recallDeadline: null,
         senderName: request.senderName || null,
         createdAt: timestamp,
+        // Client metadata is never persisted: nothing reads any of it, and the awaiting
+        // triggers match text in this JSON (LIKE '%"broadcastId"%').
         metadata: JSON.stringify({
-          ...toClientMetadata(request.metadata),
           platform: customer.platform,
           platformUserId: customer.platformUserId,
           // Persisted so MessageDeliveryService can rebuild the send from D1
@@ -369,7 +358,6 @@ export class MessageService implements MessageServiceInterface {
         senderName: request.senderName || null,
         createdAt: timestamp,
         metadata: JSON.stringify({
-          ...request.metadata,
           platform: customer.platform,
           platformUserId: customer.platformUserId,
           ...(errorMessage && { error: errorMessage })
@@ -430,7 +418,6 @@ export class MessageService implements MessageServiceInterface {
           senderName: request.senderName || null,
           createdAt: timestamp,
           metadata: JSON.stringify({
-            ...request.metadata,
             error: error instanceof Error ? error.message : 'Unknown error'
           })
         };
