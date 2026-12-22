@@ -19,6 +19,7 @@ import { parseChannelConfig, type ChannelIntegration } from '../types/channel-ty
 import { ActivityService, ACTIVITY_ACTIONS, RESOURCE_TYPES } from '@modules/activities';
 import { activityMeta } from '@modules/activities/utils/activity-meta';
 import { diffChanges } from '@modules/activities/utils/diff-changes';
+import { irreversibleDetails, reversibleDetails } from '@modules/activities/utils/reversible';
 import {
   channelContracts,
   type ChannelHealthStatus as ContractChannelHealthStatus,
@@ -47,6 +48,18 @@ function loggableChannel(channel: ChannelIntegration): Record<string, unknown> {
     ...parseConfigMetadata(channel.configMetadata),
     isActive: channel.isActive, channelId, pageId, phoneNumber, businessAccountId
   };
+}
+
+/** What a restore writes back; credentials are never recorded, so changing them cannot be undone. */
+function channelRestore(before: ChannelIntegration, previous: Partial<ChannelIntegration>, after: ChannelIntegration) {
+  const state = ({ isActive, config, configMetadata }: ChannelIntegration) => ({
+    isActive: Boolean(isActive), config: config ?? null, configMetadata: configMetadata ?? null
+  });
+  return reversibleDetails({
+    restoreHandler: 'channel.update',
+    previousState: { id: before.id, ...state({ ...before, ...previous }) },
+    newState: state(after)
+  });
 }
 
 function channelActivity(c: Context, channel: ChannelIntegration) {
@@ -319,18 +332,24 @@ channelHandler.put('/:id', requireIntId(), async (c: Context) => {
       body.facebookConfig?.accessToken, body.facebookConfig?.appSecret,
       body.whatsappConfig?.accessToken
     ].some(Boolean);
-    const activity = channelActivity(c, after);
-    await new ActivityService(c.env.DB).logActivity({
-      ...activity,
-      action: ACTIVITY_ACTIONS.INTEGRATION_UPDATE,
-      details: {
-        ...activity.details,
-        changes: [
-          ...diffChanges(loggableChannel(channel), loggableChannel(after)),
-          ...(credentialsSent ? [{ field: 'credentials', new: '已更新' }] : [])
-        ]
-      }
-    });
+    const changes = [
+      ...diffChanges(loggableChannel(channel), loggableChannel(after)),
+      ...(credentialsSent ? [{ field: 'credentials', new: '已更新' }] : [])
+    ];
+    if (changes.length > 0) {
+      const activity = channelActivity(c, after);
+      await new ActivityService(c.env.DB).logActivity({
+        ...activity,
+        action: ACTIVITY_ACTIONS.INTEGRATION_UPDATE,
+        details: {
+          ...activity.details,
+          changes,
+          ...(credentialsSent
+            ? irreversibleDetails('憑證已更換，系統不保存舊憑證')
+            : channelRestore(channel, {}, after))
+        }
+      });
+    }
 
     return contractJson(c, channelContracts.update, {
       ...result,
@@ -383,9 +402,11 @@ channelHandler.delete('/:id', requireIntId(), async (c: Context) => {
       }, HTTP_STATUS.INTERNAL_SERVER_ERROR);
     }
 
+    const activity = channelActivity(c, channel);
     await new ActivityService(c.env.DB).logActivity({
-      ...channelActivity(c, channel),
-      action: ACTIVITY_ACTIONS.INTEGRATION_DELETE
+      ...activity,
+      action: ACTIVITY_ACTIONS.INTEGRATION_DELETE,
+      details: { ...activity.details, ...channelRestore(channel, {}, { ...channel, isActive: false }) }
     });
 
     return contractJson(c, channelContracts.delete, {
@@ -556,7 +577,9 @@ channelHandler.post('/', async (c: Context) => {
       details: {
         platform: body.platform,
         teamId,
-        channelId: result.data.id
+        channelId: result.data.id,
+        // Undoing a creation deactivates the channel
+        ...channelRestore(result.data, { isActive: false }, result.data)
       },
       ipAddress: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
       userAgent: c.req.header('User-Agent')

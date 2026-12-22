@@ -14,6 +14,8 @@ import {
   requireManagerOrAdmin
 } from '@/middleware/auth';
 import { ActivityService, ACTIVITY_ACTIONS, RESOURCE_TYPES } from '@/modules/activities';
+import { trackMemberChanges } from '@modules/activities/services/member-changes';
+import { irreversibleDetails, reversibleDetails } from '@modules/activities/utils/reversible';
 import { createDbClient } from '@/db/drizzle-factory';
 import { blockSystemAgentTarget } from '@/middleware/block-system-agent';
 import { agents } from '@/db/schema';
@@ -236,7 +238,13 @@ membersHandler.post('/', jwtAuth, requireManagerOrAdmin(), async (c) => {
       details: {
         targetName: member.displayName || member.email,
         memberEmail: member.email,
-        memberRole: member.role
+        memberRole: member.role,
+        // Undoing a creation deactivates the account
+        ...reversibleDetails({
+          restoreHandler: 'members.update',
+          previousState: { [`${member.id}:isActive`]: 0 },
+          newState: { [`${member.id}:isActive`]: member.isActive ? 1 : 0 }
+        })
       }
     });
 
@@ -279,6 +287,7 @@ membersHandler.put('/:memberId/status', jwtAuth, requireManagerOrAdmin(), async 
 
     const memberService = new MemberService(c.env.DB, c.env);
     const existingMember = await memberService.getMember(memberId);
+    const memberChanges = await trackMemberChanges(c.env.DB, [memberId]);
     await memberService.updateMemberStatus(memberId, data, String(user.id));
 
     // Log activity
@@ -297,7 +306,8 @@ membersHandler.put('/:memberId/status', jwtAuth, requireManagerOrAdmin(), async 
           old: existingMember?.isActive ? 'active' : 'inactive',
           new: data.isActive ? 'active' : 'inactive',
         }],
-        reason: data.reason
+        reason: data.reason,
+        ...(await memberChanges())
       }
     });
 
@@ -346,6 +356,7 @@ membersHandler.put('/:memberId/role', jwtAuth, requireManagerOrAdmin(), async (c
 
     const memberService = new MemberService(c.env.DB, c.env);
     const existingMember = await memberService.getMember(memberId);
+    const memberChanges = await trackMemberChanges(c.env.DB, [memberId]);
     await memberService.updateMemberRole(memberId, data, String(user.id));
 
     // Log activity
@@ -364,7 +375,8 @@ membersHandler.put('/:memberId/role', jwtAuth, requireManagerOrAdmin(), async (c
           old: existingMember?.role || '',
           new: data.role,
         }],
-        reason: data.reason
+        reason: data.reason,
+        ...(await memberChanges())
       }
     });
 
@@ -398,6 +410,7 @@ membersHandler.put('/:memberId', jwtAuth, requireManagerOrAdmin(), async (c) => 
 
     const memberService = new MemberService(c.env.DB, c.env);
     const existingMember = await memberService.getMember(memberId);
+    const memberChanges = await trackMemberChanges(c.env.DB, [memberId]);
     const member = await memberService.updateMember(memberId, data, String(user.id));
 
     // Log activity
@@ -416,6 +429,7 @@ membersHandler.put('/:memberId', jwtAuth, requireManagerOrAdmin(), async (c) => 
           old: String((existingMember as unknown as Record<string, unknown>)?.[field] ?? ''),
           new: String((data as unknown as Record<string, unknown>)[field] ?? ''),
         })),
+        ...(await memberChanges())
       }
     });
 
@@ -484,7 +498,8 @@ membersHandler.delete('/:memberId', jwtAuth, requireManagerOrAdmin(), async (c) 
         details: {
           targetName: member.displayName || member.email,
           memberEmail: member.email,
-          memberRole: member.role
+          memberRole: member.role,
+          ...irreversibleDetails('成員帳號已永久刪除')
         }
       });
     } catch (activityError) {
@@ -562,7 +577,8 @@ membersHandler.post('/bulk-delete', jwtAuth, requireManagerOrAdmin(), async (c) 
         details: {
           deletedCount: result.deleted.length,
           deletedMemberIds: result.deleted,
-          reason: data.reason
+          reason: data.reason,
+          ...irreversibleDetails('成員帳號已永久刪除')
         }
       });
     }
@@ -636,6 +652,7 @@ membersHandler.post('/bulk-update', jwtAuth, requireManagerOrAdmin(), async (c) 
     const memberService = new MemberService(c.env.DB, c.env);
 
     // Execute bulk update
+    const memberChanges = await trackMemberChanges(c.env.DB, data.memberIds);
     const result = await memberService.bulkUpdateMembers(
       data.memberIds,
       data.updates,
@@ -656,7 +673,8 @@ membersHandler.post('/bulk-update', jwtAuth, requireManagerOrAdmin(), async (c) 
           updatedCount: result.updated.length,
           updatedMemberIds: result.updated,
           updates: data.updates,
-          reason: data.reason
+          reason: data.reason,
+          ...(await memberChanges())
         }
       });
     }
@@ -740,6 +758,7 @@ membersHandler.post('/batch-edit', jwtAuth, requireManagerOrAdmin(), async (c) =
     const memberService = new MemberService(c.env.DB, c.env);
 
     // Execute batch edit
+    const memberChanges = await trackMemberChanges(c.env.DB, data.members.map(m => m.memberId));
     const result = await memberService.batchEditMembers(
       data.members,
       String(user.id),
@@ -788,7 +807,8 @@ membersHandler.post('/batch-edit', jwtAuth, requireManagerOrAdmin(), async (c) =
           updatedCount: successCount,
           failedCount,
           skippedCount: result.skipped.length,
-          reason: data.reason
+          reason: data.reason,
+          ...(await memberChanges())
         }
       });
     }
@@ -852,6 +872,7 @@ membersHandler.post('/batch-edit/undo', jwtAuth, requireManagerOrAdmin(), async 
     const memberService = new MemberService(c.env.DB, c.env);
 
     // Restore original data
+    const memberChanges = await trackMemberChanges(c.env.DB, undoData.originalMembers.map(m => m.memberId));
     const result = await memberService.batchEditMembers(
       undoData.originalMembers,
       String(user.id),
@@ -875,7 +896,8 @@ membersHandler.post('/batch-edit/undo', jwtAuth, requireManagerOrAdmin(), async 
         resourceId: result.results.filter(r => r.success).map(r => r.memberId).join(','),
         details: {
           action: 'undo',
-          restoredCount: successCount
+          restoredCount: successCount,
+          ...(await memberChanges())
         }
       });
     }

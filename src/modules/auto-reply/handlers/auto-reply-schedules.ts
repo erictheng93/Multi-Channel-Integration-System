@@ -8,6 +8,7 @@ import { createDbClient } from '@/db/drizzle-factory';
 import { autoReplySchedules } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import { invalidateScheduleCache } from '../services/schedule-service';
+import { scheduleState } from '../services/rule-state';
 import {
   badRequestResponse,
   handleApiError,
@@ -16,6 +17,7 @@ import { nowISO } from '@/utils/timestamp';
 import { ActivityService, ACTIVITY_ACTIONS, RESOURCE_TYPES } from '@modules/activities';
 import { activityMeta } from '@modules/activities/utils/activity-meta';
 import { diffChanges } from '@modules/activities/utils/diff-changes';
+import { reversibleDetails } from '@modules/activities/utils/reversible';
 import type { BulkUpsertScheduleRequest } from '../types';
 import { autoReplyContracts, type AutoReplySchedule } from '@shared/api-contracts';
 import { contractJson } from '@/utils/api-contract-response';
@@ -131,13 +133,24 @@ autoReplySchedulesHandler.post('/', async (c) => {
     // Invalidate KV cache
     await invalidateScheduleCache(teamId, c.env);
 
-    await new ActivityService(c.env.DB).logActivity({
-      ...activityMeta(c),
-      action: ACTIVITY_ACTIONS.AUTO_REPLY_SCHEDULE_UPDATE,
-      resourceType: RESOURCE_TYPES.AUTO_REPLY,
-      resourceId: String(teamId),
-      details: { teamId, changes: diffChanges(loggableSchedule(previous), loggableSchedule(inserted)) },
-    });
+    const changes = diffChanges(loggableSchedule(previous), loggableSchedule(inserted));
+    if (changes.length > 0) {
+      await new ActivityService(c.env.DB).logActivity({
+        ...activityMeta(c),
+        action: ACTIVITY_ACTIONS.AUTO_REPLY_SCHEDULE_UPDATE,
+        resourceType: RESOURCE_TYPES.AUTO_REPLY,
+        resourceId: String(teamId),
+        details: {
+          teamId,
+          changes,
+          ...reversibleDetails({
+            restoreHandler: 'auto_reply.schedule',
+            previousState: { teamId, ...scheduleState(previous) },
+            newState: scheduleState(inserted),
+          }),
+        },
+      });
+    }
 
     return contractJson(c, autoReplyContracts.saveSchedules, {
       success: true,

@@ -38,7 +38,18 @@
 
 `changes` 是 `{ field, old?, new? }` 陣列，用 `utils/diff-changes.ts` 產生，詳細面板會顯示成「舊值 → 新值」。
 **絕對不要把憑證傳進 `diffChanges`**，它會原樣存下。操作者資訊用 `utils/activity-meta.ts` 的 `activityMeta(c)`。
-這些紀錄都不能用 restore 端點還原。
+這些紀錄大多可以還原，見文末；沒有實際改變任何東西的儲存不會留下紀錄。
+
+### 不能還原的操作
+
+| 操作 | 原因（`details.irreversibleReason`，畫面會顯示） |
+|---|---|
+| 重設密碼 | 不保存舊密碼 |
+| 更換渠道憑證 | 不保存舊憑證 |
+| 刪除檔案、刪除成員 | 永久刪除 |
+| 還原本身 | 重新做一次原操作即可 |
+
+登入、登出、備份、已送出的廣播沒有可以還原的狀態。
 
 ## 4. 操作介面入口
 
@@ -86,7 +97,10 @@
 ## Activity Restore
 
 - `ActivityCapture` creates reversible activity INSERT statements with `previousState`, `newState`, `restorePolicy`, `restoreHandler`, and `restoredByActivityId` metadata.
-- `RestoreRegistry` (`services/restore-registry.ts`) maps a `details.restoreHandler` key to a `RestoreHandler` with both `buildMutation()` and `getCurrentState()`.
+- `RestoreRegistry` (`services/restore-registry.ts`) maps a `details.restoreHandler` key to a `RestoreHandler` with `buildMutation()` (one statement or several) and `getCurrentState()`, plus two optional hooks: `afterRestore()` for the caches, sockets and events the original operation also updates (its failure is only logged), and `affectsCallerAccess()`, which refuses a restore of the caller's own role or status with 403 `CANNOT_RESTORE_SELF`. Multi-row handlers live in `services/restore-snapshots.ts`.
+- To make a new operation reversible, spread `reversibleDetails({ restoreHandler, previousState, newState })` (`utils/reversible.ts`) into its activity details; use `irreversibleDetails(reason)` when it cannot be undone. Import the registry from its own file, not from `@modules/activities`: the barrel is loaded by every module that writes a log.
+- Member and membership operations use `trackMemberChanges()` (`services/member-changes.ts`), which records only the fields that changed, so later changes to other fields survive a restore.
+- Every restorable operation needs a case in `tests/integration/handlers/activity-restore-roundtrip.integration.test.ts`.
 - `POST /api/activities/:id/restore` performs policy validation, permission checks, expiry checks, idempotency checks, mid-air conflict detection, CAS slot acquisition, D1 batch dispatch, and broadcast. The mutation is built before the slot is claimed (an unusable recorded state returns 422 `INVALID_RESTORE_STATE`), and the slot is finalized inside the same batch. Afterwards it sends `resource.restored`, plus the conversation or customer event the original operation sends; a restored assignment also re-checks WebSocket access.
 
 Write sites that emit reversible logs today:
@@ -99,6 +113,15 @@ Write sites that emit reversible logs today:
 | `conversation.assign`, `conversation.unassign`, `conversation.transfer` | `src/modules/conversations/handlers/conversation-assignment.ts` |
 | `customer.update` | `src/modules/customer/handlers/customer-main.ts` |
 | `agent.update` | `src/modules/auth/handlers/auth-main.ts` |
+| `members.update` | `src/modules/teams/handlers/members.ts`, `agent-teams.ts`, `team-members.ts` |
+| `conversation.close`, `conversation.reopen` | `src/modules/conversations/services/conversation-close-service.ts` |
+| `message.update` | `src/modules/conversations/handlers/conversation-messages.ts` |
+| `customer.tags` | `src/modules/customer/handlers/customer-tags.ts` |
+| `settings.update` | `src/modules/system/handlers/system-settings.ts` |
+| `channel.update` | `src/modules/integrations/handlers/channel-handler.ts` |
+| `auto_reply.rule`, `auto_reply.schedule` | `src/modules/auto-reply/handlers/` |
+
+Undoing a creation retires the record (soft delete, or deactivation for members and channels); it is never erased.
 
 Other keys in the registry have no write site emitting them.
 

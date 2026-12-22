@@ -37,6 +37,8 @@ export function diffStates(
   const changes: MidChange[] = []
 
   for (const [field, valueAtOriginalAction] of Object.entries(recordedNewState)) {
+    // Bookkeeping: any write moves it (a customer's on every message), so it says nothing about the recorded fields
+    if (field === 'updated_at') continue
     if (!looseEqual(currentState[field], valueAtOriginalAction)) {
       changes.push({
         field,

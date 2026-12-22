@@ -16,6 +16,7 @@ import { HTTP_STATUS } from '@/constants/http-status';
 import { globalErrorHandler } from '@/core/error-handler';
 import { ActivityService, ACTIVITY_ACTIONS, RESOURCE_TYPES } from '@modules/activities';
 import { activityMeta } from '@modules/activities/utils/activity-meta';
+import { irreversibleDetails } from '@modules/activities/utils/reversible';
 import type {
   ResetPasswordRequest,
   ChangePasswordRequest
@@ -141,7 +142,12 @@ passwordHandler.post('/:memberId/reset', jwtAuth, requireManagerOrAdmin(), async
       action: ACTIVITY_ACTIONS.USER_UPDATE,
       resourceType: RESOURCE_TYPES.USER,
       resourceId: memberId,
-      details: { event: 'password_reset', targetName: updated.displayName, passwordPolicy: data.policy }
+      details: {
+        event: 'password_reset',
+        targetName: updated.displayName,
+        passwordPolicy: data.policy,
+        ...irreversibleDetails('系統不保存舊密碼，請重新設定')
+      }
     });
 
     // F09: kill the member's outstanding access/refresh tokens

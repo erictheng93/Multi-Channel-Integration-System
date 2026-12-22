@@ -11,6 +11,7 @@ import {
 } from '@/utils/api-response'
 import { ActivityService, ACTIVITY_ACTIONS, RESOURCE_TYPES } from '@modules/activities'
 import { diffChanges } from '@modules/activities/utils/diff-changes'
+import { reversibleDetails } from '@modules/activities/utils/reversible'
 import { createDbClient } from '@/db/drizzle-factory'
 import { systemSettings } from '@/db/schema'
 import { nowISO } from '@/utils/timestamp'
@@ -231,7 +232,9 @@ export const updateSettings = async (c: Context<{ Bindings: Bindings }>) => {
     const stored = new Map(
       (await drizzleDb.select().from(systemSettings)).map(({ key, value }) => [key, value])
     )
-    const previous = Object.fromEntries(flatSettings.map(({ key }) => [key, stored.get(key)]))
+    const changed = flatSettings.filter(({ key, value }) => stored.get(key) !== value)
+    const previous = Object.fromEntries(changed.map(({ key }) => [key, stored.get(key) ?? null]))
+    const updated = Object.fromEntries(changed.map(({ key, value }) => [key, value]))
 
     // Update settings using upsert
     for (const { key, value } of flatSettings) {
@@ -257,7 +260,7 @@ export const updateSettings = async (c: Context<{ Bindings: Bindings }>) => {
     }
 
     // Log settings update activity
-    if (payload) {
+    if (changed.length > 0) {
       const activityService = new ActivityService(c.env.DB);
       await activityService.logActivity({
         userId: payload.userId.toString(),
@@ -265,9 +268,11 @@ export const updateSettings = async (c: Context<{ Bindings: Bindings }>) => {
         userRole: c.get('user')?.role ?? 'admin',
         action: ACTIVITY_ACTIONS.SETTINGS_UPDATE,
         resourceType: RESOURCE_TYPES.SYSTEM,
+        resourceId: 'settings',
         details: {
-          changes: diffChanges(previous, Object.fromEntries(flatSettings.map(({ key, value }) => [key, value]))),
-          settingsCount: flatSettings.length
+          changes: diffChanges(previous, updated),
+          settingsCount: changed.length,
+          ...reversibleDetails({ restoreHandler: 'settings.update', previousState: previous, newState: updated })
         },
         ipAddress: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
         userAgent: c.req.header('User-Agent')

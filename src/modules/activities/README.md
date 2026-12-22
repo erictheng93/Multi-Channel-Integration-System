@@ -282,7 +282,7 @@ console.error('[Activity Service] Failed to log activity:', error)
 -
 - 
 
-## Restore (Phase 1)
+## Restore
 
 The activities module supports undo infrastructure via:
 
@@ -290,7 +290,7 @@ The activities module supports undo infrastructure via:
 - `RestoreRegistry`: maps `details.restoreHandler` keys to restore handlers that can build reversal mutations and read current state for conflict checks.
 - `POST /api/activities/:id/restore`: restores one reversible activity when policy, permission, expiry, idempotency, and conflict checks pass.
 
-Phase 1 is infrastructure only. Existing write handlers do not yet emit `details.reversible: true`, so production behavior remains unchanged until Phase 2 migrates high-risk handlers.
+Which operations can be restored, and how to make a new one restorable: `docs/modules/activities.md`.
 
 Restore metadata is stored in `activities.details`:
 

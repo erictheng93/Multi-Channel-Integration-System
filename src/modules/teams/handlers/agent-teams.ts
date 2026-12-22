@@ -14,6 +14,7 @@ import { AgentTeamsService, checkTeamRoleAssignment, authorizeMembershipMutation
 import { jwtAuth, requireManagerOrAdmin, requireTeamAccess, requireTeamRole } from '@/middleware/auth';
 import { requireIntId, getValidatedParam } from '@/middleware/param-validator';
 import { ActivityService, ACTIVITY_ACTIONS, RESOURCE_TYPES } from '@/modules/activities';
+import { trackMemberChanges } from '@modules/activities/services/member-changes';
 import { triggerAgentRemovedFromTeamNotification, triggerTeamMemberChangeEvent } from '@/utils/notification-trigger';
 import { blockSystemAgentTarget } from '@/middleware/block-system-agent';
 import { teams, conversations, agents } from '@/db/schema';
@@ -136,6 +137,7 @@ agentTeamsHandler.post('/:agentId/join', jwtAuth, requireManagerOrAdmin(), async
     const agentName = agentInfo?.displayName || agentId;
 
     // Add to team
+    const memberChanges = await trackMemberChanges(c.env.DB, [agentId]);
     const membership = await service.addAgentToTeam({
       agentId,
       teamId,
@@ -161,7 +163,8 @@ agentTeamsHandler.post('/:agentId/join', jwtAuth, requireManagerOrAdmin(), async
         teamName,
         agentId,
         roleInTeam: membership.roleInTeam,
-        isPrimary: membership.isPrimary
+        isPrimary: membership.isPrimary,
+        ...(await memberChanges())
       }
     });
 
@@ -220,6 +223,7 @@ agentTeamsHandler.post('/:agentId/join-multiple', jwtAuth, requireManagerOrAdmin
     const service = new AgentTeamsService(c.env.DB, c.env);
 
     // Phase 3: 使用批量 DB 操作
+    const memberChanges = await trackMemberChanges(c.env.DB, [agentId]);
     const results = await service.addAgentToMultipleTeams(agentId, teamIds, roleInTeam || 'member');
 
     // Log activity
@@ -234,7 +238,8 @@ agentTeamsHandler.post('/:agentId/join-multiple', jwtAuth, requireManagerOrAdmin
       details: {
         teamIds: results.added,
         skipped: results.skipped,
-        roleInTeam
+        roleInTeam,
+        ...(await memberChanges())
       }
     });
 
@@ -359,6 +364,7 @@ agentTeamsHandler.delete('/:agentId/leave/:teamId', jwtAuth, requireTeamRole('le
 
     // Step 3: Remove agent from team
     const service = new AgentTeamsService(c.env.DB, c.env);
+    const memberChanges = await trackMemberChanges(c.env.DB, [agentId]);
     await service.removeAgentFromTeam(agentId, teamId);
 
     // Get updated member count for broadcasting
@@ -378,7 +384,8 @@ agentTeamsHandler.delete('/:agentId/leave/:teamId', jwtAuth, requireTeamRole('le
         removedAgentName: agentName,
         teamName,
         agentId,
-        affectedConversationCount: affectedConversationIds.length
+        affectedConversationCount: affectedConversationIds.length,
+        ...(await memberChanges())
       }
     });
 
@@ -448,6 +455,7 @@ agentTeamsHandler.put('/:agentId/role/:teamId', jwtAuth, requireTeamRole('lead',
         return c.json({ success: false, error: denied }, denied === 'Invalid roleInTeam' ? HTTP_STATUS.BAD_REQUEST : HTTP_STATUS.FORBIDDEN);
       }
     }
+    const memberChanges = await trackMemberChanges(c.env.DB, [agentId]);
     const updated = await service.updateAgentTeamRole(agentId, teamId, { roleInTeam, isPrimary });
 
     // Fetch names for activity log
@@ -470,7 +478,8 @@ agentTeamsHandler.put('/:agentId/role/:teamId', jwtAuth, requireTeamRole('lead',
         teamName: teamDisplayName,
         agentId,
         roleInTeam: updated.roleInTeam,
-        isPrimary: updated.isPrimary
+        isPrimary: updated.isPrimary,
+        ...(await memberChanges())
       }
     });
 
@@ -499,6 +508,7 @@ agentTeamsHandler.put('/:agentId/primary/:teamId', jwtAuth, requireTeamRole('lea
     const service = new AgentTeamsService(c.env.DB, c.env);
     const denial = await authorizeMembershipMutation(service, user, teamId, [agentId], { allowSelf: true });
     if (denial) return c.json({ success: false, error: denial.error }, denial.status);
+    const memberChanges = await trackMemberChanges(c.env.DB, [agentId]);
     await service.setPrimaryTeam(agentId, teamId);
 
     // Fetch names for activity log
@@ -517,7 +527,8 @@ agentTeamsHandler.put('/:agentId/primary/:teamId', jwtAuth, requireTeamRole('lea
       details: {
         targetName: agentForLog[0]?.displayName || agentId,
         teamName: teamForLog[0]?.name || String(teamId),
-        primaryTeamId: teamId
+        primaryTeamId: teamId,
+        ...(await memberChanges())
       }
     });
 

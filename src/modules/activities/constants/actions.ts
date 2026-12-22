@@ -95,6 +95,10 @@ export const ACTIVITY_ACTIONS = {
 
   // Restore actions (added by activity-restore design 2026-05-26)
   TAG_RESTORE: 'tag_restore',
+  SETTINGS_RESTORE: 'settings_restore',
+  INTEGRATION_RESTORE: 'integration_restore',
+  AUTO_REPLY_RESTORE: 'auto_reply_restore',
+  MESSAGE_RESTORE: 'message_restore',
   CUSTOMER_RESTORE: 'customer_restore',
   CONVERSATION_RESTORE: 'conversation_restore',
   TEAM_RESTORE: 'team_restore',

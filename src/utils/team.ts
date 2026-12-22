@@ -2,7 +2,7 @@ import type { Team, DbUser, DatabaseRow, Bindings } from '../types';
 import { revalidateWebSocketAccess } from '@/services/websocket-access-revocation';
 import { createDbClient } from '../db/drizzle-factory';
 import { teams, agents, agentTeams, conversations, messages, conversationTransfers, customers, customerNameSql } from '../db/schema';
-import { eq, and, count, inArray, sql, desc } from 'drizzle-orm';
+import { eq, and, count, inArray, sql, desc, isNull } from 'drizzle-orm';
 import type { NewTeam, NewConversationTransfer } from '../db/schema';
 import { nowISO } from '@/utils/timestamp'
 
@@ -83,11 +83,8 @@ export async function getAllTeams(
   const query = drizzleDb
     .select()
     .from(teams)
+    .where(and(isNull(teams.deletedAt), includeInactive ? undefined : eq(teams.isActive, true)))
     .orderBy(teams.name);
-    
-  if (!includeInactive) {
-    query.where(eq(teams.isActive, true));
-  }
     
   const result = await query.all();
   

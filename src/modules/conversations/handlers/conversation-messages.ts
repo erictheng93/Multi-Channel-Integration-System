@@ -16,6 +16,7 @@ import { MessageRequestService, MessageService } from '@modules/conversations/se
 import { upsertReadState } from '@modules/conversations/services/conversation-read-state';
 import { MessageRecallService } from '@modules/messaging/services/message-recall-service';
 import { ActivityService, ACTIVITY_ACTIONS, RESOURCE_TYPES } from '@modules/activities';
+import { reversibleDetails } from '@modules/activities/utils/reversible';
 import { errorResponse } from '@/utils/api-response';
 import { createContextLogger } from '@/utils/logger';
 import { nowISO, nowMs } from '@/utils/timestamp';
@@ -820,6 +821,7 @@ conversationMessagesHandler.put('/:id/messages/:messageId', jwtAuth, async (c) =
         id: messages.id,
         senderType: messages.senderType,
         agentSenderId: messages.agentSenderId,
+        content: messages.content,
         isRecalled: messages.isRecalled
       })
       .from(messages)
@@ -892,17 +894,24 @@ conversationMessagesHandler.put('/:id/messages/:messageId', jwtAuth, async (c) =
     });
 
     const activityService = new ActivityService(c.env.DB);
-    activityService.logActivity({
+    await activityService.logActivity({
       userId: userPayload.userId.toString(),
       userName: userPayload.displayName || userPayload.username || 'Unknown',
       userRole: userPayload.role,
       action: ACTIVITY_ACTIONS.MESSAGE_UPDATE,
       resourceType: RESOURCE_TYPES.MESSAGE,
       resourceId: messageId,
-      details: { conversationId },
+      details: {
+        conversationId,
+        ...reversibleDetails({
+          restoreHandler: 'message.update',
+          previousState: { id: messageId, conversationId, content: existing.content },
+          newState: { content }
+        })
+      },
       ipAddress: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
       userAgent: c.req.header('User-Agent')
-    }).catch(() => {});
+    });
 
     return contractJson(c, conversationMessageContracts.edit, {
       success: true,

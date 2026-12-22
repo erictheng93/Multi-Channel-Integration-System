@@ -2,10 +2,10 @@
 // Real handlers and SQL; only auth, the channel service, Durable Objects and KV are stubbed.
 
 import Database from 'better-sqlite3'
-import { getTableConfig, type SQLiteTable } from 'drizzle-orm/sqlite-core'
 import { Hono, type Context, type Next } from 'hono'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as schema from '@/db/schema'
+import { createTables } from '../../helpers/drizzle-tables'
 import { d1Of } from '../../helpers/sqlite-d1'
 
 const ADMIN = { id: 'admin-1', userId: 'admin-1', role: 'admin', displayName: 'Boss', username: 'boss', primaryTeamId: 1 }
@@ -63,13 +63,6 @@ const { requireIntId } = await import('@/middleware/param-validator')
 const { default: files } = await import('@/modules/file-management/handlers/file-main')
 const { default: backup } = await import('@/modules/data/handlers/backup')
 
-/** Columns, primary key and unique columns from the Drizzle schema; no foreign keys or defaults. */
-function createTable(db: Database.Database, table: SQLiteTable) {
-  const { name, columns } = getTableConfig(table)
-  db.exec(`CREATE TABLE "${name}" (${columns.map(c =>
-    `"${c.name}" ${c.getSQLType()}${c.primary ? ' PRIMARY KEY' : c.isUnique ? ' UNIQUE' : ''}`).join(', ')})`)
-}
-
 describe('activity log coverage', () => {
   let db: Database.Database
   let env: Record<string, unknown>
@@ -95,11 +88,11 @@ describe('activity log coverage', () => {
 
   beforeEach(() => {
     db = new Database(':memory:')
-    for (const table of [
+    createTables(db, [
       schema.activities, schema.agents, schema.customers, schema.tags, schema.customerTags, schema.systemSettings,
       schema.autoReplyRules, schema.autoReplyConditions, schema.autoReplyActions, schema.autoReplySchedules,
       schema.fileAttachments
-    ]) { createTable(db, table) }
+    ])
     db.exec(`
       INSERT INTO agents (id, email, password_hash, display_name, role, is_active) VALUES ('a1', 'a1@x', 'OLD', 'Amy', 'agent', 1);
       INSERT INTO customers (id, display_name) VALUES (7, 'Carol');
@@ -215,7 +208,7 @@ describe('activity log coverage', () => {
     expect((await save([[1, '09:00'], [2, '10:00']])).status).toBe(200)
 
     expect(logged()[1]).toMatchObject({ action: 'auto_reply_schedule_update', resource_type: 'auto_reply', resource_id: '1' })
-    expect(logged()[1].details).toEqual({
+    expect(logged()[1].details).toMatchObject({
       teamId: 1, changes: [{ field: 'day2', old: '09:00-18:00 Asia/Taipei', new: '10:00-18:00 Asia/Taipei' }]
     })
   })
