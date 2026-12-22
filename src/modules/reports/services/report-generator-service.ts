@@ -2,6 +2,7 @@
 // Handles report data generation, querying, formatting and serialization
 
 import { mapReportRow } from './report-mapper';
+import { reportDateRange } from './report-range';
 import { escapeCsvField } from '@/utils/csv';
 import type { Bindings } from '@/types';
 import type { drizzle } from 'drizzle-orm/d1';
@@ -347,7 +348,7 @@ export class ReportGeneratorService {
     const { drizzle } = await import('drizzle-orm/d1');
 
     const db = drizzle(this.db);
-    const { startDate, endDate } = this.calculateDateRange(params.timeRange, params.startDate, params.endDate);
+    const { startDate, endDate } = reportDateRange(nowMs(), params.timeRange, params.startDate, params.endDate);
 
     switch (params.type) {
       case 'conversation_summary':
@@ -359,42 +360,6 @@ export class ReportGeneratorService {
       default:
         throw new Error(`Unsupported report type: ${params.type}`);
     }
-  }
-
-  calculateDateRange(timeRange?: ReportTimeRange, customStart?: string, customEnd?: string): { startDate: string; endDate: string } {
-    const now = new Date();
-    let startDate: Date;
-    let endDate: Date = now;
-
-    if (timeRange === 'custom' && customStart && customEnd) {
-      let tempStart = new Date(customStart);
-      let tempEnd = new Date(customEnd);
-
-      if (tempStart > tempEnd) {
-        [tempStart, tempEnd] = [tempEnd, tempStart];
-      }
-
-      startDate = tempStart;
-      startDate.setHours(0, 0, 0, 0);
-      endDate = tempEnd;
-      endDate.setHours(23, 59, 59, 999);
-    } else {
-      const timeRangeMap: Record<string, number> = {
-        '24h': 1, '7d': 7, '30d': 30, '90d': 90, '1y': 365,
-        'last_24_hours': 1, 'last_7_days': 7, 'last_30_days': 30,
-        'last_90_days': 90, 'last_year': 365,
-        'current_month': 30, 'last_month': 30,
-        'current_quarter': 90, 'last_quarter': 90,
-        'current_year': 365, 'custom': 30
-      };
-      const days = timeRangeMap[timeRange || '30d'] || 30;
-      startDate = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
-    }
-
-    return {
-      startDate: startDate.toISOString(),
-      endDate: endDate.toISOString()
-    };
   }
 
   private async queryConversationSummary(db: DrizzleDb, startDate: string, endDate: string, _filters: unknown): Promise<ConversationSummaryReportData> {

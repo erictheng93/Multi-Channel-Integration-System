@@ -14,6 +14,8 @@ import type {
 import { REPORT_TYPE_CONFIG } from '@modules/reports/types/report-types';
 import { HTTP_STATUS } from '@/constants/http-status';
 import { nowISO } from '@/utils/timestamp'
+import { taipeiDateString } from '@/utils/taipei-time';
+import { toTaipeiDay } from '../services/report-range';
 import { createContextLogger } from '@/utils/logger';
 import { checkSimpleRateLimit } from '@/utils/simple-rate-limiter';
 
@@ -301,26 +303,27 @@ export async function validateReportGenerationParams(c: Context<{ Bindings: Bind
         }, HTTP_STATUS.BAD_REQUEST);
       }
 
-      if (!validateISODate(body.startDate) || !validateISODate(body.endDate)) {
+      // Taipei calendar days; a single day (start == end) is a valid range
+      const firstDay = toTaipeiDay(body.startDate);
+      const lastDay = toTaipeiDay(body.endDate);
+
+      if (!firstDay || !lastDay) {
         return c.json({
           success: false,
-          error: 'Invalid date format. Use ISO 8601 format',
+          error: 'Invalid date format. Use YYYY-MM-DD or ISO 8601 format',
           timestamp: nowISO()
         }, HTTP_STATUS.BAD_REQUEST);
       }
 
-      const start = new Date(body.startDate);
-      const end = new Date(body.endDate);
-
-      if (start >= end) {
+      if (firstDay > lastDay) {
         return c.json({
           success: false,
-          error: 'Start date must be before end date',
+          error: 'Start date must not be after end date',
           timestamp: nowISO()
         }, HTTP_STATUS.BAD_REQUEST);
       }
 
-      if (end > new Date()) {
+      if (lastDay > taipeiDateString(Date.now())) {
         return c.json({
           success: false,
           error: 'End date cannot be in the future',
