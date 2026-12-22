@@ -814,6 +814,19 @@ conversationMessagesHandler.put('/:id/messages/:messageId', jwtAuth, async (c) =
       return c.json({ success: false, error: 'Content cannot be empty' }, HTTP_STATUS.BAD_REQUEST);
     }
 
+    // Authorship is not enough: the sender may have lost access to the conversation since
+    const user = c.get('user');
+    const hasPermission = await PermissionService.checkPermission(
+      user.id,
+      'conversation',
+      'view',
+      { userId: Number(user.id), role: user.role, resourceId: conversationId },
+      c.env.DB
+    );
+    if (!hasPermission) {
+      return c.json({ success: false, error: 'Permission denied' }, HTTP_STATUS.FORBIDDEN);
+    }
+
     const db = createDbClient(c.env.DB);
     const existing = await db
       .select({
@@ -919,8 +932,21 @@ conversationMessagesHandler.delete('/:id/messages/:messageId', jwtAuth, async (c
     const conversationId = c.req.param('id')!;
     const messageId = c.req.param('messageId')!;
     const userPayload = c.get('jwtPayload') as JWTPayload;
-    const db = createDbClient(c.env.DB);
 
+    // Authorship is not enough: the sender may have lost access to the conversation since
+    const user = c.get('user');
+    const hasPermission = await PermissionService.checkPermission(
+      user.id,
+      'conversation',
+      'view',
+      { userId: Number(user.id), role: user.role, resourceId: conversationId },
+      c.env.DB
+    );
+    if (!hasPermission) {
+      return c.json({ success: false, error: 'Permission denied' }, HTTP_STATUS.FORBIDDEN);
+    }
+
+    const db = createDbClient(c.env.DB);
     const existing = await db
       .select({
         id: messages.id,

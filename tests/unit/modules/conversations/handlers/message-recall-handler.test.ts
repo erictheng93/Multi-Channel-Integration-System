@@ -36,6 +36,7 @@ function makeSelectChain() {
 
 vi.mock('@/middleware/auth', () => ({
   jwtAuth: vi.fn(async (c: Context, next: Next) => {
+    c.set('user', { id: 'agent-1', role: 'agent' });
     c.set('jwtPayload', {
       userId: 'agent-1',
       username: 'agent',
@@ -127,6 +128,7 @@ vi.mock('@modules/conversations/services/message-service', () => ({
   MessageService: vi.fn(),
 }));
 
+import { PermissionService } from '@/services/permission-service';
 import conversationMessagesHandler from '@/modules/conversations/handlers/conversation-messages';
 
 function makeEnv(): Bindings {
@@ -169,6 +171,8 @@ async function recall(overrides: Partial<ExistingMessage> = {}) {
 describe('conversation message recall handler', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // the 403 cases never consume their queued row
+    handlerMocks.selectGet.mockReset();
     handlerMocks.updateSet.mockReturnValue({ where: handlerMocks.updateWhere });
     handlerMocks.updateWhere.mockResolvedValue(undefined);
     handlerMocks.cancelBufferedDelivery.mockResolvedValue(true);
@@ -217,6 +221,20 @@ describe('conversation message recall handler', () => {
       messageId: 'msg-1',
       data: { isRecalled: true, recalledAt: '2026-01-15T12:00:00Z' },
     });
+  });
+
+  it.each([
+    ['recall', { method: 'DELETE' }],
+    ['edit', { method: 'PUT', body: JSON.stringify({ content: 'x' }), headers: { 'Content-Type': 'application/json' } }],
+  ])('refuses to %s once the sender lost access to the conversation', async (_action, init) => {
+    vi.mocked(PermissionService.checkPermission).mockResolvedValueOnce(false);
+    handlerMocks.selectGet.mockResolvedValueOnce(makeExisting());
+
+    const response = await makeApp().request('/api/conversations/conv-1/messages/msg-1', init, makeEnv());
+
+    expect(response.status).toBe(403);
+    expect(handlerMocks.cancelBufferedDelivery).not.toHaveBeenCalled();
+    expect(handlerMocks.updateSet).not.toHaveBeenCalled();
   });
 
   it('rejects a buffered recall when scheduler cancel says the deadline passed', async () => {
