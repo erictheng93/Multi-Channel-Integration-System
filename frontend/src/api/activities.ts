@@ -77,7 +77,8 @@ export const activitiesApi = {
   },
 
   // 匯出活動記錄
-  export: async (filters: ActivityFilters = {}): Promise<ApiResponse<Blob>> => {
+  // truncatedAt: set when the server cap was hit; the number of rows in the file
+  export: async (filters: ActivityFilters = {}): Promise<ApiResponse<Blob> & { truncatedAt?: number }> => {
     // Validate and sanitize filters
     const validatedFilters: ActivityFilters = {}
     
@@ -115,20 +116,19 @@ export const activitiesApi = {
 
       if (!response.ok) {
         // Sanitize error messages to prevent information disclosure
-        const sanitizedError = response.status === 403 
-          ? 'Access denied' 
-          : response.status === 404 
-          ? 'Export endpoint not found'
-          : 'Export failed'
+        const sanitizedError = response.status === 401 || response.status === 403
+          ? '沒有匯出權限，請重新登入後再試'
+          : '匯出失敗，請稍後再試'
         return { success: false, error: sanitizedError }
       }
 
       const blob = await response.blob()
-      return { success: true, data: blob }
+      const truncatedAt = Number(response.headers.get('X-Export-Truncated')) || undefined
+      return { success: true, data: blob, truncatedAt }
     } catch {
       return { 
         success: false, 
-        error: 'Export request failed' // Generic error message
+        error: '匯出失敗，請檢查網路連線' // Generic error message
       }
     }
   },

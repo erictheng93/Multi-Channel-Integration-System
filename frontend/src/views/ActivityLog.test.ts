@@ -7,6 +7,9 @@ import { apiClient } from '@/api'
 import { useWebSocketStore } from '@/stores/websocket'
 
 const routePath = vi.hoisted(() => ({ value: '/activities' }))
+const toast = vi.hoisted(() => ({ showError: vi.fn(), showWarning: vi.fn() }))
+
+vi.mock('@/composables/useToast', () => ({ useToast: () => toast }))
 
 vi.mock('vue-router', () => ({
   useRoute: () => ({ path: routePath.value }),
@@ -157,5 +160,24 @@ describe('ActivityLog custom date filter', () => {
       startDate: '2026-12-04T16:00:00.000Z',
       endDate: '2026-12-05T15:59:59.999Z'
     }))
+  })
+})
+
+describe('ActivityLog export', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    vi.mocked(activitiesApi.list).mockResolvedValue({ success: true, data: { items: [] } } as never)
+  })
+
+  it('tells the user when the export fails', async () => {
+    vi.mocked(activitiesApi.export).mockResolvedValue({ success: false, error: '匯出失敗，請稍後再試' })
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.find('button[aria-label="匯出記錄"]').trigger('click')
+    await flushPromises()
+
+    expect(toast.showError).toHaveBeenCalledWith('匯出失敗', '匯出失敗，請稍後再試')
   })
 })
