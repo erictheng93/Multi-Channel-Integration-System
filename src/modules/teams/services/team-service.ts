@@ -3,7 +3,7 @@
 
 import { drizzle } from 'drizzle-orm/d1';
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
-import { eq, desc, and, count, or, sql, inArray } from 'drizzle-orm';
+import { eq, desc, and, count, or, sql, inArray, isNull, type SQL } from 'drizzle-orm';
 import { likeEscaped } from '@/utils/sql-like';
 import { assertNotSystemAgent } from '@/constants/system-agent';
 import { teams, agents, agentTeams, conversations, messages, qrCodes, qrCodeScans, customers } from '@/db/schema';
@@ -226,7 +226,7 @@ export class TeamService implements TeamServiceInterface {
     const actualLimit = Math.min(limit, 100);
 
     // Build where conditions
-    const whereConditions = [];
+    const whereConditions: Array<SQL | undefined> = [isNull(teams.deletedAt)];
     if (!includeInactive) {
       whereConditions.push(eq(teams.isActive, true));
     }
@@ -239,7 +239,7 @@ export class TeamService implements TeamServiceInterface {
       );
     }
 
-    const whereClause = whereConditions.length > 0 ? and(...whereConditions) : undefined;
+    const whereClause = and(...whereConditions);
 
     // Optimized: Get teams with all stats in a single query
     // Fix: Use agent_teams table for member count (supports multi-team architecture)
@@ -295,6 +295,7 @@ export class TeamService implements TeamServiceInterface {
       .where(
         and(
           eq(teams.isActive, true),
+          isNull(teams.deletedAt),
           or(
             likeEscaped(teams.name, query),
             likeEscaped(teams.description, query)

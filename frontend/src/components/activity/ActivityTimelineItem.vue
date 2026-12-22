@@ -123,6 +123,7 @@
       :activity="activity"
       :mid-changes="conflictMidChanges"
       :loading="restoring"
+      :error="restoreError"
       @confirm="(payload) => onConfirmRestore(payload)"
       @cancel="closeRestoreModal"
     />
@@ -135,7 +136,7 @@ import { isIrreversibleDetails, isReversibleDetails, type ActivityLog } from '@/
 import { useAuthStore } from '@/stores/auth'
 import { ROLES } from '@/constants/roles'
 import { isActivityRestoreEnabled } from '@/config/runtime'
-import { useRestoreActivity } from '@/composables/useRestoreActivity'
+import { restoreFailureMessage, useRestoreActivity } from '@/composables/useRestoreActivity'
 import type { MidChange, RestoreState } from './types'
 import { getActionIconStyle, formatActivityDetails, getActivityDescription, getRoleLabel, getActorName, isSystemActor } from './utils'
 import ActivityDetailPanel from './ActivityDetailPanel.vue'
@@ -152,6 +153,7 @@ const emit = defineEmits<{
 const detailsExpanded = ref(false)
 const modalOpen = ref(false)
 const conflictMidChanges = ref<MidChange[] | null>(null)
+const restoreError = ref<string | null>(null)
 const nowMs = ref(Date.now())
 let nowInterval: ReturnType<typeof setInterval> | null = null
 
@@ -232,6 +234,7 @@ function onRowClick(event: MouseEvent) {
 
 function openRestoreModal() {
   conflictMidChanges.value = null
+  restoreError.value = null
   modalOpen.value = true
 }
 
@@ -262,7 +265,7 @@ async function onConfirmRestore(payload: { force: boolean }, retries = 0) {
     return
   }
 
-  modalOpen.value = false
+  restoreError.value = restoreFailureMessage(outcome)
 }
 
 const fullTime = computed(() => new Date(props.activity.createdAt).toLocaleString('zh-TW'))

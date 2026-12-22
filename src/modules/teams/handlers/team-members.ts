@@ -9,6 +9,8 @@ const log = createContextLogger('TeamMembers');
 import { TeamService } from '@modules/teams/services/team-service';
 import { AgentTeamsService, checkTeamRoleAssignment, authorizeMembershipMutation } from '@modules/teams/services/agent-teams-service';
 import { ActivityService, ACTIVITY_ACTIONS, RESOURCE_TYPES } from '@/modules/activities';
+import { trackMemberChanges } from '@modules/activities/services/member-changes';
+import { activityMeta } from '@modules/activities/utils/activity-meta';
 import { triggerTeamMemberChangeEvent } from '@/utils/notification-trigger';
 import { HTTP_STATUS } from '@/constants/http-status';
 import type { Bindings } from '@/types';
@@ -61,7 +63,24 @@ app.post('/:id/members/bulk-remove', jwtAuth, requireTeamRole('lead'), requireIn
     if (denial) return c.json({ success: false, error: denial.error }, denial.status);
 
     const teamService = new TeamService(c.env.DB, c.env);
+    const team = await teamService.getTeam(teamId);
+    const memberChanges = await trackMemberChanges(c.env.DB, body.agentIds);
     const result = await teamService.bulkRemoveMembers(teamId, body.agentIds);
+
+    if (result.removed.length > 0) {
+      await new ActivityService(c.env.DB).logActivity({
+        ...activityMeta(c),
+        action: ACTIVITY_ACTIONS.MEMBER_REMOVE,
+        resourceType: RESOURCE_TYPES.TEAM,
+        resourceId: String(teamId),
+        details: {
+          teamName: team?.name || String(teamId),
+          agentIds: result.removed,
+          batchOperation: true,
+          ...(await memberChanges())
+        }
+      });
+    }
 
     return contractJson(c, teamContracts.bulkRemoveMembersFromTeam, {
       success: true,
@@ -132,11 +151,11 @@ app.post('/:id/members/batch', jwtAuth, requireTeamRole('lead'), requireIntId(),
       return c.json({ success: false, error: denied }, HTTP_STATUS.FORBIDDEN);
     }
 
+    const memberChanges = await trackMemberChanges(c.env.DB, body.agentIds);
     const result = await agentTeamsService.addMembersToTeam(teamId, body.agentIds, roleInTeam);
 
-    // Activity log (non-blocking)
     const activityService = new ActivityService(c.env.DB);
-    activityService.logActivity({
+    await activityService.logActivity({
       userId: String(user.id),
       userName: user.displayName || String(user.id),
       userRole: user.role,
@@ -148,9 +167,10 @@ app.post('/:id/members/batch', jwtAuth, requireTeamRole('lead'), requireIntId(),
         agentIds: result.added,
         skipped: result.skipped,
         roleInTeam,
-        batchOperation: true
+        batchOperation: true,
+        ...(await memberChanges())
       }
-    }).catch(err => log.error('Activity log failed', {}, err as Error));
+    });
 
     // WebSocket broadcasts for added members (non-blocking)
     if (result.added.length > 0) {

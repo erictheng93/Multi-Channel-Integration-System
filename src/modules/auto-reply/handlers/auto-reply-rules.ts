@@ -8,6 +8,7 @@ import { createDbClient, type Database } from '@/db/drizzle-factory';
 import { autoReplyRules, autoReplyConditions, autoReplyActions } from '@/db/schema';
 import { eq, and, count, isNull, inArray, sql, type SQL } from 'drizzle-orm';
 import { invalidateRulesCache } from '../services/auto-reply-engine';
+import { loadRelations, ruleState } from '../services/rule-state';
 import {
   badRequestResponse,
   notFoundResponse,
@@ -17,6 +18,7 @@ import { nowISO } from '@/utils/timestamp';
 import { ActivityService, ACTIVITY_ACTIONS, RESOURCE_TYPES } from '@modules/activities';
 import { activityMeta } from '@modules/activities/utils/activity-meta';
 import { diffChanges } from '@modules/activities/utils/diff-changes';
+import { reversibleDetails } from '@modules/activities/utils/reversible';
 import type { CreateRuleRequest, UpdateRuleRequest, TriggerType, ConditionType, ActionType } from '../types';
 import {
   autoReplyContracts,
@@ -70,29 +72,22 @@ function toContractRule(
   };
 }
 
-function loadRelations(db: Database, ruleId: number) {
-  return Promise.all([
-    db.select().from(autoReplyConditions).where(eq(autoReplyConditions.ruleId, ruleId)),
-    db.select().from(autoReplyActions).where(eq(autoReplyActions.ruleId, ruleId)),
-  ]);
-}
+type RuleState = ReturnType<typeof ruleState>;
 
-/** Editable fields only: child row ids change on every save. */
-function loggableRule(rule: AutoReplyRuleRow, conditions: AutoReplyConditionRow[], actions: AutoReplyActionRow[]) {
-  const { name, triggerType, priority, isActive, allowPushFallback } = toContractRule(rule, [], []);
-  return {
-    name, triggerType, priority, isActive, allowPushFallback,
-    conditions: conditions.map(row => ({ ...toContractCondition(row), id: undefined })),
-    actions: actions.map(row => ({ ...toContractAction(row), id: undefined })),
-  };
-}
-
-function ruleActivity(c: Context, rule: AutoReplyRuleRow) {
+/** The activity for a rule that went from one state to the other; restoring it puts `previous` back. */
+function ruleActivity(c: Context, rule: AutoReplyRuleRow, previous: RuleState, current: RuleState) {
   return {
     ...activityMeta(c),
     resourceType: RESOURCE_TYPES.AUTO_REPLY,
     resourceId: String(rule.id),
-    details: { ruleName: rule.name, teamId: rule.teamId, triggerType: rule.triggerType },
+    details: {
+      ruleName: rule.name, teamId: rule.teamId, triggerType: rule.triggerType,
+      ...reversibleDetails({
+        restoreHandler: 'auto_reply.rule',
+        previousState: { id: rule.id, teamId: rule.teamId, ...previous },
+        newState: current,
+      }),
+    },
   };
 }
 
@@ -259,8 +254,10 @@ autoReplyRulesHandler.post('/', async (c) => {
     // Re-fetch with relations
     const [conditions, actions] = await loadRelations(drizzleDb, rule.id);
 
+    // Undoing a creation retires the rule, like deleting it does
+    const created = ruleState(rule, conditions, actions);
     await new ActivityService(c.env.DB).logActivity({
-      ...ruleActivity(c, rule),
+      ...ruleActivity(c, rule, { ...created, isActive: false, deletedAt: now }, created),
       action: ACTIVITY_ACTIONS.AUTO_REPLY_RULE_CREATE,
     });
 
@@ -350,18 +347,17 @@ autoReplyRulesHandler.put('/:id', async (c) => {
       return notFoundResponse(c, 'Rule');
     }
 
-    const activity = ruleActivity(c, updated);
-    await new ActivityService(c.env.DB).logActivity({
-      ...activity,
-      action: ACTIVITY_ACTIONS.AUTO_REPLY_RULE_UPDATE,
-      details: {
-        ...activity.details,
-        changes: diffChanges(
-          loggableRule(existing, oldConditions, oldActions),
-          loggableRule(updated, conditions, actions)
-        ),
-      },
-    });
+    const previous = ruleState(existing, oldConditions, oldActions);
+    const current = ruleState(updated, conditions, actions);
+    const changes = diffChanges(previous, current);
+    if (changes.length > 0) {
+      const activity = ruleActivity(c, updated, previous, current);
+      await new ActivityService(c.env.DB).logActivity({
+        ...activity,
+        action: ACTIVITY_ACTIONS.AUTO_REPLY_RULE_UPDATE,
+        details: { ...activity.details, changes },
+      });
+    }
 
     return contractJson(c, autoReplyContracts.updateRule, {
       success: true,
@@ -396,17 +392,20 @@ autoReplyRulesHandler.delete('/:id', async (c) => {
       return notFoundResponse(c, 'Rule');
     }
 
+    const previous = ruleState(existing, ...await loadRelations(drizzleDb, ruleId));
+    const deletedAt = nowISO();
+
     // Soft delete
     await drizzleDb
       .update(autoReplyRules)
-      .set({ deletedAt: nowISO(), isActive: false })
+      .set({ deletedAt, isActive: false })
       .where(eq(autoReplyRules.id, ruleId));
 
     // Invalidate KV cache
     await invalidateRulesCache(existing.teamId, c.env);
 
     await new ActivityService(c.env.DB).logActivity({
-      ...ruleActivity(c, existing),
+      ...ruleActivity(c, existing, previous, { ...previous, isActive: false, deletedAt }),
       action: ACTIVITY_ACTIONS.AUTO_REPLY_RULE_DELETE,
     });
 

@@ -92,13 +92,17 @@ export async function setConversationsClosed(
         : env.DB
           .prepare("UPDATE conversations SET status = ?, closed_at = NULL, unread_floor_at = CASE WHEN closed_at >= ? THEN unread_floor_before_close ELSE unread_floor_at END, unread_floor_before_close = NULL, updated_at = ? WHERE id = ? AND status = 'closed'")
           .bind(status, undoCutoff, timestamp, target.id),
-      capture.buildIrreversibleLog({
-        ...actor,
-        action: options.action ?? (closed ? ACTIVITY_ACTIONS.CONVERSATION_CLOSE : ACTIVITY_ACTIONS.CONVERSATION_REOPEN),
-        resourceType: RESOURCE_TYPES.CONVERSATION,
-        resourceId: target.id,
-        details: { previousStatus: target.status, status, ...options.details },
-        reason: closed ? 'Undo by reopening the conversation' : 'Undo by closing the conversation'
+      capture.buildReversibleLog({
+        request: {
+          ...actor,
+          action: options.action ?? (closed ? ACTIVITY_ACTIONS.CONVERSATION_CLOSE : ACTIVITY_ACTIONS.CONVERSATION_REOPEN),
+          resourceType: RESOURCE_TYPES.CONVERSATION,
+          resourceId: target.id,
+          details: { previousStatus: target.status, status, ...options.details }
+        },
+        restoreHandler: closed ? 'conversation.close' : 'conversation.reopen',
+        previousState: { id: target.id, status: target.status },
+        newState: { status, closed_at: closed ? timestamp : null }
       }, { onlyIfPreviousChanged: true })
     ];
   });

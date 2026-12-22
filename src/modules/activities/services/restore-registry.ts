@@ -1,5 +1,17 @@
 // Activities Module - Restore Handler Registry
 
+import type { Bindings } from '@/types'
+import {
+  autoReplyRule,
+  autoReplySchedule,
+  channelUpdate,
+  conversationClose,
+  conversationReopen,
+  customerTagsSet,
+  membersUpdate,
+  messageUpdate,
+  settingsUpdate
+} from './restore-snapshots'
 import {
   addTeamMembership,
   addTagToCustomer,
@@ -10,25 +22,44 @@ import {
   softDelete
 } from './restore-helpers'
 
+export interface RestoredContext {
+  env: Bindings
+  resourceId: string
+  previousState: Record<string, unknown>
+  callerId: string
+}
+
 export interface RestoreHandler {
   allowMissingCurrentState?: boolean
 
   buildMutation(
     db: D1Database,
     previousState: Record<string, unknown>
-  ): D1PreparedStatement
+  ): D1PreparedStatement | D1PreparedStatement[]
 
   getCurrentState(
     db: D1Database,
-    resourceId: string
+    resourceId: string,
+    recordedNewState: Record<string, unknown>
   ): Promise<Record<string, unknown> | null>
+
+  /** Caches, sockets and events the original operation also updates. Runs after commit; a failure is only logged. */
+  afterRestore?(context: RestoredContext): Promise<void>
+
+  /** True when restoring would change the caller's own role or status, which is refused. */
+  affectsCallerAccess?(previousState: Record<string, unknown>, callerId: string): boolean
 }
 
 export const RestoreRegistry: Record<string, RestoreHandler> = {
   'agent.create': softDelete('agents'),
   'agent.delete': restoreSoftDeleted('agents'),
   'agent.update': restoreFields('agents'),
+  'auto_reply.rule': autoReplyRule,
+  'auto_reply.schedule': autoReplySchedule,
+  'channel.update': channelUpdate,
   'conversation.assign': restoreFields('conversations'),
+  'conversation.close': conversationClose,
+  'conversation.reopen': conversationReopen,
   // No 'conversation.delete'. Conversations are not soft-deletable: no handler,
   // bulk action or UI deletes one, so nothing ever emits that activity and
   // conversations.deleted_at cannot become non-NULL. The entry was an un-delete
@@ -40,7 +71,11 @@ export const RestoreRegistry: Record<string, RestoreHandler> = {
   'customer.delete': restoreSoftDeleted('customers'),
   'customer.tag-assign': removeTagFromCustomer,
   'customer.tag-unassign': addTagToCustomer,
+  'customer.tags': customerTagsSet,
   'customer.update': restoreFields('customers'),
+  'members.update': membersUpdate,
+  'message.update': messageUpdate,
+  'settings.update': settingsUpdate,
   'tag.create': softDelete('tags'),
   'tag.delete': restoreFields('tags'),
   'tag.update': restoreFields('tags'),

@@ -21,6 +21,7 @@ import { fileContracts } from '@shared/api-contracts';
 import { contractJson } from '@/utils/api-contract-response';
 import { ActivityService, ACTIVITY_ACTIONS, RESOURCE_TYPES } from '@modules/activities';
 import { activityMeta } from '@modules/activities/utils/activity-meta';
+import { irreversibleDetails } from '@modules/activities/utils/reversible';
 
 const log = createContextLogger('FileMain');
 
@@ -148,7 +149,7 @@ fileMainHandler.delete('/:fileId', jwtAuth, async (c) => {
       action: ACTIVITY_ACTIONS.FILE_DELETE,
       resourceType: RESOURCE_TYPES.FILE,
       resourceId: fileId,
-      details: { filename: result.filename }
+      details: { filename: result.filename, ...irreversibleDetails('檔案內容已永久刪除') }
     });
 
     return contractJson(c, fileContracts.delete, {

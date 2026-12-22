@@ -48,7 +48,8 @@ vi.mock('@/config/runtime', async (importOriginal) => {
   }
 })
 
-vi.mock('@/composables/useRestoreActivity', () => ({
+vi.mock('@/composables/useRestoreActivity', async (original) => ({
+  ...(await original<object>()),
   useRestoreActivity: () => restoreMock,
 }))
 
@@ -311,9 +312,37 @@ describe('ActivityTimelineItem', () => {
     await vi.advanceTimersByTimeAsync(60_000)
 
     expect(restoreMock.attemptRestore).toHaveBeenCalledTimes(4)
-    expect(wrapper.findComponent({ name: 'RestoreConfirmModal' }).props('open')).toBe(false)
+    expect(wrapper.findComponent({ name: 'RestoreConfirmModal' }).props()).toMatchObject({
+      open: true, error: expect.stringContaining('正在還原')
+    })
     restoreMock.attemptRestore.mockReset()
     vi.useRealTimers()
+  })
+
+  it.each([
+    [{ kind: 'not-reversible', reason: 'RESOURCE_NOT_FOUND' }, '已不存在'],
+    [{ kind: 'expired' }, '超過 24 小時'],
+    [{ kind: 'already-restored', byActivityId: 9 }, '已經還原過'],
+    [{ kind: 'forbidden', code: 'CANNOT_RESTORE_SELF' }, '自己的角色'],
+    [{ kind: 'forbidden' }, '管理員'],
+    [{ kind: 'error', message: 'SQL text' }, '還原失敗'],
+  ])('says why a restore failed: %j', async (outcome, expected) => {
+    setCurrentAgent('agent-1', 'admin')
+    restoreMock.attemptRestore.mockResolvedValueOnce(outcome)
+    const wrapper = mountItem(makeReversibleActivity())
+    await wrapper.find('[data-test="restore-button"]').trigger('click')
+    const modal = wrapper.findComponent({ name: 'RestoreConfirmModal' })
+    await modal.vm.$emit('confirm', { force: false })
+    await flushPromises()
+
+    expect(modal.props('open')).toBe(true)
+    expect(String(modal.props('error'))).toContain(expected)
+    expect(String(modal.props('error'))).not.toContain('SQL')
+
+    // A new attempt starts clean
+    await modal.vm.$emit('cancel')
+    await wrapper.find('[data-test="restore-button"]').trigger('click')
+    expect(modal.props('error')).toBeNull()
   })
 
   it('keeps modal open with conflict changes when restore reports conflict', async () => {

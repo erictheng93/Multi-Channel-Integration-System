@@ -138,4 +138,29 @@ describe('RestoreConfirmModal', () => {
       true,
     )
   })
+
+  it('describes the operation and the conflicting fields in words', () => {
+    mountModal({
+      open: true,
+      activity: makeActivity({ details: { tagName: 'VIP' } }),
+      midChanges: [
+        { field: 'a1:teams', valueAtOriginalAction: null, valueNow: true, valueAfterRestore: undefined },
+        { field: 'assigned_team_id', valueAtOriginalAction: 1, valueNow: 2, valueAfterRestore: 3 },
+      ],
+      loading: false,
+      error: null,
+    })
+    const text = document.body.textContent ?? ''
+    expect(text).toContain('刪除標籤 VIP')
+    expect(text).toContain('所屬團隊')
+    expect(text).toContain('指派團隊')
+    expect(text).not.toMatch(/tag_delete|a1:teams|assigned_team_id|undefined|null/)
+  })
+
+  it('announces why the restore failed and offers only to close', () => {
+    mountModal({ open: true, activity: makeActivity(), midChanges: null, loading: false, error: '還原失敗' })
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain('還原失敗')
+    expect(document.querySelector('[data-test="restore-confirm"]')).toBeNull()
+    expect(document.querySelector('[data-test="restore-cancel"]')?.textContent).toContain('關閉')
+  })
 })

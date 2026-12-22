@@ -447,3 +447,31 @@ describe('admin operations', () => {
     expect(formatActivityDetails(details, 'settings_update').map(e => e.key)).toEqual(['系統名稱', '週一', '標籤'])
   })
 })
+
+// ─── restore ──────────────────────────────────────────────────────────────────
+
+describe('restore metadata', () => {
+  const metadata = {
+    reversible: true, restoreHandler: 'team.create', previousState: { id: 1 }, newState: { id: 1 },
+    restorePolicy: { expiresAt: 'x', requiresAdmin: false }, restoredByActivityId: null,
+  }
+
+  it('is not shown as details', () => {
+    expect(formatActivityDetails({ teamName: 'A', ...metadata }, 'team_create')).toEqual([])
+  })
+
+  it('shows why an operation cannot be restored, also next to its changes', () => {
+    const entry = { key: '無法還原', value: '系統不保存舊密碼', type: 'default' }
+    const irreversible = { reversible: false, irreversibleReason: '系統不保存舊密碼' }
+    expect(formatActivityDetails(irreversible, 'user_update')).toEqual([entry])
+    expect(formatActivityDetails({ changes: [{ field: 'credentials', new: '已更新' }], ...irreversible }, 'integration_update')).toHaveLength(2)
+  })
+
+  it.each([
+    'tag_restore', 'customer_restore', 'conversation_restore', 'team_restore', 'team_member_restore', 'user_restore',
+    'settings_restore', 'integration_restore', 'auto_reply_restore', 'message_restore', 'message_update'
+  ])('%s has a readable name and sentence', (action) => {
+    expect(getActionLabel(action)).toMatch(/[\u4e00-\u9fff]/)
+    expect(getActivityDescription(makeActivity({ action, resourceId: '1' }))).toMatch(/[\u4e00-\u9fff]/)
+  })
+})

@@ -317,7 +317,8 @@ app.post('/', jwtAuth, requireManagerOrAdmin(), async (c) => {
           id: team.id,
           deleted_at: null
         },
-        newState: teamState(team)
+        // The QR code is generated right after this, so it is not something the admin set
+        newState: { ...teamState(team), qr_code: undefined }
       })
     );
 

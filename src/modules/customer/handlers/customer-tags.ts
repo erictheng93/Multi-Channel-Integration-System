@@ -18,6 +18,7 @@ import { sql, eq, and, or, inArray, isNull, isNotNull, asc, desc, count } from '
 import { WebSocketBroadcastService } from '@/services/websocket-broadcast-service';
 import { ActivityService, ACTIVITY_ACTIONS, RESOURCE_TYPES } from '@modules/activities';
 import { diffChanges } from '@modules/activities/utils/diff-changes';
+import { reversibleDetails } from '@modules/activities/utils/reversible';
 import { createContextLogger } from '@/utils/logger';
 import { likeEscaped } from '@/utils/sql-like';
 
@@ -280,7 +281,7 @@ export const customerTagsHandler = {
       }
 
       const previousTags = await drizzleDb
-        .select({ id: tags.id, name: tags.name })
+        .select({ id: tags.id, name: tags.name, assignedBy: customerTags.assignedBy, assignedAt: customerTags.assignedAt })
         .from(customerTags)
         .innerJoin(tags, eq(customerTags.tagId, tags.id))
         .where(eq(customerTags.customerId, customerId))
@@ -319,25 +320,38 @@ export const customerTagsHandler = {
       const custName = customerForLog[0]?.displayName || String(customerId);
       const tagsForLog = tagIds.length > 0 ? await drizzleDb.select({ name: tags.name }).from(tags).where(inArray(tags.id, tagIds)).orderBy(tags.id) : [];
       const tagNames = tagsForLog.map(t => t.name).join(', ');
-      const activityService = new ActivityService(c.env.DB);
-      await activityService.logActivity({
-        userId: payload?.userId?.toString() || 'system',
-        userName: payload?.displayName || payload?.username || 'System',
-        userRole: payload?.role || 'system',
-        action: ACTIVITY_ACTIONS.TAG_ASSIGN,
-        resourceType: RESOURCE_TYPES.CUSTOMER,
-        resourceId: customerId.toString(),
-        details: {
-          customerName: custName,
-          tagName: tagNames,
-          tagIds,
-          previousTagIds: previousTags.map(t => t.id),
-          operation: 'set',
-          changes: diffChanges({ tags: previousTags.map(t => t.name).join(', ') }, { tags: tagNames })
-        },
-        ipAddress: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
-        userAgent: c.req.header('User-Agent')
-      });
+      const previousTagIds = previousTags.map(t => t.id);
+      const newTagIds = [...tagIds].sort((a, b) => a - b);
+      if (JSON.stringify(previousTagIds) !== JSON.stringify(newTagIds)) {
+        const activityService = new ActivityService(c.env.DB);
+        await activityService.logActivity({
+          userId: payload?.userId?.toString() || 'system',
+          userName: payload?.displayName || payload?.username || 'System',
+          userRole: payload?.role || 'system',
+          action: ACTIVITY_ACTIONS.TAG_ASSIGN,
+          resourceType: RESOURCE_TYPES.CUSTOMER,
+          resourceId: customerId.toString(),
+          details: {
+            customerName: custName,
+            tagName: tagNames,
+            tagIds,
+            previousTagIds,
+            operation: 'set',
+            changes: diffChanges({ tags: previousTags.map(t => t.name).join(', ') }, { tags: tagNames }),
+            ...reversibleDetails({
+              restoreHandler: 'customer.tags',
+              previousState: {
+                customerId,
+                tagIds: previousTagIds,
+                assignments: previousTags.map(t => ({ tagId: t.id, assignedBy: t.assignedBy, assignedAt: t.assignedAt }))
+              },
+              newState: { tagIds: newTagIds }
+            })
+          },
+          ipAddress: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
+          userAgent: c.req.header('User-Agent')
+        });
+      }
 
       // Broadcast tag change event for real-time updates
       try {

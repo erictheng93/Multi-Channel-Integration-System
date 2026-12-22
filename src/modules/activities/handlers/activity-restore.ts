@@ -6,7 +6,7 @@ import type { Bindings } from '@/types'
 import { ACTIVITY_ACTIONS } from '@modules/activities/constants/actions'
 import { ActivityCapture } from '@modules/activities/services/ActivityCapture'
 import { diffStates } from '@modules/activities/services/conflict-detector'
-import { RestoreRegistry } from '@modules/activities/services/restore-registry'
+import { RestoreRegistry, type RestoreHandler } from '@modules/activities/services/restore-registry'
 import { WebSocketBroadcastService } from '@/services/websocket-broadcast-service'
 import { createContextLogger } from '@/utils/logger'
 import { nowISO } from '@/utils/timestamp'
@@ -33,9 +33,13 @@ interface RestoreCaller {
 }
 
 const RESTORE_ACTION_BY_RESOURCE: Record<string, string> = {
+  auto_reply: ACTIVITY_ACTIONS.AUTO_REPLY_RESTORE,
   conversation: ACTIVITY_ACTIONS.CONVERSATION_RESTORE,
   customer: ACTIVITY_ACTIONS.CUSTOMER_RESTORE,
   delayed_message: ACTIVITY_ACTIONS.DELAYED_MESSAGE_RESTORE,
+  integration: ACTIVITY_ACTIONS.INTEGRATION_RESTORE,
+  message: ACTIVITY_ACTIONS.MESSAGE_RESTORE,
+  system: ACTIVITY_ACTIONS.SETTINGS_RESTORE,
   tag: ACTIVITY_ACTIONS.TAG_RESTORE,
   team: ACTIVITY_ACTIONS.TEAM_RESTORE,
   team_member: ACTIVITY_ACTIONS.TEAM_MEMBER_RESTORE,
@@ -89,12 +93,16 @@ async function announceRestore(
   row: ActivityRow,
   caller: RestoreCaller,
   replacedState: Record<string, unknown>,
+  previousState: Record<string, unknown>,
+  restoreHandler: RestoreHandler,
   restoredByActivityId: number | null
 ): Promise<void> {
   const service = new WebSocketBroadcastService(env)
   const resourceId = String(row.resource_id)
 
-  if (row.resource_type === 'conversation') {
+  await restoreHandler.afterRestore?.({ env, resourceId, previousState, callerId: caller.id })
+
+  if (row.resource_type === 'conversation' && !restoreHandler.afterRestore) {
     const restored = await env.DB
       .prepare(`SELECT c.status, c.assigned_team_id, t.name AS team_name
                   FROM conversations c LEFT JOIN teams t ON t.id = c.assigned_team_id
@@ -119,7 +127,7 @@ async function announceRestore(
     }
   }
 
-  if (row.resource_type === 'customer') {
+  if (row.resource_type === 'customer' && !restoreHandler.afterRestore) {
     const restored = await env.DB
       .prepare('SELECT id, custom_name, display_name FROM customers WHERE id = ?')
       .bind(resourceId)
@@ -213,10 +221,17 @@ handler.post('/', async (c) => {
     return c.json({ success: false, error: 'Restore handler not found', code: 'RESTORE_HANDLER_NOT_FOUND' }, 422)
   }
 
-  let currentState = await restoreHandler.getCurrentState(c.env.DB, row.resource_id)
+  const previousState = asRecord(details.previousState)
+  const newState = asRecord(details.newState)
+
+  if (restoreHandler.affectsCallerAccess?.(previousState, caller.id)) {
+    return c.json({ success: false, error: 'Cannot restore your own role or status', code: 'CANNOT_RESTORE_SELF' }, 403)
+  }
+
+  let currentState = await restoreHandler.getCurrentState(c.env.DB, row.resource_id, newState)
   if (!currentState) {
     if (restoreHandler.allowMissingCurrentState) {
-      currentState = asRecord(details.newState)
+      currentState = newState
     } else {
       return c.json({ success: false, error: 'Resource no longer exists', code: 'RESOURCE_NOT_FOUND' }, 422)
     }
@@ -230,8 +245,6 @@ handler.post('/', async (c) => {
     force = false
   }
 
-  const previousState = asRecord(details.previousState)
-  const newState = asRecord(details.newState)
   const midChanges = diffStates(currentState, newState, previousState)
   if (midChanges.length > 0 && !force) {
     return c.json(
@@ -258,9 +271,9 @@ handler.post('/', async (c) => {
   }
 
   // Built before the slot is claimed: a recorded state that cannot be applied must not hold the slot
-  let mutationStmt: D1PreparedStatement
+  let mutations: D1PreparedStatement[]
   try {
-    mutationStmt = restoreHandler.buildMutation(c.env.DB, previousState)
+    mutations = [restoreHandler.buildMutation(c.env.DB, previousState)].flat()
   } catch (error) {
     log.error('Recorded state cannot be restored', { activityId: id }, error as Error)
     return c.json(
@@ -313,7 +326,7 @@ handler.post('/', async (c) => {
     resourceId: row.resource_id,
     ipAddress: c.req.header('CF-Connecting-IP') ?? c.req.header('X-Forwarded-For') ?? undefined,
     userAgent: c.req.header('User-Agent') ?? undefined,
-    reason: 'restore_action_v1_not_reversible',
+    reason: '還原本身不能再還原',
     details: {
       restoredActivityId: row.id,
       force
@@ -323,14 +336,14 @@ handler.post('/', async (c) => {
   let newRestoreLogId: number | null = null
   try {
     const batchResult = await c.env.DB.batch([
-      mutationStmt,
+      ...mutations,
       restoreLogStmt,
       // Same transaction as the restore, directly after the log INSERT whose row id it records
       c.env.DB
         .prepare("UPDATE activities SET details = json_set(details, '$.restoredByActivityId', last_insert_rowid()) WHERE id = ?")
         .bind(id)
     ])
-    const logResult = batchResult[1] as D1Result | undefined
+    const logResult = batchResult[mutations.length] as D1Result | undefined
     const rowId = logResult?.meta?.last_row_id
     newRestoreLogId = typeof rowId === 'number' ? rowId : null
   } catch (error) {
@@ -349,7 +362,7 @@ handler.post('/', async (c) => {
   }
 
   try {
-    await announceRestore(c.env, row, caller, currentState, newRestoreLogId)
+    await announceRestore(c.env, row, caller, currentState, previousState, restoreHandler, newRestoreLogId)
   } catch (error) {
     // The restore is already committed: a failed announcement must not fail it
     log.warn('Restore broadcast failed', { activityId: id, error: error instanceof Error ? error.message : String(error) })

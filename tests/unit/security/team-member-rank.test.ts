@@ -15,7 +15,7 @@ vi.mock('@/middleware/auth', () => ({
 let rolesInTeam1: Record<string, string>
 const bulkRemoveMembers = vi.fn(async (_t: number, ids: string[]) => ({ removed: ids, failed: [] }))
 vi.mock('@modules/teams/services/team-service', () => ({
-  TeamService: class { bulkRemoveMembers = bulkRemoveMembers }
+  TeamService: class { bulkRemoveMembers = bulkRemoveMembers; getTeam = async () => ({ name: 'Team 1' }) }
 }))
 
 const updateAgentTeamRole = vi.fn(async () => ({ roleInTeam: 'member', isPrimary: false }))

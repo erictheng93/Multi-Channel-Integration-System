@@ -9,9 +9,28 @@ export type RestoreOutcome =
   | { kind: 'already-restored'; byActivityId: number | undefined }
   | { kind: 'expired' }
   | { kind: 'not-reversible'; reason: string }
-  | { kind: 'forbidden' }
+  | { kind: 'forbidden'; code?: string }
   | { kind: 'unauthenticated' }
   | { kind: 'error'; message: string }
+
+/** What to tell the admin; server text is never shown because it can be an SQL error. */
+export function restoreFailureMessage(outcome: Exclude<RestoreOutcome, { kind: 'success' | 'conflict' }>): string {
+  switch (outcome.kind) {
+    case 'in-progress': return '另一個請求正在還原這筆操作，請稍後重新整理查看結果。'
+    case 'already-restored': return '這筆操作已經還原過了，請重新整理。'
+    case 'expired': return '超過 24 小時，已無法還原。'
+    case 'unauthenticated': return '登入已過期，請重新登入後再試。'
+    case 'forbidden':
+      return outcome.code === 'CANNOT_RESTORE_SELF'
+        ? '這會變更你自己的角色或啟用狀態，請由其他管理員還原。'
+        : '只有管理員可以還原操作。'
+    case 'not-reversible':
+      return outcome.reason === 'RESOURCE_NOT_FOUND'
+        ? '相關資料已不存在，無法還原。'
+        : '這筆紀錄的資料不足，無法還原。'
+    case 'error': return '還原失敗，資料沒有變更。請稍後再試。'
+  }
+}
 
 const optimisticRestoredIds = ref<Set<number>>(new Set())
 
@@ -44,7 +63,7 @@ export function useRestoreActivity() {
       }
 
       if (result.status === 401) {return { kind: 'unauthenticated' }}
-      if (result.status === 403) {return { kind: 'forbidden' }}
+      if (result.status === 403) {return { kind: 'forbidden', code: result.code }}
       if (result.status === 410) {return { kind: 'expired' }}
       if (result.status === 422) {
         return { kind: 'not-reversible', reason: result.code ?? 'unknown' }
