@@ -314,6 +314,34 @@ describe('MessageService', () => {
       expect(mockDb.update).toHaveBeenCalledTimes(2);
     });
 
+    it('should not let client metadata set server-owned keys', async () => {
+      mockDb._queueResults([{
+        conversation: { id: 'conv-123', customerId: 1 },
+        customer: { id: 1, platform: 'line', platformUserId: 'U123' }
+      }]);
+
+      const result = await service.createPendingMessage({
+        ...baseRequest,
+        metadata: {
+          attachmentIds: ['someone-elses-file'],
+          broadcastId: 'b1',
+          nested: { broadcastId: 'b2', label: 'broadcastId' },
+          lineDeliveryMethod: 'reply',
+          shopeeRequestIds: ['r'],
+          error: 'fake',
+          isQuickReply: true
+        }
+      });
+
+      expect(JSON.parse(result.message?.metadata as string)).toEqual({
+        nested: {},
+        isQuickReply: true,
+        platform: 'line',
+        platformUserId: 'U123',
+        attachmentIds: []
+      });
+    });
+
     it('should use default messageType when not provided', async () => {
       const mockConvData = {
         conversation: { id: 'conv-123', customerId: 1 },
