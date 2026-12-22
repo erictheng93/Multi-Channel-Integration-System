@@ -15,7 +15,8 @@ export const RESOURCE_TYPES = {
   TAG: 'tag',
   TEAM_MEMBER: 'team_member',
   DELAYED_MESSAGE: 'delayed_message',
-  BROADCAST: 'broadcast'
+  BROADCAST: 'broadcast',
+  AUTO_REPLY: 'auto_reply'
 } as const
 
 export type ResourceType = typeof RESOURCE_TYPES[keyof typeof RESOURCE_TYPES]

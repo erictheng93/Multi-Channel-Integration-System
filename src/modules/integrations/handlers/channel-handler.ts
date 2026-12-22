@@ -15,8 +15,10 @@ import type {
 import { HTTP_STATUS } from '@/constants/http-status';
 import { globalErrorHandler } from '@/core/error-handler';
 import { requireIntId, getValidatedParam } from '@/middleware/param-validator';
-import type { ChannelIntegration } from '../types/channel-types';
+import { parseChannelConfig, type ChannelIntegration } from '../types/channel-types';
 import { ActivityService, ACTIVITY_ACTIONS, RESOURCE_TYPES } from '@modules/activities';
+import { activityMeta } from '@modules/activities/utils/activity-meta';
+import { diffChanges } from '@modules/activities/utils/diff-changes';
 import {
   channelContracts,
   type ChannelHealthStatus as ContractChannelHealthStatus,
@@ -36,6 +38,28 @@ function sanitizeChannelForResponse(channel: ChannelIntegration): ContractChanne
   } = channel;
   // config_metadata is stored as JSON text; the contract (and the UI) expect an object
   return { ...safe, configMetadata: parseConfigMetadata(channel.configMetadata) } as unknown as ContractChannelIntegration;
+}
+
+/** What the activity log may show of a channel: no credentials, no webhook config. */
+function loggableChannel(channel: ChannelIntegration): Record<string, unknown> {
+  const { channelId, pageId, phoneNumber, businessAccountId } = parseChannelConfig(channel.config);
+  return {
+    ...parseConfigMetadata(channel.configMetadata),
+    isActive: channel.isActive, channelId, pageId, phoneNumber, businessAccountId
+  };
+}
+
+function channelActivity(c: Context, channel: ChannelIntegration) {
+  return {
+    ...activityMeta(c),
+    resourceType: RESOURCE_TYPES.INTEGRATION,
+    resourceId: String(channel.id),
+    details: {
+      channelName: parseConfigMetadata(channel.configMetadata)?.name,
+      platform: channel.platform,
+      teamId: channel.teamId
+    }
+  };
 }
 
 function parseConfigMetadata(raw: unknown): Record<string, unknown> | null {
@@ -289,6 +313,25 @@ channelHandler.put('/:id', requireIntId(), async (c: Context) => {
       return c.json(result, 400);
     }
 
+    const after = result.data ?? channel;
+    const credentialsSent = [
+      body.lineConfig?.channelAccessToken, body.lineConfig?.channelSecret,
+      body.facebookConfig?.accessToken, body.facebookConfig?.appSecret,
+      body.whatsappConfig?.accessToken
+    ].some(Boolean);
+    const activity = channelActivity(c, after);
+    await new ActivityService(c.env.DB).logActivity({
+      ...activity,
+      action: ACTIVITY_ACTIONS.INTEGRATION_UPDATE,
+      details: {
+        ...activity.details,
+        changes: [
+          ...diffChanges(loggableChannel(channel), loggableChannel(after)),
+          ...(credentialsSent ? [{ field: 'credentials', new: '已更新' }] : [])
+        ]
+      }
+    });
+
     return contractJson(c, channelContracts.update, {
       ...result,
       data: result.data ? sanitizeChannelForResponse(result.data) : undefined
@@ -339,6 +382,11 @@ channelHandler.delete('/:id', requireIntId(), async (c: Context) => {
         error: 'Failed to deactivate channel'
       }, HTTP_STATUS.INTERNAL_SERVER_ERROR);
     }
+
+    await new ActivityService(c.env.DB).logActivity({
+      ...channelActivity(c, channel),
+      action: ACTIVITY_ACTIONS.INTEGRATION_DELETE
+    });
 
     return contractJson(c, channelContracts.delete, {
       success: true,

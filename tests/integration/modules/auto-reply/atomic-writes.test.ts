@@ -8,7 +8,7 @@ import type { Bindings } from '@/types'
 import { d1Of, readMigration } from '../../../helpers/sqlite-d1'
 
 vi.mock('@/middleware/auth', () => ({
-  jwtAuth: (_c: Context, next: Next) => next(),
+  jwtAuth: (c: Context, next: Next) => { c.set('user' as never, { id: 'admin-1', role: 'admin' } as never); return next() },
   requireAdmin: () => (_c: Context, next: Next) => next(),
 }))
 

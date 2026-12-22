@@ -172,7 +172,38 @@
             發送群發
           </option>
         </optgroup>
+        <optgroup label="自動回覆">
+          <option value="auto_reply_rule_create">
+            建立自動回覆規則
+          </option>
+          <option value="auto_reply_rule_update">
+            更新自動回覆規則
+          </option>
+          <option value="auto_reply_rule_delete">
+            刪除自動回覆規則
+          </option>
+          <option value="auto_reply_schedule_update">
+            更新營業時間
+          </option>
+        </optgroup>
+        <optgroup label="渠道">
+          <option value="integration_create">
+            新增渠道
+          </option>
+          <option value="integration_update">
+            更新渠道
+          </option>
+          <option value="integration_delete">
+            停用渠道
+          </option>
+        </optgroup>
         <optgroup label="系統">
+          <option value="system_backup">
+            系統備份
+          </option>
+          <option value="file_delete">
+            刪除檔案
+          </option>
           <option value="settings_update">
             設定更新
           </option>
@@ -224,6 +255,9 @@
         </option>
         <option value="broadcast">
           群發
+        </option>
+        <option value="auto_reply">
+          自動回覆
         </option>
         <option value="qr_code">
           QR碼

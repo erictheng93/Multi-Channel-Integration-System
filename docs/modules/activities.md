@@ -24,6 +24,22 @@
 - **總覽報表**：總數、動作分布、資源分布、role 分布（admin）
 - **復原**：可逆紀錄可透過 restore 端點還原（見文末）
 
+### 管理操作的紀錄內容
+
+| 操作 | action | details 重點 |
+|---|---|---|
+| 重設他人密碼 | `user_update` | `event: 'password_reset'`、`targetName`；不含密碼 |
+| 更新 / 停用渠道 | `integration_update` / `integration_delete` | `changes`；憑證只記「已更新」，不記內容 |
+| 自動回覆規則 | `auto_reply_rule_create` / `_update` / `_delete` | `ruleName`、`changes` |
+| 營業時間 | `auto_reply_schedule_update` | `changes`，每個有變動的星期一筆 |
+| 系統設定 | `settings_update` | `changes`，只列真正改變的設定 |
+| 客戶貼標 | `tag_assign` | `changes`、`previousTagIds` |
+| 刪除檔案 / 手動備份 | `file_delete` / `system_backup` | `filename` / `key`、`size` |
+
+`changes` 是 `{ field, old?, new? }` 陣列，用 `utils/diff-changes.ts` 產生，詳細面板會顯示成「舊值 → 新值」。
+**絕對不要把憑證傳進 `diffChanges`**，它會原樣存下。操作者資訊用 `utils/activity-meta.ts` 的 `activityMeta(c)`。
+這些紀錄都不能用 restore 端點還原。
+
 ## 4. 操作介面入口
 
 | 介面 | 用途 |

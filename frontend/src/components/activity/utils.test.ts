@@ -6,6 +6,7 @@ import {
   formatActivityDetails,
   getActivityDescription,
   getRoleLabel,
+  getActionLabel,
 } from './utils'
 
 // Factory function for creating a default ActivityLog object
@@ -416,5 +417,33 @@ describe('broadcast activity descriptions', () => {
     expect(act('broadcast_create', { title: '週年慶' })).toBe('建立群發「週年慶」')
     expect(act('broadcast_send', { title: '週年慶', sentCount: 12 })).toBe('發送群發「週年慶」，成功 12 位')
     expect(act('broadcast_send', { title: '週年慶', errorCode: 'QUOTA_INSUFFICIENT' })).toBe('發送群發「週年慶」失敗：LINE 額度不足')
+  })
+})
+
+// ─── admin operations ─────────────────────────────────────────────────────────
+
+describe('admin operations', () => {
+  it.each([
+    ['user_update', { event: 'password_reset', targetName: 'Amy' }, '重設 Amy 的密碼'],
+    ['integration_create', { platform: 'line' }, '新增渠道 line'],
+    ['integration_update', { channelName: 'Main OA', platform: 'line' }, '更新渠道 Main OA'],
+    ['integration_delete', { platform: 'facebook' }, '停用渠道 facebook'],
+    ['auto_reply_rule_create', { ruleName: 'Hours' }, '建立自動回覆規則 Hours'],
+    ['auto_reply_rule_update', { ruleName: 'Hours' }, '更新自動回覆規則 Hours'],
+    ['auto_reply_rule_delete', { ruleName: 'Hours' }, '刪除自動回覆規則 Hours'],
+    ['auto_reply_schedule_update', { teamId: 1 }, '更新營業時間'],
+    ['file_delete', { filename: 'quote.pdf' }, '刪除檔案 quote.pdf'],
+  ])('%s reads as a sentence', (action, details, expected) => {
+    expect(getActivityDescription(makeActivity({ action, details }))).toBe(expected)
+    expect(getActionLabel(action)).not.toBe(action)
+  })
+
+  it('names changed settings, business days and tags', () => {
+    const details = { changes: [
+      { field: 'general.systemName', old: 'A', new: 'B' },
+      { field: 'day1', old: '09:00-18:00', new: '10:00-18:00' },
+      { field: 'tags', old: 'VIP', new: '' },
+    ] }
+    expect(formatActivityDetails(details, 'settings_update').map(e => e.key)).toEqual(['系統名稱', '週一', '標籤'])
   })
 })

@@ -9,6 +9,8 @@ import { Hono } from 'hono';
 import type { Bindings } from '@/types';
 import { jwtAuth, requireRole } from '@/middleware/auth';
 import { nowISO } from '@/utils/timestamp';
+import { ActivityService, ACTIVITY_ACTIONS, RESOURCE_TYPES } from '@modules/activities';
+import { activityMeta } from '@modules/activities/utils/activity-meta';
 import {
   BACKUP_LIST_MAX_PAGES_PER_PREFIX,
   BACKUP_LIST_PAGE_SIZE,
@@ -204,6 +206,13 @@ backupHandler.post('/run', async (c) => {
       triggeredBy: String(user?.email || user?.id || 'admin'),
       createdAt: nowISO(),
     },
+  });
+
+  await new ActivityService(c.env.DB).logActivity({
+    ...activityMeta(c),
+    action: ACTIVITY_ACTIONS.SYSTEM_BACKUP,
+    resourceType: RESOURCE_TYPES.SYSTEM,
+    details: { key, size }
   });
 
   return c.json({

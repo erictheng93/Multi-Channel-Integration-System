@@ -13,6 +13,9 @@ import {
   handleApiError,
 } from '@/utils/api-response';
 import { nowISO } from '@/utils/timestamp';
+import { ActivityService, ACTIVITY_ACTIONS, RESOURCE_TYPES } from '@modules/activities';
+import { activityMeta } from '@modules/activities/utils/activity-meta';
+import { diffChanges } from '@modules/activities/utils/diff-changes';
 import type { BulkUpsertScheduleRequest } from '../types';
 import { autoReplyContracts, type AutoReplySchedule } from '@shared/api-contracts';
 import { contractJson } from '@/utils/api-contract-response';
@@ -31,6 +34,14 @@ function toContractSchedule(schedule: AutoReplyScheduleRow): AutoReplySchedule {
     timezone: schedule.timezone ?? 'Asia/Taipei',
     isActive: schedule.isActive ?? true,
   };
+}
+
+/** One entry per weekday, so the activity log shows which days changed. */
+function loggableSchedule(rows: AutoReplyScheduleRow[]): Record<string, string> {
+  return Object.fromEntries(rows.map(row => [
+    `day${row.dayOfWeek}`,
+    `${row.startTime}-${row.endTime} ${row.timezone}${row.isActive ? '' : '（停用）'}`,
+  ]));
 }
 
 autoReplySchedulesHandler.use('/*', jwtAuth);
@@ -111,13 +122,22 @@ autoReplySchedulesHandler.post('/', async (c) => {
       updatedAt: now,
     }));
 
-    const [, inserted] = await drizzleDb.batch([
+    const [previous, , inserted] = await drizzleDb.batch([
+      drizzleDb.select().from(autoReplySchedules).where(eq(autoReplySchedules.teamId, teamId)),
       drizzleDb.delete(autoReplySchedules).where(eq(autoReplySchedules.teamId, teamId)),
       drizzleDb.insert(autoReplySchedules).values(values).returning(),
     ])
 
     // Invalidate KV cache
     await invalidateScheduleCache(teamId, c.env);
+
+    await new ActivityService(c.env.DB).logActivity({
+      ...activityMeta(c),
+      action: ACTIVITY_ACTIONS.AUTO_REPLY_SCHEDULE_UPDATE,
+      resourceType: RESOURCE_TYPES.AUTO_REPLY,
+      resourceId: String(teamId),
+      details: { teamId, changes: diffChanges(loggableSchedule(previous), loggableSchedule(inserted)) },
+    });
 
     return contractJson(c, autoReplyContracts.saveSchedules, {
       success: true,

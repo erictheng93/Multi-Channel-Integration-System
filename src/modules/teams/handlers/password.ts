@@ -15,6 +15,7 @@ import { agents } from '@/db/schema';
 import { HTTP_STATUS } from '@/constants/http-status';
 import { globalErrorHandler } from '@/core/error-handler';
 import { ActivityService, ACTIVITY_ACTIONS, RESOURCE_TYPES } from '@modules/activities';
+import { activityMeta } from '@modules/activities/utils/activity-meta';
 import type {
   ResetPasswordRequest,
   ChangePasswordRequest
@@ -134,6 +135,14 @@ passwordHandler.post('/:memberId/reset', jwtAuth, requireManagerOrAdmin(), async
         error: 'Member not found'
       }, HTTP_STATUS.NOT_FOUND);
     }
+
+    await new ActivityService(c.env.DB).logActivity({
+      ...activityMeta(c),
+      action: ACTIVITY_ACTIONS.USER_UPDATE,
+      resourceType: RESOURCE_TYPES.USER,
+      resourceId: memberId,
+      details: { event: 'password_reset', targetName: updated.displayName, passwordPolicy: data.policy }
+    });
 
     // F09: kill the member's outstanding access/refresh tokens
     await bumpTokensValidAfter(c.env.CACHE, memberId);

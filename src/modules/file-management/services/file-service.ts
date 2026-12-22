@@ -282,7 +282,7 @@ export class FileService {
   /**
    * 刪除檔案
    */
-  async deleteFile(fileId: string, _userId?: string): Promise<{ success: boolean; error?: string }> {
+  async deleteFile(fileId: string, _userId?: string): Promise<{ success: boolean; error?: string; filename?: string }> {
     try {
       // 獲取檔案記錄
       const fileRecord = await this.db
@@ -320,7 +320,7 @@ export class FileService {
         }
       }
 
-      return { success: true };
+      return { success: true, filename: fileRecord.filename };
 
     } catch (error) {
       log.error('File deletion failed:', {}, error instanceof Error ? error : new Error(String(error)));
