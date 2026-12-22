@@ -273,11 +273,12 @@ const getDateFilters = (): { startDate: string; endDate: string } => {
       break
     }
     case 'custom':
+      // Picked dates are whole Taipei days (UTC+8), inclusive at both ends
       if (customDateRange.start) {
-        startDate = new Date(customDateRange.start).toISOString()
+        startDate = new Date(`${customDateRange.start}T00:00:00+08:00`).toISOString()
       }
       if (customDateRange.end) {
-        endDate = new Date(customDateRange.end).toISOString()
+        endDate = new Date(`${customDateRange.end}T23:59:59.999+08:00`).toISOString()
       }
       break
   }

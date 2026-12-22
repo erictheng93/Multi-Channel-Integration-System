@@ -136,3 +136,26 @@ describe('ActivityLog restore refresh integration', () => {
     expect(unsubscribeSpy).toHaveBeenCalled()
   })
 })
+
+describe('ActivityLog custom date filter', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    vi.mocked(activitiesApi.list).mockResolvedValue({ success: true, data: { items: [] } } as never)
+  })
+
+  it('covers the whole of both picked Taipei days', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    const pills = wrapper.findComponent(ActivityFilterPillsStub)
+    pills.vm.$emit('update:dateRange', 'custom')
+    pills.vm.$emit('update:customDateRange', { start: '2026-12-05', end: '2026-12-05' })
+    pills.vm.$emit('apply')
+    await flushPromises()
+
+    expect(activitiesApi.list).toHaveBeenLastCalledWith(expect.objectContaining({
+      startDate: '2026-12-04T16:00:00.000Z',
+      endDate: '2026-12-05T15:59:59.999Z'
+    }))
+  })
+})
