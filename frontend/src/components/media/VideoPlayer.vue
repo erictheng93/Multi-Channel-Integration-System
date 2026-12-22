@@ -80,6 +80,9 @@
         <span class="status-spinner" />
         <span class="status-text">Uploading...</span>
       </template>
+      <template v-else-if="messageStatus === 'partial'">
+        <span class="status-text">部分送達</span>
+      </template>
       <template v-else-if="isFailed">
         <span class="status-icon failed">x</span>
         <span class="status-text failed">Failed</span>
@@ -148,6 +151,9 @@
     }
     if (isFailed.value) {
       return 'status-failed'
+    }
+    if (props.messageStatus === 'partial') {
+      return 'status-partial'
     }
     return 'status-success'
   })

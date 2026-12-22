@@ -153,6 +153,9 @@
               <span class="status-spinner" />
               <span class="status-text">傳送中...</span>
             </template>
+            <template v-else-if="messageStatus === 'partial'">
+              <span class="status-text">部分送達</span>
+            </template>
             <template v-else-if="messageStatus === MESSAGE_STATUS.FAILED">
               <span class="status-icon failed" />
               <span class="status-text failed">發送失敗</span>
@@ -204,6 +207,9 @@
               <template v-if="isAttachmentPending(attachment)">
                 <span class="status-spinner" />
                 <span class="status-text">傳送中...</span>
+              </template>
+              <template v-else-if="messageStatus === 'partial'">
+                <span class="status-text">部分送達</span>
               </template>
               <template v-else-if="messageStatus === MESSAGE_STATUS.FAILED">
                 <span class="status-icon failed" />
@@ -495,6 +501,14 @@
           >
             重試
           </button>
+        </div>
+
+        <!-- 部分內容已送達客戶：不提供整則重試，避免重複發送 -->
+        <div
+          v-else-if="messageStatus === 'partial'"
+          class="status-failed-wrapper"
+        >
+          <span class="partial-reason">僅部分送達，請確認缺漏內容後另行傳送</span>
         </div>
 
         <!-- Default状态 -->
@@ -843,6 +857,7 @@
     const st = messageStatus.value
     return isRecalledMessage.value || isRecallable.value || isAwaitingDelivery.value
       || st === 'sending' || st === MESSAGE_STATUS.PENDING || st === MESSAGE_STATUS.FAILED
+      || st === 'partial'
   })
 
   const senderName = computed(() => {
@@ -948,6 +963,13 @@ const failedReason = computed(() => {
   font-size: 12px;
   line-height: 1.35;
   color: var(--ui-red-ink);
+}
+
+.partial-reason {
+  max-width: 240px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--ui-orange-ink);
 }
 
   .history-badge {

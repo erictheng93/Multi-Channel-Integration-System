@@ -448,6 +448,8 @@ export function useConversationState(
     const target = message as Message & Record<string, unknown>
     if (updates.deliveryStatus !== undefined) {
       target.deliveryStatus = updates.deliveryStatus as Message['deliveryStatus']
+      // messageStatus reads `status` first, so a local 'sent'/'buffered' would mask this
+      target.status = target.deliveryStatus
     }
     if (updates.isSent !== undefined) {
       target.isSent = updates.isSent

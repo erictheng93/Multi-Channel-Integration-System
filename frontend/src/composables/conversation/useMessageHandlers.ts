@@ -60,6 +60,8 @@ export interface MessageConfirmedData {
   file_attachments?: FileAttachmentData[]
 }
 
+type ConfirmedStatus = 'buffered' | 'pending' | 'sent' | 'failed' | 'partial'
+
 /**
  * Phase 2: 待處理訊息資訊（用於 Correlation ID 追蹤）
  */
@@ -255,7 +257,26 @@ export function useMessageHandlers(
     // 撤回窗口（ADR-0003）：後端回傳 'buffered' 時訊息尚未推送平台，
     // 必須保留 buffered + recallDeadline 讓氣泡進入可撤回倒數，不可標記為已送達
     const isBufferedConfirm = data.deliveryStatus === 'buffered' && !!data.recallDeadline
-    const confirmedStatus: 'buffered' | 'sent' = isBufferedConfirm ? 'buffered' : 'sent'
+    // 'failed' / 'partial' are what the platform actually did; 'pending' means unknown
+    const reported = data.deliveryStatus
+    const confirmedStatus: ConfirmedStatus = isBufferedConfirm
+      ? 'buffered'
+      : reported === 'failed' || reported === 'partial' || reported === 'pending'
+        ? reported
+        : 'sent'
+
+    // A message_updated that already landed on the real message outranks an unsettled answer
+    const applyConfirmedStatus = (message: Message) => {
+      const settled = message.deliveryStatus === 'failed' || message.deliveryStatus === 'partial'
+      const status = settled && reported !== 'sent'
+        ? message.deliveryStatus as 'failed' | 'partial'
+        : confirmedStatus
+      message.status = status
+      message.deliveryStatus = status
+      if (isBufferedConfirm) {
+        message.recallDeadline = data.recallDeadline
+      }
+    }
 
     // FIX: 轉移標記從 tempId 到 realId
     pendingMessageIds.delete(data.tempId)
@@ -324,11 +345,7 @@ export function useMessageHandlers(
       }
 
       // 確保狀態正確（buffered 訊息保留倒數欄位）
-      existingRealMessage.status = confirmedStatus
-      existingRealMessage.deliveryStatus = confirmedStatus
-      if (isBufferedConfirm) {
-        existingRealMessage.recallDeadline = data.recallDeadline
-      }
+      applyConfirmedStatus(existingRealMessage)
 
       frontendLogger.debug('[MessageHandlers] Race condition resolved - duplicate removed')
     } else if (pendingMessage) {
@@ -338,11 +355,7 @@ export function useMessageHandlers(
       frontendLogger.debug(`[MessageHandlers] Updated message ID: ${data.tempId} -> ${data.realId}`)
 
       // 更新訊息狀態（buffered 訊息保留倒數欄位，不可標記為已送達）
-      pendingMessage.status = confirmedStatus
-      pendingMessage.deliveryStatus = confirmedStatus
-      if (isBufferedConfirm) {
-        pendingMessage.recallDeadline = data.recallDeadline
-      }
+      applyConfirmedStatus(pendingMessage)
 
       // 如果有真實的檔案附件資料，更新它
       if (data.file_attachments && data.file_attachments.length > 0) {
@@ -360,11 +373,7 @@ export function useMessageHandlers(
     } else if (existingRealMessage) {
       // 邊界情況：只有 realId 訊息存在（tempId 可能已被其他機制處理）
       frontendLogger.debug(`[MessageHandlers] Only realId exists, ensuring status is correct`)
-      existingRealMessage.status = confirmedStatus
-      existingRealMessage.deliveryStatus = confirmedStatus
-      if (isBufferedConfirm) {
-        existingRealMessage.recallDeadline = data.recallDeadline
-      }
+      applyConfirmedStatus(existingRealMessage)
 
       if (data.file_attachments && data.file_attachments.length > 0) {
          

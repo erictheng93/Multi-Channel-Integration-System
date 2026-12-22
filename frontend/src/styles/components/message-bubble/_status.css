@@ -164,6 +164,12 @@
   text-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
 }
 
+/* Partial: some parts reached the customer, some did not */
+.attachment-status-indicator.status-partial {
+  background: var(--ui-orange-soft);
+  color: var(--ui-orange-ink);
+}
+
 /* Status spinner animation */
 .status-spinner {
   width: 14px;

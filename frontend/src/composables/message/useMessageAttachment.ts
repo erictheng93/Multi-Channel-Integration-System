@@ -429,6 +429,9 @@ export function useMessageAttachment(props: Ref<MessageAttachmentProps>) {
     if (messageStatus.value === MESSAGE_STATUS.FAILED) {
       return 'status-failed'
     }
+    if (messageStatus.value === 'partial') {
+      return 'status-partial'
+    }
     return 'status-success'
   }
 
