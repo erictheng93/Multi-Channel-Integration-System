@@ -64,6 +64,9 @@ export function useWebSocketIntegration(
 
   // ===== Connection Management =====
 
+  // Set by disconnect(), so a view left while initialize() is still pending opens no socket
+  let disposed = false
+
   /**
    * 初始化統一連接 (WebSocket/SSE)
    */
@@ -75,6 +78,7 @@ export function useWebSocketIntegration(
 
       // 創建 Customer WebSocket 連接
       const conn = await createCustomerRealtimeConnection(conversationId)
+      if (disposed) {return}
       unifiedConnection.value = conn
 
       // Store connection type
@@ -394,6 +398,7 @@ export function useWebSocketIntegration(
    * 斷開連接
    */
   function disconnect() {
+    disposed = true
     if (unifiedConnection.value) {
       log.debug('Disconnecting unified connection...')
       unifiedConnection.value.disconnect()

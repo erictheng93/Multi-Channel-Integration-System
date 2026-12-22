@@ -49,6 +49,14 @@ export function createCustomerWebSocketConnection(
   const reconnectAttempts = ref(0)
   const maxReconnectAttempts = config.maxReconnectAttempts ?? 5
   const reconnectInterval = config.reconnectInterval ?? 1000
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null
+
+  const clearReconnectTimer = () => {
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer)
+      reconnectTimer = null
+    }
+  }
 
   // Computed
   const isConnected = computed(() => connectionState.value === 'connected')
@@ -184,7 +192,8 @@ export function createCustomerWebSocketConnection(
 
           updateConnectionState('reconnecting')
 
-          setTimeout(() => {
+          reconnectTimer = setTimeout(() => {
+            reconnectTimer = null
             connect()
           }, delay)
         } else if (reconnectAttempts.value >= maxReconnectAttempts) {
@@ -205,7 +214,10 @@ export function createCustomerWebSocketConnection(
    * 斷開連接
    */
   const disconnect = () => {
+    clearReconnectTimer()
     if (ws.value) {
+      // Detach first: closing a CONNECTING socket fires onclose with 1006, which would reconnect
+      ws.value.onopen = ws.value.onmessage = ws.value.onerror = ws.value.onclose = null
       ws.value.close(1000, 'Client disconnect')
       ws.value = null
       updateConnectionState('disconnected')

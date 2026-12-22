@@ -89,4 +89,24 @@ describe('customerWebSocketManager', () => {
       }
     })
   })
+
+  it('opens no new socket after disconnect, whether waiting to retry or still connecting', async () => {
+    vi.useFakeTimers()
+    const waiting = createCustomerWebSocketConnection({ conversationId: 'conv-1' })
+    await waiting.connect()
+    MockWebSocket.instances[0].close(1006)
+    waiting.disconnect()
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(MockWebSocket.instances).toHaveLength(1)
+
+    // Browsers report 1006, asynchronously, when a CONNECTING socket is closed
+    const connecting = createCustomerWebSocketConnection({ conversationId: 'conv-2' })
+    await connecting.connect()
+    const socket = MockWebSocket.instances[1]
+    socket.close = () => { setTimeout(() => socket.onclose?.({ code: 1006, reason: '' })) }
+    connecting.disconnect()
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(MockWebSocket.instances).toHaveLength(2)
+    vi.useRealTimers()
+  })
 })
