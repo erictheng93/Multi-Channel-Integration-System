@@ -122,7 +122,7 @@
 - ✅ **系統 KPI 儀表板** — 今日訊息、線上客服、回應時間、滿意率，皆為真實 D1 查詢
 - ⚠️ **API 監控** — `GET /api/system/api-status`（admin）提供基礎設施探測與渠道檢查；每端點指標的 `MetricsCollectorDO` 已移除（migration v7）
 - ⚠️ **斷路器** — 只涵蓋 **WebSocket DO 的派送**（`src/services/websocket-circuit-breaker.ts`），不是一般 HTTP 流量的斷路器；手動開啟 / 重置的 HTTP 端點已刪除，狀態只由 `GET /api/monitoring/health` 回報。
-- ⚠️ **稽核日誌「所有動作完整可追溯」** — 角色可見性是真的，但覆蓋範圍其實只有約 20 個特定的寫入操作點，不是「所有動作」（沒有讀取記錄、沒有系統設定變更、沒有備份/監控管理員操作）。另外 `src/enterprise/audit-logger.ts` 的 `EnterpriseAuditLogger` 沒有被引用，是閒置程式碼。可逆的紀錄可由 admin 透過 `POST /api/activities/:id/restore` 復原。
+- ⚠️ **稽核日誌「所有動作完整可追溯」** — 角色可見性是真的，但覆蓋範圍其實只有約 20 個特定的寫入操作點，不是「所有動作」（沒有讀取記錄、沒有系統設定變更、沒有備份/監控管理員操作）。可逆的紀錄可由 admin 透過 `POST /api/activities/:id/restore` 復原。
 - ⚠️ **資料庫管理「備份、還原、快取清除」** — 備份可用：`/api/data/backup`（admin）把 D1 dump 到 R2，另有每日 GitHub Actions 備份（`.github/workflows/backup.yml`）。**沒有還原端點**（還原步驟見 `docs/operations/BACKUP_AND_RESTORE.md`），也沒有一般性的快取清除端點。
 
 ---
