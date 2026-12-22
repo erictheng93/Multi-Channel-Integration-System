@@ -163,7 +163,6 @@ import { apiClient } from '@/api'
 import { activitiesApi } from '@/api/activities'
 import type { ActivityLog, ActivityOverview } from '@/api/activities'
 import { useWebSocketStore } from '@/stores/websocket'
-import { useToast } from '@/composables/useToast'
 import type { WebSocketMessage } from '@/services/websocketClient'
 
 import AppLayout from '@/components/ui/AppLayout.vue'
@@ -183,7 +182,6 @@ interface User {
 }
 
 const route = useRoute()
-const { showError, showWarning } = useToast()
 const authStore = useAuthStore()
 const wsStore = useWebSocketStore()
 
@@ -447,15 +445,10 @@ const exportActivities = async () => {
       link.click()
       document.body.removeChild(link)
       window.URL.revokeObjectURL(url)
-      if (result.truncatedAt) {
-        showWarning('匯出筆數已達上限', `檔案僅包含最新 ${result.truncatedAt.toLocaleString('zh-TW')} 筆，請縮小日期範圍後再匯出`)
-      }
-    } else {
-      showError('匯出失敗', result.error)
     }
   } catch (err) {
     console.error('Export failed:', err)
-    showError('匯出失敗')
+    error.value = err instanceof Error ? err.message : 'Export failed'
   } finally {
     loading.value = false
   }

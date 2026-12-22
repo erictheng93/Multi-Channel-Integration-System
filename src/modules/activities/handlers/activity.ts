@@ -15,7 +15,6 @@ const router = new Hono<{ Bindings: Bindings }>()
 // Register all activity routes
 // ==================== Priority 1: SPECIFIC routes (most specific first) ====================
 router.get('/overview', jwtAuth, moduleActivityHandler.getOverview)
-router.get('/export', jwtAuth, moduleActivityHandler.export)
 
 // ==================== Priority 2: PARAMETERIZED routes ====================
 router.use('/:id/restore', jwtAuth, requireIntId())
