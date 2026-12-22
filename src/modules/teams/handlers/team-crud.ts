@@ -94,6 +94,29 @@ function activityMeta(c: Context, user: ActivityActor) {
   };
 }
 
+/**
+ * The only team columns a supervisor may write. Everything else (deletedAt, qrCode, id, timestamps)
+ * is dropped. Returns null when a field has the wrong type, the name is blank, or nothing is left.
+ */
+function pickTeamUpdate(body: unknown): TeamUpdateRequest | null {
+  if (typeof body !== 'object' || body === null) { return null; }
+  const { name, description, isActive } = body as Record<string, unknown>;
+  const update: TeamUpdateRequest = {};
+  if (name !== undefined) {
+    if (typeof name !== 'string' || !name.trim()) { return null; }
+    update.name = name;
+  }
+  if (description !== undefined) {
+    if (typeof description !== 'string') { return null; }
+    update.description = description;
+  }
+  if (isActive !== undefined) {
+    if (typeof isActive !== 'boolean') { return null; }
+    update.isActive = isActive;
+  }
+  return Object.keys(update).length > 0 ? update : null;
+}
+
 // ==================== Priority 5: SINGLE PARAMETERIZED (:id only) ====================
 
 // Update team (requires 'supervisor' role in team)
@@ -101,7 +124,14 @@ app.put('/:id', jwtAuth, requireTeamRole('supervisor'), requireIntId(), async (c
   try {
     const user = c.get('user');
     const teamId = getValidatedParam<number>(c, 'id');
-    const body = await c.req.json() as TeamUpdateRequest;
+    const body = pickTeamUpdate(await c.req.json());
+    if (!body) {
+      return c.json({
+        success: false,
+        error: '團隊資料格式不正確',
+        timestamp: nowISO()
+      }, HTTP_STATUS.BAD_REQUEST);
+    }
     const teamService = new TeamService(c.env.DB, c.env);
     const existingTeam = await teamService.getTeam(teamId);
     if (!existingTeam) {
