@@ -48,6 +48,15 @@ describe('TeamService list/search (real SQL)', () => {
     expect(list.find(t => t.id === 2)).toMatchObject({ memberCount: 1, activeMembers: 1, conversationCount: 0 });
   });
 
+  it('never returns a soft-deleted team from get, list or search', async () => {
+    sqlite.exec("UPDATE teams SET deleted_at = '2026-03-01' WHERE id = 1");
+
+    expect(await service.getTeam(1)).toBeNull();
+    expect((await service.listTeams({ includeInactive: true })).teams.map(t => t.id)).not.toContain(1);
+    expect((await service.listTeams({})).pagination.total).toBe(2);
+    expect(await service.searchTeams('Support')).toEqual([]);
+  });
+
   it('hides inactive teams unless includeInactive is set, in total as well as the page', async () => {
     const active = await service.listTeams({});
     expect(active.teams.map(t => t.id)).toEqual([4, 2, 1]);

@@ -3,7 +3,7 @@
 
 import { drizzle } from 'drizzle-orm/d1';
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
-import { eq, desc, and, count, or, sql, inArray } from 'drizzle-orm';
+import { eq, desc, and, count, or, sql, inArray, isNull, type SQL } from 'drizzle-orm';
 import { likeEscaped } from '@/utils/sql-like';
 import { assertNotSystemAgent } from '@/constants/system-agent';
 import { teams, agents, agentTeams, conversations, messages, qrCodes, qrCodeScans, customers } from '@/db/schema';
@@ -89,7 +89,7 @@ export class TeamService implements TeamServiceInterface {
     const [team] = await this.db
       .select()
       .from(teams)
-      .where(eq(teams.id, id))
+      .where(and(eq(teams.id, id), isNull(teams.deletedAt)))
       .limit(1);
 
     if (!team) return null;
@@ -226,7 +226,8 @@ export class TeamService implements TeamServiceInterface {
     const actualLimit = Math.min(limit, 100);
 
     // Build where conditions
-    const whereConditions = [];
+    // Soft-deleted teams are never listed; includeInactive only covers is_active.
+    const whereConditions: Array<SQL | undefined> = [isNull(teams.deletedAt)];
     if (!includeInactive) {
       whereConditions.push(eq(teams.isActive, true));
     }
@@ -294,6 +295,7 @@ export class TeamService implements TeamServiceInterface {
       .from(teams)
       .where(
         and(
+          isNull(teams.deletedAt),
           eq(teams.isActive, true),
           or(
             likeEscaped(teams.name, query),
