@@ -1,6 +1,9 @@
 // processLineFollowEvent: a closed conversation selected for reuse must be reopened
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+const teamLookup = vi.hoisted(() => ({ live: true }));
+vi.mock('@/utils/live-team', () => ({ isLiveTeam: async () => teamLookup.live }));
+
 vi.mock('drizzle-orm', () => ({
   eq: (...a: unknown[]) => ({ type: 'eq', a }),
   and: (...a: unknown[]) => ({ type: 'and', a }),
@@ -105,6 +108,21 @@ describe('processLineFollowEvent closed conversation reuse', () => {
     expect(inserts).not.toContain('conversations');
     expect(broadcastTransferred).toHaveBeenCalledTimes(1);
     expect(broadcastTransferred.mock.calls[0][0].conversation.status).toBe('assigned');
+  });
+
+  it('does not assign the conversation to a recorded team that was deleted', async () => {
+    teamLookup.live = false;
+    try {
+      await processLineFollowEvent(
+        { DB: {} } as any,
+        { type: 'follow', source: { userId: 'U1234567890abc', type: 'user' }, timestamp: 1, replyToken: 'rt' } as any
+      );
+    } finally {
+      teamLookup.live = true;
+    }
+
+    expect(updates.some(u => u.table === 'conversations' && 'assignedTeamId' in u.set)).toBe(false);
+    expect(broadcastTransferred).not.toHaveBeenCalled();
   });
 
   it('broadcasts the reopened status when the follow has no team assignment', async () => {

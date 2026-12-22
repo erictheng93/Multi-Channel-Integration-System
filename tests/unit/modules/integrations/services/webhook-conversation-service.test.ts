@@ -4,6 +4,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 // Mock drizzle-orm operators
+const teamLookup = vi.hoisted(() => ({ live: true }));
+vi.mock('@/utils/live-team', () => ({ isLiveTeam: async () => teamLookup.live }));
+
 vi.mock('drizzle-orm', () => ({
   eq: (...args: any[]) => ({ type: 'eq', args }),
   and: (...args: any[]) => ({ type: 'and', args }),
@@ -201,6 +204,18 @@ describe('webhook-conversation-service', () => {
         expect.objectContaining({ assignedTeamId: 7 })
       );
       expect(result.assignedTeamId).toBe(7);
+    });
+
+    it('leaves the conversation unassigned when the recorded team was deleted', async () => {
+      teamLookup.live = false;
+      try {
+        mockGet.mockResolvedValueOnce({ id: 'conv-123', customerId: 1, status: 'active', assignedTeamId: null });
+        const result = await findOrCreateConversation(mockEnv, 1, 'line', { assignedTeamId: 7 });
+        expect(result!.assignedTeamId).toBeNull();
+        expect(mockUpdateSet).not.toHaveBeenCalledWith(expect.objectContaining({ assignedTeamId: 7 }));
+      } finally {
+        teamLookup.live = true;
+      }
     });
 
     it('should reopen a closed conversation to assigned when it has a team', async () => {
