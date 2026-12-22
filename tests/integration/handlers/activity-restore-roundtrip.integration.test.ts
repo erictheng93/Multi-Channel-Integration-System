@@ -332,6 +332,21 @@ describe('restore round trip', () => {
     expect(db.prepare("SELECT role FROM agents WHERE id = 'a1'").get()).toEqual({ role: 'admin' })
   })
 
+  it('an operation stays restorable for 7 days', async () => {
+    await send('DELETE', '/rules/1')
+    const activity = lastActivity()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const done = Date.parse(activity.created_at)
+      vi.setSystemTime(done + 7 * 86_400_000 + 60_000)
+      expect((await restore(activity.id)).status).toBe(410)
+      vi.setSystemTime(done + 7 * 86_400_000 - 60_000)
+      expect((await restore(activity.id)).status).toBe(200)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('a deleted member is hidden, signed out and restorable for 30 days', async () => {
     expect((await send('DELETE', '/members/a1')).status).toBe(200)
     const activity = lastActivity()

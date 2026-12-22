@@ -1,4 +1,5 @@
-const DEFAULT_EXPIRES_IN_MS = 24 * 60 * 60 * 1000
+import { RESTORE_WINDOW_DAYS } from '@/constants/limits'
+import { DAY_MS } from '@/utils/taipei-time'
 
 export interface RestorePlan {
   /** Key in RestoreRegistry */
@@ -17,7 +18,7 @@ export function reversibleDetails(plan: RestorePlan): Record<string, unknown> {
     previousState: plan.previousState,
     newState: plan.newState,
     restorePolicy: {
-      expiresAt: new Date(Date.now() + (plan.expiresInMs ?? DEFAULT_EXPIRES_IN_MS)).toISOString(),
+      expiresAt: new Date(Date.now() + (plan.expiresInMs ?? RESTORE_WINDOW_DAYS * DAY_MS)).toISOString(),
       requiresAdmin: plan.requiresAdmin ?? false
     },
     restoredByActivityId: null

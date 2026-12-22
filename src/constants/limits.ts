@@ -441,5 +441,8 @@ export function normalizePagination(page?: number, pageSize?: number): {
   };
 }
 
+/** Days an operation can be restored from the activity log. Stored with each activity, so a change applies to new ones only. */
+export const RESTORE_WINDOW_DAYS = 7;
+
 /** Days a deleted member can still be restored before the nightly purge erases the account. */
 export const MEMBER_RETENTION_DAYS = 30;
