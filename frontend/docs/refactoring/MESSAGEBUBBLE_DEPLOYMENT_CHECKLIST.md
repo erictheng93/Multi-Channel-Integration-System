@@ -215,7 +215,7 @@ npm run preview
 
 ```bash
 # Deploy frontend
-npm run deploy:pages
+bun run deploy:pages  # run from the repository root
 
 # OR if using CI/CD:
 # git push origin main
