@@ -30,6 +30,14 @@ import { processShopeePush } from '@/modules/integrations/handlers/shopee-event-
 const log = createContextLogger('LineMessageQueue')
 
 /**
+ * 30s, 2min, 8min, ... so a short D1 or LINE outage does not burn every retry at once.
+ * Capped at Cloudflare's 12 h maximum.
+ */
+function retryDelaySeconds(attempts = 1): number {
+  return Math.min(30 * 4 ** (attempts - 1), 43200);
+}
+
+/**
  * LINE Message Queue Consumer
  * Processes batches of LINE messages from the queue
  */
@@ -86,14 +94,14 @@ export class LineMessageQueueConsumer {
             message.ack();
             log.info('Message delivered successfully', { messageId: result.messageId });
           } else {
-            message.retry();
+            message.retry({ delaySeconds: retryDelaySeconds(message.attempts) });
             log.warn('Message failed, will retry', { messageId: result.messageId, error: result.error });
           }
         }
       } catch (error) {
         const messageId = ('messageId' in message.body && message.body.messageId) || 'unknown';
         log.error('Error processing queue message', { messageId }, error instanceof Error ? error : String(error));
-        message.retry();
+        message.retry({ delaySeconds: retryDelaySeconds(message.attempts) });
       }
     }
   }

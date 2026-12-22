@@ -38,7 +38,7 @@ Document and preserve these guarantees:
 | Durable Object alarm processing | Alarms may be delayed or retried by the platform. | Alarm handlers must re-read durable state before sending. |
 | WebSocket broadcast | Broadcast is best-effort real-time delivery. | Clients must reconcile from HTTP/D1-backed APIs after reconnect. |
 | DO broadcast queue | `MessageBroadcaster` persists queued events and retry metadata in DO storage. | Queue overflow may evict lower-priority events; this is acceptable only for real-time hints. |
-| DLQ | `LINE_MESSAGE_DLQ` is the terminal queue for failed async LINE delivery. | Operators must inspect DLQ metrics before declaring a delivery incident resolved. |
+| DLQ | `LINE_MESSAGE_DLQ` is the terminal queue for failed async LINE delivery. | The Worker drains it: payload kept 30 days in KV `CACHE` (`dlq:line:<id>`) and a webhook failure alert raised. Operators must check those alerts before declaring a delivery incident resolved. |
 
 ## Required Failure Drills
 
