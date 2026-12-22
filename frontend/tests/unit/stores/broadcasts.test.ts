@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useBroadcastsStore } from '@/stores/broadcasts'
-import { createBroadcast, previewBroadcastAudience, sendBroadcast } from '@/api/broadcasts'
+import { createBroadcast, getBroadcast, listBroadcasts, previewBroadcastAudience, sendBroadcast } from '@/api/broadcasts'
 import type * as BroadcastsApi from '@/api/broadcasts'
 
 vi.mock('@/api/broadcasts', async (importOriginal) => {
@@ -69,5 +69,44 @@ describe('useBroadcastsStore', () => {
     const created = vi.fn()
     await expect(store.createAndSend(input, created)).rejects.toThrow('send failed')
     expect(created).toHaveBeenCalledExactlyOnceWith(true)
+  })
+
+  it('resends the created broadcast instead of creating a second one', async () => {
+    const input = { title: 't', content: 'c', tagIds: [1], attachments: [] }
+    const store = useBroadcastsStore()
+    vi.mocked(listBroadcasts).mockResolvedValue({ items: [] } as never)
+    vi.mocked(createBroadcast).mockResolvedValueOnce({ id: 'b1' } as never)
+    vi.mocked(sendBroadcast)
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockResolvedValueOnce({ status: 'completed', sentCount: 1 } as never)
+    vi.mocked(getBroadcast).mockResolvedValue({ id: 'b1', status: 'draft' } as never)
+
+    await expect(store.createAndSend(input)).rejects.toThrow('timeout')
+    const onCreateSettled = vi.fn()
+    await expect(store.createAndSend(input, onCreateSettled)).resolves.toMatchObject({ status: 'completed' })
+
+    expect(createBroadcast).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(sendBroadcast).mock.calls).toEqual([['b1'], ['b1']])
+    expect(onCreateSettled).toHaveBeenCalledExactlyOnceWith(true)
+  })
+
+  it('sends nothing when the first attempt already reached the server, and drops an edited draft', async () => {
+    const input = { title: 't', content: 'c', tagIds: [1], attachments: [] }
+    const store = useBroadcastsStore()
+    vi.mocked(listBroadcasts).mockResolvedValue({ items: [] } as never)
+    vi.mocked(createBroadcast)
+      .mockResolvedValueOnce({ id: 'b1' } as never)
+      .mockResolvedValueOnce({ id: 'b2' } as never)
+      .mockResolvedValueOnce({ id: 'b3' } as never)
+    vi.mocked(sendBroadcast).mockRejectedValue(new Error('timeout'))
+    vi.mocked(getBroadcast).mockResolvedValue({ id: 'b1', status: 'completed' } as never)
+
+    await expect(store.createAndSend(input)).rejects.toThrow()
+    await expect(store.createAndSend(input)).resolves.toMatchObject({ status: 'completed' })
+    expect(sendBroadcast).toHaveBeenCalledTimes(1)
+
+    await expect(store.createAndSend(input)).rejects.toThrow()
+    await expect(store.createAndSend({ ...input, content: 'edited' })).rejects.toThrow()
+    expect(vi.mocked(sendBroadcast).mock.calls.map(([id]) => id)).toEqual(['b1', 'b2', 'b3'])
   })
 })

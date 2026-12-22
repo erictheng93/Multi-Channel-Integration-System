@@ -31,6 +31,9 @@ export const useBroadcastsStore = defineStore('broadcasts', () => {
   const sending = ref(false)
   const error = ref<string | null>(null)
   let previewRequestSeq = 0
+  // Created but not confirmed sent. Submitting the same input again sends this one instead of
+  // creating a second broadcast; the server only sends a draft once, so that is safe.
+  let unsent: { id: string; input: string } | null = null
 
   async function fetchPreview(input: BroadcastPreviewRequest) {
     const requestSeq = ++previewRequestSeq
@@ -62,23 +65,50 @@ export const useBroadcastsStore = defineStore('broadcasts', () => {
   ) {
     sending.value = true
     error.value = null
+    const fingerprint = JSON.stringify(input)
     try {
-      const created = await createBroadcast(input).catch((err: unknown) => {
-        onCreateSettled?.(false)
-        throw err
-      })
-      onCreateSettled?.(true)
-      selectedBroadcast.value = created
-      lastSendStats.value = await sendBroadcast(created.id)
-      await fetchBroadcast(created.id)
-      await fetchBroadcasts()
-      return lastSendStats.value
+      // An edited form is a different broadcast: the earlier draft is left unsent.
+      if (unsent?.input !== fingerprint) {unsent = null}
+      if (unsent) {
+        onCreateSettled?.(true)
+        const existing = await fetchBroadcast(unsent.id)
+        // The earlier request reached the server after all: report its outcome, send nothing.
+        if (existing.status !== 'draft') {
+          unsent = null
+          await refreshAfterSend(existing.id)
+          return existing
+        }
+      } else {
+        const created = await createBroadcast(input).catch((err: unknown) => {
+          onCreateSettled?.(false)
+          throw err
+        })
+        onCreateSettled?.(true)
+        selectedBroadcast.value = created
+        unsent = { id: created.id, input: fingerprint }
+      }
+      const { id } = unsent
+      const stats = await sendBroadcast(id)
+      lastSendStats.value = stats
+      unsent = null
+      await refreshAfterSend(id)
+      return stats
     } catch (err) {
-      error.value = err instanceof Error ? err.message : '群發送出失敗'
+      let message = err instanceof Error ? err.message : '群發送出失敗'
+      if (unsent) {
+        message += '。群發已建立，內容不變時再按一次會發送同一則，不會重複建立；請先至發送紀錄確認狀態。'
+        await fetchBroadcasts().catch(() => undefined)
+      }
+      error.value = message
       throw err
     } finally {
       sending.value = false
     }
+  }
+
+  // The send already happened: a failing reload must not turn it into a send failure.
+  async function refreshAfterSend(id: string) {
+    await Promise.allSettled([fetchBroadcast(id), fetchBroadcasts()])
   }
 
   async function fetchBroadcasts(params?: { page?: number; pageSize?: number }) {
