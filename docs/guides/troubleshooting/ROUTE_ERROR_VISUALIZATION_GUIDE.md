@@ -134,37 +134,6 @@ Extracted 439 route definitions
 
 ---
 
-###  方法 2: 監控模式（開發時持續監測）
-
-```bash
-# 啟動文件監控模式（腳本呼叫 nodemon，但 nodemon 不在專案依賴中，需自行全域安裝）
-bun run check:routes:watch
-```
-
-**視覺化輸出**:
-```
-[1] Watching src/modules/**/*.ts and src/handlers/**/*.ts
-[2]
-[3]  Initial scan complete - No conflicts
-[4]
-[5] Waiting for changes...
-[6]
-[7] ── File changed: src/modules/teams/handlers/members.ts ──
-[8]
-[9]  Re-scanning...
-[10]
-[11] NEW CONFLICT DETECTED!
-[12]
-[13]  MEDIUM: "/:id/members" may intercept "/members"
-[14] src/modules/teams/handlers/team.ts:367
-[15] src/modules/teams/handlers/members.ts:27
-```
-
-**使用場景**:
--  重構路由結構時
--  新增多個路由時
--  實驗不同路由設計時
-
 ---
 
 ## 3. 運行時錯誤：瀏覽器查看
@@ -629,9 +598,6 @@ registry.register();
 ```bash
 # 基礎檢測
 bun run check:routes
-
-# 監控模式（開發時）
-bun run check:routes:watch
 
 # CI/CD 模式（發現錯誤時失敗）
 bun run check:routes:ci
