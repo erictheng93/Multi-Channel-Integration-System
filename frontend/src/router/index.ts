@@ -277,6 +277,7 @@ const router = createRouter({
           path: ':id',
           name: 'ReportViewer',
           component: () => import('@/components/reports/ReportViewer.vue'),
+          props: route => ({ reportId: String(route.params.id) }),
           meta: {
             requiresAuth: true,
             title: '檢視報表'

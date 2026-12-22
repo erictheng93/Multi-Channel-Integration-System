@@ -125,3 +125,65 @@ export const formatTime = (seconds: number): string => {
     return `${Math.round(seconds / 3600)} \u5C0F\u6642`;
   }
 };
+
+export interface ReportSection {
+  title: string;
+  columns?: string[];
+  rows: Array<Array<string | number>>;
+}
+
+const asRecord = (value: unknown): Record<string, unknown> =>
+  typeof value === 'object' && value !== null ? value as Record<string, unknown> : {};
+
+const asRecords = (value: unknown): Array<Record<string, unknown>> =>
+  Array.isArray(value) ? value.map(asRecord) : [];
+
+/** Tables for the formatted view of a JSON report file. Only figures the generator computes are listed. */
+export const summariseReport = (content: Record<string, unknown> | null): ReportSection[] => {
+  const data = asRecord(content?.data);
+  const sections: ReportSection[] = [];
+  const figures = (title: string, source: Record<string, unknown>, labels: Array<[string, string]>) => {
+    const rows = labels
+      .filter(([key]) => typeof source[key] === 'number')
+      .map(([key, label]) => [label, source[key] as number]);
+    if (rows.length > 0) { sections.push({ title, rows }); }
+  };
+
+  const period = asRecord(data.period);
+  if (typeof period.startDate === 'string' && typeof period.endDate === 'string') {
+    const day = (iso: string) => new Date(iso).toLocaleDateString('zh-TW', { timeZone: 'Asia/Taipei' });
+    sections.push({ title: '統計期間', rows: [[`${day(period.startDate)} – ${day(period.endDate)}`]] });
+  }
+
+  figures('對話統計', data, [
+    ['totalConversations', '對話總數'],
+    ['activeConversations', '進行中'],
+    ['completedConversations', '已結案']
+  ]);
+  figures('客服統計', data, [['totalAgents', '客服人數']]);
+  figures('訊息統計', asRecord(data.summary), [
+    ['totalMessages', '訊息總數'],
+    ['customerMessages', '客戶訊息'],
+    ['agentMessages', '客服訊息']
+  ]);
+
+  const agents = asRecords(data.agentMetrics);
+  if (agents.length > 0) {
+    sections.push({
+      title: '各客服',
+      columns: ['客服', '處理對話數', '訊息數'],
+      rows: agents.map(a => [String(a.agentName ?? ''), Number(a.conversationsHandled ?? 0), Number(a.messagesHandled ?? 0)])
+    });
+  }
+
+  const byType = asRecords(data.messagesByType);
+  if (byType.length > 0) {
+    sections.push({
+      title: '訊息類型',
+      columns: ['寄件者', '類型', '則數'],
+      rows: byType.map(m => [String(m.senderType ?? ''), String(m.messageType ?? ''), Number(m.total ?? 0)])
+    });
+  }
+
+  return sections;
+};

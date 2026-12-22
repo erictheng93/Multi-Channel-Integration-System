@@ -2,7 +2,7 @@
   <div class="report-body">
     <!-- 生成中狀態 -->
     <div
-      v-if="report.status === 'generating'"
+      v-if="report.status === 'generating' || report.status === 'pending'"
       class="generating-status"
     >
       <div class="progress-section">
@@ -16,22 +16,7 @@
           <p class="progress-description">
             &#x6B63;&#x5728;&#x8655;&#x7406;&#x60A8;&#x7684;&#x8CC7;&#x6599;&#xFF0C;&#x8ACB;&#x7A0D;&#x5019;...
           </p>
-          <div class="progress-bar">
-            <div
-              class="progress-fill"
-              :style="{ width: `${progress}%` }"
-            />
-          </div>
-          <div class="progress-text">
-            {{ progress }}% &#x5B8C;&#x6210;
-          </div>
         </div>
-      </div>
-      <div
-        v-if="estimatedTimeRemaining"
-        class="estimated-time"
-      >
-        &#x9810;&#x4F30;&#x5269;&#x9918;&#x6642;&#x9593;&#xFF1A;{{ formatTime(estimatedTimeRemaining) }}
       </div>
     </div>
 
@@ -121,15 +106,12 @@
 
 <script setup lang="ts">
 import type { ReportDetails } from '@/types/reports';
-import { formatTime } from './reportViewerUtils';
 import ReportViewerContent from './ReportViewerContent.vue';
 
 interface Props {
   report: ReportDetails;
   reportData: Record<string, unknown> | null;
   viewMode: 'formatted' | 'raw';
-  progress: number;
-  estimatedTimeRemaining: number | null;
   downloading: boolean;
 }
 
@@ -190,32 +172,6 @@ defineEmits<{
 .expired-description {
   color: #6b7280;
   margin-bottom: 2rem;
-}
-
-.progress-bar {
-  width: 100%;
-  height: 12px;
-  background: #e5e7eb;
-  border-radius: 6px;
-  overflow: hidden;
-  margin-bottom: 1rem;
-}
-
-.progress-fill {
-  height: 100%;
-  background: linear-gradient(90deg, #3b82f6, #1d4ed8);
-  transition: width 0.3s ease;
-}
-
-.progress-text {
-  font-weight: 600;
-  color: #1f2937;
-  margin-bottom: 1rem;
-}
-
-.estimated-time {
-  color: #6b7280;
-  font-style: italic;
 }
 
 .error-details {

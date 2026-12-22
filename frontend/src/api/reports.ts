@@ -19,6 +19,12 @@ import type {
 import { reportContracts } from '@shared/api-contracts'
 import { callApiContract } from './contract-client'
 
+/** apiClient resolves failures as { success: false }; report callers expect them to throw. */
+function assertOk(response: { success: boolean; error?: string; status?: number }): void {
+  if (response.success) { return; }
+  throw new Error(response.status === 404 ? '找不到這份報表' : response.error || '請求失敗');
+}
+
 /**
  * 報表 API 客戶端類
  */
@@ -28,6 +34,7 @@ export class ReportsAPI {
    */
   static async generateReport(params: ReportGenerationParams): Promise<ReportBase> {
     const response = await callApiContract(reportContracts.generate, {}, params);
+    assertOk(response);
     return response.data as ReportBase;
   }
 
@@ -44,6 +51,7 @@ export class ReportsAPI {
    */
   static async getReportDetails(reportId: string): Promise<ReportDetails> {
     const response = await callApiContract(reportContracts.details, { reportId });
+    assertOk(response);
     return response.data as ReportDetails;
   }
 
@@ -78,6 +86,7 @@ export class ReportsAPI {
    */
   static async deleteReport(reportId: string): Promise<{ success: boolean; message: string }> {
     const response = await callApiContract(reportContracts.delete, { reportId });
+    assertOk(response);
     return {
       success: response.success,
       message: response.message || 'Report deleted successfully'

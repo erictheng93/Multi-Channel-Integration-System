@@ -104,13 +104,6 @@
             >
               &#x1F4E4; &#x532F;&#x51FA;&#x5176;&#x4ED6;&#x683C;&#x5F0F;
             </button>
-            <button
-              class="dropdown-item"
-              :disabled="!canSchedule"
-              @click="$emit('schedule')"
-            >
-              &#x23F0; &#x5EFA;&#x7ACB;&#x6392;&#x7A0B;
-            </button>
             <div class="dropdown-divider" />
             <button
               class="dropdown-item danger"
@@ -150,7 +143,6 @@ interface Props {
   canRegenerate: boolean;
   canShare: boolean;
   canExport: boolean;
-  canSchedule: boolean;
   canDelete: boolean;
 }
 
@@ -162,7 +154,6 @@ defineEmits<{
   'toggle-menu': [];
   'share': [];
   'export': [];
-  'schedule': [];
   'delete': [];
 }>();
 </script>
