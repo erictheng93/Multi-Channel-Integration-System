@@ -94,6 +94,10 @@ export class WebSocketBroadcastService {
     return this.broadcaster.broadcastCustomerUpdatedEvent(event);
   }
 
+  async broadcastResourceRestoredEvent(event: Parameters<EventBroadcaster['broadcastResourceRestoredEvent']>[0]) {
+    return this.broadcaster.broadcastResourceRestoredEvent(event);
+  }
+
   async broadcastNewMessage(params: Parameters<EventBroadcaster['broadcastNewMessage']>[0]) {
     return this.broadcaster.broadcastNewMessage(params);
   }

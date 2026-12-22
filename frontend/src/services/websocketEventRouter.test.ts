@@ -72,3 +72,9 @@ describe('WebSocketEventRouter analytics events', () => {
     ])
   })
 })
+
+describe('resource.restored', () => {
+  it('reaches the activity log', () => {
+    expect(WebSocketEventRouter.route({ type: 'resource.restored', data: {} } as never)).toEqual(['activity'])
+  })
+})

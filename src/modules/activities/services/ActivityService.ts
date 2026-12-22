@@ -1,7 +1,7 @@
 // Activities Module - Core Activity Service
 // 活動模組 - 核心活動記錄服務
 
-import { eq, and, gte, lte, desc, count } from 'drizzle-orm'
+import { eq, and, gte, lte, desc, count, type SQL } from 'drizzle-orm'
 import { createDbClient } from '@/db/drizzle-factory'
 import { activities } from '@/db/schema'
 import {
@@ -75,55 +75,41 @@ export class ActivityService {
     }
   }
 
-  /**
-   * 獲取活動記錄列表
-   */
-  async getActivities(params: ActivityQueryParams = {}): Promise<ActivityListResponse> {
-    // 驗證查詢參數
+  /** 驗證查詢參數並組出篩選條件（列表與匯出共用） */
+  private buildFilter(params: ActivityQueryParams): SQL | undefined {
     const validationErrors = ActivityValidator.validateQueryParams(params)
     if (validationErrors.length > 0) {
       throw new Error(`Invalid query parameters: ${validationErrors.map(e => e.message).join(', ')}`)
     }
 
-    const {
-      page = 1,
-      pageSize = 50,
-      userId,
-      action,
-      resourceType,
-      resourceId,
-      startDate,
-      endDate
-    } = params
+    const { userId, action, resourceType, resourceId, startDate, endDate } = params
+    return and(
+      userId ? eq(activities.userId, userId) : undefined,
+      action ? eq(activities.action, action) : undefined,
+      resourceType ? eq(activities.resourceType, resourceType) : undefined,
+      resourceId ? eq(activities.resourceId, resourceId) : undefined,
+      startDate ? gte(activities.createdAt, startDate) : undefined,
+      endDate ? lte(activities.createdAt, endDate) : undefined
+    )
+  }
 
+  /** 匯出用：最新的 `limit` 筆原始記錄，details 保持資料庫中的 JSON 字串 */
+  async getRowsForExport(params: ActivityQueryParams, limit: number) {
+    return createDbClient(this.db)
+      .select()
+      .from(activities)
+      .where(this.buildFilter(params))
+      .orderBy(desc(activities.createdAt), desc(activities.id))
+      .limit(limit)
+  }
+
+  /**
+   * 獲取活動記錄列表
+   */
+  async getActivities(params: ActivityQueryParams = {}): Promise<ActivityListResponse> {
+    const whereCondition = this.buildFilter(params)
+    const { page = 1, pageSize = 50 } = params
     const drizzleDb = createDbClient(this.db)
-    const conditions = []
-
-    if (userId) {
-      conditions.push(eq(activities.userId, userId))
-    }
-
-    if (action) {
-      conditions.push(eq(activities.action, action))
-    }
-
-    if (resourceType) {
-      conditions.push(eq(activities.resourceType, resourceType))
-    }
-
-    if (resourceId) {
-      conditions.push(eq(activities.resourceId, resourceId))
-    }
-
-    if (startDate) {
-      conditions.push(gte(activities.createdAt, startDate))
-    }
-
-    if (endDate) {
-      conditions.push(lte(activities.createdAt, endDate))
-    }
-
-    const whereCondition = conditions.length > 0 ? and(...conditions) : undefined
 
     // 獲取總數
     const [totalResult] = await drizzleDb

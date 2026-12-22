@@ -423,6 +423,7 @@ const onActivitySocketMessage = (message: WebSocketMessage) => {
 }
 
 const exportActivities = async () => {
+  error.value = null
   try {
     loading.value = true
     const dateFilters = getDateFilters()
@@ -444,6 +445,10 @@ const exportActivities = async () => {
       link.click()
       document.body.removeChild(link)
       window.URL.revokeObjectURL(url)
+    } else {
+      error.value = result.code === 'EXPORT_TOO_LARGE'
+        ? '超過 5,000 筆，請縮小篩選範圍後再匯出'
+        : '匯出失敗，請稍後再試'
     }
   } catch (err) {
     console.error('Export failed:', err)

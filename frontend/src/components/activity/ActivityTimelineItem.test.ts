@@ -299,6 +299,23 @@ describe('ActivityTimelineItem', () => {
     expect(wrapper.emitted('restored')?.[0]).toEqual([5])
   })
 
+  it('stops retrying a restore that stays in progress', async () => {
+    vi.useFakeTimers()
+    setCurrentAgent('agent-1', 'admin')
+    restoreMock.attemptRestore.mockClear()
+    restoreMock.attemptRestore.mockResolvedValue({ kind: 'in-progress', retryAfterMs: 2000 })
+    const wrapper = mountItem(makeReversibleActivity())
+
+    await wrapper.find('[data-test="restore-button"]').trigger('click')
+    await wrapper.findComponent({ name: 'RestoreConfirmModal' }).vm.$emit('confirm', { force: false })
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    expect(restoreMock.attemptRestore).toHaveBeenCalledTimes(4)
+    expect(wrapper.findComponent({ name: 'RestoreConfirmModal' }).props('open')).toBe(false)
+    restoreMock.attemptRestore.mockReset()
+    vi.useRealTimers()
+  })
+
   it('keeps modal open with conflict changes when restore reports conflict', async () => {
     setCurrentAgent('agent-1', 'admin')
     restoreMock.attemptRestore.mockResolvedValueOnce({

@@ -123,7 +123,7 @@
       :activity="activity"
       :mid-changes="conflictMidChanges"
       :loading="restoring"
-      @confirm="onConfirmRestore"
+      @confirm="(payload) => onConfirmRestore(payload)"
       @cancel="closeRestoreModal"
     />
   </div>
@@ -239,7 +239,9 @@ function closeRestoreModal() {
   modalOpen.value = false
 }
 
-async function onConfirmRestore(payload: { force: boolean }) {
+const MAX_IN_PROGRESS_RETRIES = 3
+
+async function onConfirmRestore(payload: { force: boolean }, retries = 0) {
   const outcome = await attemptRestore(props.activity.id, payload.force)
 
   if (outcome.kind === 'success') {
@@ -253,9 +255,9 @@ async function onConfirmRestore(payload: { force: boolean }) {
     return
   }
 
-  if (outcome.kind === 'in-progress') {
+  if (outcome.kind === 'in-progress' && retries < MAX_IN_PROGRESS_RETRIES) {
     window.setTimeout(() => {
-      onConfirmRestore(payload)
+      onConfirmRestore(payload, retries + 1)
     }, outcome.retryAfterMs)
     return
   }

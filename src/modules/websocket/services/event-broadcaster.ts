@@ -111,4 +111,10 @@ export class EventBroadcaster {
   ): ReturnType<SystemEventBroadcaster['broadcastCustomerUpdatedEvent']> {
     return this.systemEvents.broadcastCustomerUpdatedEvent(...args);
   }
+
+  broadcastResourceRestoredEvent(
+    ...args: Parameters<SystemEventBroadcaster['broadcastResourceRestoredEvent']>
+  ): ReturnType<SystemEventBroadcaster['broadcastResourceRestoredEvent']> {
+    return this.systemEvents.broadcastResourceRestoredEvent(...args);
+  }
 }
