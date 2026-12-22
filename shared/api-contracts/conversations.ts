@@ -1,4 +1,4 @@
-import { defineApiContract } from './core'
+import { defineApiContract, pathSegment } from './core'
 import type { Platform } from '../types/core'
 
 export type ConversationStatusForApi = 'active' | 'assigned' | 'pending' | 'closed'
@@ -272,7 +272,7 @@ export const conversationContracts = {
 
   get: defineApiContract<{ id: string }, void, RawConversationData>({
     method: 'GET',
-    path: ({ id }) => `/conversations/${id}`
+    path: ({ id }) => `/conversations/${pathSegment(id)}`
   }),
 
   messages: defineApiContract<
@@ -282,47 +282,47 @@ export const conversationContracts = {
   >({
     method: 'GET',
     path: ({ conversationId, params }) =>
-      `/conversations/${conversationId}/messages${buildConversationMessagesQuery(params)}`
+      `/conversations/${pathSegment(conversationId)}/messages${buildConversationMessagesQuery(params)}`
   }),
 
   sendMessage: defineApiContract<{ conversationId: string }, ConversationSendMessageRequest, unknown>({
     method: 'POST',
-    path: ({ conversationId }) => `/conversations/${conversationId}/messages`
+    path: ({ conversationId }) => `/conversations/${pathSegment(conversationId)}/messages`
   }),
 
   assign: defineApiContract<{ conversationId: string }, AssignConversationOptions, RawConversationData>({
     method: 'POST',
-    path: ({ conversationId }) => `/conversations/${conversationId}/assign`
+    path: ({ conversationId }) => `/conversations/${pathSegment(conversationId)}/assign`
   }),
 
   unassign: defineApiContract<{ conversationId: string }, { reason?: string }, RawConversationData>({
     method: 'POST',
-    path: ({ conversationId }) => `/conversations/${conversationId}/unassign`
+    path: ({ conversationId }) => `/conversations/${pathSegment(conversationId)}/unassign`
   }),
 
   close: defineApiContract<{ conversationId: string }, void, RawConversationData>({
     method: 'POST',
-    path: ({ conversationId }) => `/conversations/${conversationId}/close`
+    path: ({ conversationId }) => `/conversations/${pathSegment(conversationId)}/close`
   }),
 
   reopen: defineApiContract<{ conversationId: string }, void, RawConversationData>({
     method: 'POST',
-    path: ({ conversationId }) => `/conversations/${conversationId}/reopen`
+    path: ({ conversationId }) => `/conversations/${pathSegment(conversationId)}/reopen`
   }),
 
   transfer: defineApiContract<{ conversationId: string }, TransferConversationOptions, RawConversationData>({
     method: 'POST',
-    path: ({ conversationId }) => `/conversations/${conversationId}/transfer`
+    path: ({ conversationId }) => `/conversations/${pathSegment(conversationId)}/transfer`
   }),
 
   markAsRead: defineApiContract<{ conversationId: string }, void, void>({
     method: 'PUT',
-    path: ({ conversationId }) => `/conversations/${conversationId}/read`
+    path: ({ conversationId }) => `/conversations/${pathSegment(conversationId)}/read`
   }),
 
   markAsUnread: defineApiContract<{ conversationId: string }, void, { unreadCount: number }>({
     method: 'PUT',
-    path: ({ conversationId }) => `/conversations/${conversationId}/unread`
+    path: ({ conversationId }) => `/conversations/${pathSegment(conversationId)}/unread`
   }),
 
   bulk: defineApiContract<Record<string, never>, ConversationBulkOperationRequest, ConversationBulkOperationResponse>({

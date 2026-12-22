@@ -1,4 +1,4 @@
-import { defineApiContract } from './core'
+import { defineApiContract, pathSegment } from './core'
 
 export type ChannelPlatform = 'line' | 'facebook' | 'whatsapp' | 'shopee'
 
@@ -192,12 +192,12 @@ export const channelContracts = {
 
   update: defineApiContract<{ channelId: number }, UpdateChannelRequest, ChannelIntegration>({
     method: 'PUT',
-    path: ({ channelId }) => `/channels/${channelId}`
+    path: ({ channelId }) => `/channels/${pathSegment(channelId)}`
   }),
 
   delete: defineApiContract<{ channelId: number }, void, { message: string }>({
     method: 'DELETE',
-    path: ({ channelId }) => `/channels/${channelId}`
+    path: ({ channelId }) => `/channels/${pathSegment(channelId)}`
   }),
 
   verify: defineApiContract<
@@ -207,16 +207,16 @@ export const channelContracts = {
     ChannelVerificationResponse
   >({
     method: 'POST',
-    path: ({ channelId }) => `/channels/${channelId}/verify`
+    path: ({ channelId }) => `/channels/${pathSegment(channelId)}/verify`
   }),
 
   getStats: defineApiContract<{ channelId: number }, void, ChannelStatistics>({
     method: 'GET',
-    path: ({ channelId }) => `/channels/${channelId}/stats`
+    path: ({ channelId }) => `/channels/${pathSegment(channelId)}/stats`
   }),
 
   checkHealth: defineApiContract<{ channelId: number }, void, ChannelHealthStatus>({
     method: 'GET',
-    path: ({ channelId }) => `/channels/${channelId}/health`
+    path: ({ channelId }) => `/channels/${pathSegment(channelId)}/health`
   })
 } as const

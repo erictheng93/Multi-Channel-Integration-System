@@ -1,4 +1,4 @@
-import { defineApiContract } from './core'
+import { defineApiContract, pathSegment } from './core'
 
 export type TeamRoleInTeam = 'member' | 'lead' | 'supervisor'
 
@@ -45,7 +45,7 @@ export interface TeamMemberWithTeamsDto {
 export const teamMembershipContracts = {
   getAgentTeams: defineApiContract<{ agentId: string }, void, AgentTeamMembershipDto[]>({
     method: 'GET',
-    path: ({ agentId }) => `/teams/agent-teams/${agentId}`
+    path: ({ agentId }) => `/teams/agent-teams/${pathSegment(agentId)}`
   }),
 
   joinTeam: defineApiContract<
@@ -54,7 +54,7 @@ export const teamMembershipContracts = {
     AgentTeamMembershipDto
   >({
     method: 'POST',
-    path: ({ agentId }) => `/teams/agent-teams/${agentId}/join`
+    path: ({ agentId }) => `/teams/agent-teams/${pathSegment(agentId)}/join`
   }),
 
   joinMultipleTeams: defineApiContract<
@@ -63,12 +63,12 @@ export const teamMembershipContracts = {
     JoinMultipleAgentTeamsResponse
   >({
     method: 'POST',
-    path: ({ agentId }) => `/teams/agent-teams/${agentId}/join-multiple`
+    path: ({ agentId }) => `/teams/agent-teams/${pathSegment(agentId)}/join-multiple`
   }),
 
   leaveTeam: defineApiContract<{ agentId: string; teamId: number }, void, void>({
     method: 'DELETE',
-    path: ({ agentId, teamId }) => `/teams/agent-teams/${agentId}/leave/${teamId}`
+    path: ({ agentId, teamId }) => `/teams/agent-teams/${pathSegment(agentId)}/leave/${pathSegment(teamId)}`
   }),
 
   updateAgentTeamRole: defineApiContract<
@@ -77,12 +77,12 @@ export const teamMembershipContracts = {
     AgentTeamMembershipDto
   >({
     method: 'PUT',
-    path: ({ agentId, teamId }) => `/teams/agent-teams/${agentId}/role/${teamId}`
+    path: ({ agentId, teamId }) => `/teams/agent-teams/${pathSegment(agentId)}/role/${pathSegment(teamId)}`
   }),
 
   setPrimaryTeam: defineApiContract<{ agentId: string; teamId: number }, void, void>({
     method: 'PUT',
-    path: ({ agentId, teamId }) => `/teams/agent-teams/${agentId}/primary/${teamId}`
+    path: ({ agentId, teamId }) => `/teams/agent-teams/${pathSegment(agentId)}/primary/${pathSegment(teamId)}`
   }),
 
   getTeamMembersWithTeams: defineApiContract<
@@ -91,6 +91,6 @@ export const teamMembershipContracts = {
     TeamMemberWithTeamsDto[]
   >({
     method: 'GET',
-    path: ({ teamId }) => `/teams/agent-teams/team/${teamId}/members`
+    path: ({ teamId }) => `/teams/agent-teams/team/${pathSegment(teamId)}/members`
   })
 } as const
