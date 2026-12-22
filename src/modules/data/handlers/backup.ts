@@ -41,39 +41,184 @@ function escapeSqlValue(v: unknown): string {
   return `'${String(v).replace(/'/g, "''")}'`;
 }
 
+const PAGE = 1000;
+
+interface DumpTable {
+  name: string;
+  /** Unique, stable paging key: the rowid, or the primary key of a WITHOUT ROWID table. */
+  key: string[];
+  withoutRowid: boolean;
+  primaryKey: string[];
+  nullable: Set<string>;
+  foreignKeys: Array<{ table: string; from: string }>;
+}
+
+const quoteId = (name: string): string => `"${name.replace(/"/g, '""')}"`;
+
 /**
- * Yield a full SQL dump (schema + data) of the D1 database, one statement at a time.
- * Schema is blob-free (text/int/real/null), so value serialization is exact.
- * Paginated per table to stay within D1 response limits.
+ * Order tables parents-first. A foreign key that closes a cycle (including a self reference)
+ * cannot be satisfied by ordering, so its nullable columns are inserted as NULL and filled in
+ * by UPDATE after every row exists.
  */
-async function* dumpStatements(db: Bindings['DB']): AsyncGenerator<string> {
-  const tables = await db
+function orderByForeignKeys(tables: DumpTable[]) {
+  const byName = new Map(tables.map((t) => [t.name.toLowerCase(), t]));
+  const ordered: DumpTable[] = [];
+  const deferred = new Map<string, Set<string>>();
+  const state = new Map<string, 'visiting' | 'done'>();
+
+  const visit = (table: DumpTable): void => {
+    state.set(table.name, 'visiting');
+    for (const fk of table.foreignKeys) {
+      const parent = byName.get(fk.table.toLowerCase());
+      if (!parent) continue;
+      const parentState = state.get(parent.name);
+      if (parentState === undefined) {
+        visit(parent);
+      } else if (
+        parentState === 'visiting' &&
+        table.nullable.has(fk.from) &&
+        table.primaryKey.length > 0
+      ) {
+        deferred.set(table.name, (deferred.get(table.name) ?? new Set()).add(fk.from));
+      }
+    }
+    state.set(table.name, 'done');
+    ordered.push(table);
+  };
+  for (const table of tables) {
+    if (!state.has(table.name)) visit(table);
+  }
+  return { ordered, deferred };
+}
+
+async function describeTable(db: Bindings['DB'], name: string, sql: string): Promise<DumpTable> {
+  const [columns, foreignKeys] = await Promise.all([
+    db.prepare(`PRAGMA table_info(${quoteId(name)})`).all<{ name: string; notnull: number; pk: number }>(),
+    db.prepare(`PRAGMA foreign_key_list(${quoteId(name)})`).all<{ table: string; from: string }>(),
+  ]);
+  const primaryKey = columns.results
+    .filter((c) => c.pk > 0)
+    .sort((a, b) => a.pk - b.pk)
+    .map((c) => c.name);
+  const withoutRowid = /\bWITHOUT\s+ROWID\b/i.test(sql);
+  return {
+    name,
+    key: withoutRowid ? primaryKey : ['_rowid_'],
+    withoutRowid,
+    primaryKey,
+    nullable: new Set(columns.results.filter((c) => c.notnull === 0 && c.pk === 0).map((c) => c.name)),
+    foreignKeys: foreignKeys.results,
+  };
+}
+
+/**
+ * Keyset-paginate a table (stays within D1 response limits, and concurrent writes cannot make
+ * a row repeat or be skipped as OFFSET would). `maxRowid` is the dump's cut-off.
+ */
+async function* tableRows(
+  db: Bindings['DB'],
+  table: DumpTable,
+  maxRowid: number | undefined
+): AsyncGenerator<Record<string, unknown>> {
+  const keyList = table.withoutRowid ? table.key.map(quoteId).join(', ') : '_rowid_';
+  const select = table.withoutRowid ? '*' : '_rowid_ AS "__dump_rowid", *';
+  const aliases = table.withoutRowid ? table.key : ['__dump_rowid'];
+  let last: unknown[] | undefined;
+
+  for (;;) {
+    const where: string[] = [];
+    const params: unknown[] = [];
+    if (maxRowid !== undefined) {
+      where.push('_rowid_ <= ?');
+      params.push(maxRowid);
+    }
+    if (last) {
+      where.push(`(${keyList}) > (${last.map(() => '?').join(', ')})`);
+      params.push(...last);
+    }
+    const page = await db
+      .prepare(
+        `SELECT ${select} FROM ${quoteId(table.name)}${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY ${keyList} LIMIT ?`
+      )
+      .bind(...params, PAGE)
+      .all<Record<string, unknown>>();
+    const rows = page.results;
+    const tail = rows[rows.length - 1];
+    if (!tail) return;
+    last = aliases.map((alias) => tail[alias]);
+    for (const row of rows) {
+      const { __dump_rowid: _rowid, ...values } = row;
+      yield values;
+    }
+    if (rows.length < PAGE) return;
+  }
+}
+
+/**
+ * Yield a full SQL dump of the D1 database, one statement at a time, in restorable order:
+ * tables, rows (parents first), then indexes, views and triggers (triggers must not fire while
+ * rows load). Schema is blob-free (text/int/real/null), so value serialization is exact.
+ */
+export async function* dumpStatements(db: Bindings['DB']): AsyncGenerator<string> {
+  const schema = await db
     .prepare(
-      "SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND sql IS NOT NULL ORDER BY name"
+      "SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND tbl_name NOT LIKE '_cf_%' AND sql IS NOT NULL ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'index' THEN 1 WHEN 'view' THEN 2 ELSE 3 END, rowid"
     )
-    .all<{ name: string; sql: string }>();
+    .all<{ type: string; name: string; sql: string }>();
+
+  const tables: DumpTable[] = [];
+  for (const entry of schema.results) {
+    if (entry.type === 'table') tables.push(await describeTable(db, entry.name, entry.sql));
+  }
+  const { ordered, deferred } = orderByForeignKeys(tables);
+
+  // Only rows that exist now are dumped. Read in one batch (one transaction), so a child row
+  // written while the dump runs cannot appear without the parent it points to.
+  const rowidTables = ordered.filter((t) => !t.withoutRowid);
+  const maxima = rowidTables.length
+    ? await db.batch<{ m: number | null }>(
+        rowidTables.map((t) => db.prepare(`SELECT max(_rowid_) AS m FROM ${quoteId(t.name)}`))
+      )
+    : [];
+  const maxRowid = new Map(rowidTables.map((t, i) => [t.name, maxima[i]?.results[0]?.m ?? 0]));
 
   yield 'PRAGMA defer_foreign_keys=TRUE;\n';
-  const PAGE = 1000;
+  for (const entry of schema.results) {
+    if (entry.type === 'table') yield `${entry.sql};\n`;
+  }
 
-  for (const t of tables.results) {
-    yield `${t.sql};\n`;
-    let offset = 0;
-    for (;;) {
-      const page = await db
-        .prepare(`SELECT * FROM "${t.name}" LIMIT ? OFFSET ?`)
-        .bind(PAGE, offset)
-        .all<Record<string, unknown>>();
-      const rows = page.results;
-      if (rows.length === 0) break;
-      for (const row of rows) {
-        const cols = Object.keys(row);
-        const vals = cols.map((col) => escapeSqlValue(row[col]));
-        yield `INSERT INTO "${t.name}" (${cols.map((c) => `"${c}"`).join(', ')}) VALUES (${vals.join(', ')});\n`;
-      }
-      if (rows.length < PAGE) break;
-      offset += PAGE;
+  for (const table of ordered) {
+    const nulled = deferred.get(table.name);
+    for await (const row of tableRows(db, table, maxRowid.get(table.name))) {
+      const cols = Object.keys(row);
+      const vals = cols.map((col) => (nulled?.has(col) ? 'NULL' : escapeSqlValue(row[col])));
+      yield `INSERT INTO ${quoteId(table.name)} (${cols.map(quoteId).join(', ')}) VALUES (${vals.join(', ')});\n`;
     }
+  }
+
+  for (const table of ordered) {
+    const columns = [...(deferred.get(table.name) ?? [])];
+    if (columns.length === 0) continue;
+    for await (const row of tableRows(db, table, maxRowid.get(table.name))) {
+      const set = columns.filter((col) => row[col] !== null);
+      if (set.length === 0) continue;
+      yield `UPDATE ${quoteId(table.name)} SET ${set.map((c) => `${quoteId(c)} = ${escapeSqlValue(row[c])}`).join(', ')} WHERE ${table.primaryKey.map((c) => `${quoteId(c)} = ${escapeSqlValue(row[c])}`).join(' AND ')};\n`;
+    }
+  }
+
+  // Keep AUTOINCREMENT counters, so ids of deleted rows are not handed out again after a restore.
+  if (schema.results.some((e) => e.type === 'table' && /\bAUTOINCREMENT\b/i.test(e.sql))) {
+    const sequences = await db
+      .prepare('SELECT name, seq FROM sqlite_sequence')
+      .all<{ name: string; seq: number }>();
+    for (const { name, seq } of sequences.results) {
+      yield `DELETE FROM sqlite_sequence WHERE name = ${escapeSqlValue(name)};\n`;
+      yield `INSERT INTO sqlite_sequence (name, seq) VALUES (${escapeSqlValue(name)}, ${escapeSqlValue(seq)});\n`;
+    }
+  }
+
+  for (const entry of schema.results) {
+    if (entry.type !== 'table') yield `${entry.sql};\n`;
   }
 }
 
