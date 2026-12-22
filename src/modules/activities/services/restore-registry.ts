@@ -26,6 +26,8 @@ export interface RestoredContext {
   env: Bindings
   resourceId: string
   previousState: Record<string, unknown>
+  /** What the restore replaced. */
+  replacedState: Record<string, unknown>
   callerId: string
 }
 
@@ -42,6 +44,9 @@ export interface RestoreHandler {
     resourceId: string,
     recordedNewState: Record<string, unknown>
   ): Promise<Record<string, unknown> | null>
+
+  /** A reason the state cannot be written back even when forced, as an error code for the client. */
+  blockedBy?(db: D1Database, previousState: Record<string, unknown>): Promise<string | null>
 
   /** Caches, sockets and events the original operation also updates. Runs after commit; a failure is only logged. */
   afterRestore?(context: RestoredContext): Promise<void>

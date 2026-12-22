@@ -100,7 +100,12 @@ async function announceRestore(
   const service = new WebSocketBroadcastService(env)
   const resourceId = String(row.resource_id)
 
-  await restoreHandler.afterRestore?.({ env, resourceId, previousState, callerId: caller.id })
+  try {
+    await restoreHandler.afterRestore?.({ env, resourceId, previousState, replacedState, callerId: caller.id })
+  } catch (error) {
+    // The restore is committed: clients must still hear about it below
+    log.warn('Restore follow-up failed', { activityId: row.id, error: error instanceof Error ? error.message : String(error) })
+  }
 
   if (row.resource_type === 'conversation' && !restoreHandler.afterRestore) {
     const restored = await env.DB
@@ -256,6 +261,11 @@ handler.post('/', async (c) => {
       },
       409
     )
+  }
+
+  const blockedBy = await restoreHandler.blockedBy?.(c.env.DB, previousState)
+  if (blockedBy) {
+    return c.json({ success: false, error: 'Recorded state is no longer available', code: blockedBy }, 422)
   }
 
   const restoreAction = RESTORE_ACTION_BY_RESOURCE[row.resource_type]

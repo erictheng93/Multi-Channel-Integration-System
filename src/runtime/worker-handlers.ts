@@ -14,6 +14,7 @@ import { autoCloseIdleConversations } from '@modules/conversations/services/auto
 import { checkSchemaTriggers } from '@/health-checkers/schema-integrity';
 import { RowsReadMeter } from '@/utils/d1-rows-read';
 import { refreshAllShopeeTokens } from '@modules/integrations/services/shopee/shopee-token-service';
+import { MemberService } from '@modules/teams/services/member-service';
 import { NotificationRepository } from '@modules/notifications/repositories/notification-repository';
 import type { Bindings } from '../types';
 import type { LineQueuePayload } from '../types/bindings';
@@ -127,6 +128,13 @@ async function runNightlyHeal(env: Bindings): Promise<void> {
     log.info('Expired notifications deleted', { deleted });
   } catch (error) {
     log.error('Expired notification cleanup failed', {}, error instanceof Error ? error : new Error(String(error)));
+  }
+  // Erase members deleted more than 30 days ago. Bounded (max 50) per night; no alarm.
+  try {
+    const purged = await new MemberService(env.DB, env).purgeDeletedMembers(Date.now());
+    if (purged > 0) { log.info('Deleted members purged', { purged }); }
+  } catch (error) {
+    log.error('Deleted member purge failed', {}, error instanceof Error ? error : new Error(String(error)));
   }
   // A rebuild or restore can silently drop migration-only triggers (it happened on 2026-06-17). The heals above
   // repair the data either way; this makes the lost trigger visible instead of silently degrading.

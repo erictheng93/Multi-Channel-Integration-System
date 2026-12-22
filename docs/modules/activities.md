@@ -46,10 +46,12 @@
 |---|---|
 | 重設密碼 | 不保存舊密碼 |
 | 更換渠道憑證 | 不保存舊憑證 |
-| 刪除檔案、刪除成員 | 永久刪除 |
+| 刪除檔案 | 永久刪除 |
 | 還原本身 | 重新做一次原操作即可 |
 
 登入、登出、備份、已送出的廣播沒有可以還原的狀態。
+
+還原期限是 7 天（`RESTORE_WINDOW_DAYS`，操作當下寫入紀錄，修改後只影響新操作）；刪除成員是 30 天（`MEMBER_RETENTION_DAYS`），過期後由每晚排程永久清除帳號。
 
 ## 4. 操作介面入口
 
@@ -97,7 +99,7 @@
 ## Activity Restore
 
 - `ActivityCapture` creates reversible activity INSERT statements with `previousState`, `newState`, `restorePolicy`, `restoreHandler`, and `restoredByActivityId` metadata.
-- `RestoreRegistry` (`services/restore-registry.ts`) maps a `details.restoreHandler` key to a `RestoreHandler` with `buildMutation()` (one statement or several) and `getCurrentState()`, plus two optional hooks: `afterRestore()` for the caches, sockets and events the original operation also updates (its failure is only logged), and `affectsCallerAccess()`, which refuses a restore of the caller's own role or status with 403 `CANNOT_RESTORE_SELF`. Multi-row handlers live in `services/restore-snapshots.ts`.
+- `RestoreRegistry` (`services/restore-registry.ts`) maps a `details.restoreHandler` key to a `RestoreHandler` with `buildMutation()` (one statement or several) and `getCurrentState()`, plus optional hooks: `blockedBy()` for a reason that even a forced restore cannot overcome (422 with that code), `afterRestore()` for the caches, sockets and events the original operation also updates (its failure is only logged), and `affectsCallerAccess()`, which refuses a restore of the caller's own role or status with 403 `CANNOT_RESTORE_SELF`. Multi-row handlers live in `services/restore-snapshots.ts`.
 - To make a new operation reversible, spread `reversibleDetails({ restoreHandler, previousState, newState })` (`utils/reversible.ts`) into its activity details; use `irreversibleDetails(reason)` when it cannot be undone. Import the registry from its own file, not from `@modules/activities`: the barrel is loaded by every module that writes a log.
 - Member and membership operations use `trackMemberChanges()` (`services/member-changes.ts`), which records only the fields that changed, so later changes to other fields survive a restore.
 - Every restorable operation needs a case in `tests/integration/handlers/activity-restore-roundtrip.integration.test.ts`.

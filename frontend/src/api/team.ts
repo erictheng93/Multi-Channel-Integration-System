@@ -62,7 +62,7 @@ export const teamApi = {
     ) as Promise<ApiResponse<TeamMember>>
   },
 
-  // 永久刪除團隊成員 (Hard Delete，不可撤銷)
+  // 刪除團隊成員（30 天內可從活動記錄還原）
   removeMember: async (memberId: string): Promise<ApiResponse<RemoveMemberResponse>> => {
     return callApiContract(teamContracts.removeMember, { memberId })
   },
@@ -70,7 +70,7 @@ export const teamApi = {
   // ==================== Bulk Operations ====================
 
   /**
-   * 批量永久刪除成員 (Hard Delete，不可撤銷)
+   * 批量刪除成員（30 天內可從活動記錄還原）
    * @param memberIds 要刪除的成員 ID 列表 (最多 50 個)
    * @param reason 刪除原因 (可選)
    */

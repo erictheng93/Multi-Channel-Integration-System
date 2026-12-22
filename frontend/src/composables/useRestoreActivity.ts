@@ -18,13 +18,14 @@ export function restoreFailureMessage(outcome: Exclude<RestoreOutcome, { kind: '
   switch (outcome.kind) {
     case 'in-progress': return '另一個請求正在還原這筆操作，請稍後重新整理查看結果。'
     case 'already-restored': return '這筆操作已經還原過了，請重新整理。'
-    case 'expired': return '超過 24 小時，已無法還原。'
+    case 'expired': return '已超過可還原的期限。'
     case 'unauthenticated': return '登入已過期，請重新登入後再試。'
     case 'forbidden':
       return outcome.code === 'CANNOT_RESTORE_SELF'
         ? '這會變更你自己的角色或啟用狀態，請由其他管理員還原。'
         : '只有管理員可以還原操作。'
     case 'not-reversible':
+      if (outcome.reason === 'EMAIL_IN_USE') {return '原本的 email 已被其他成員使用，請先更改該成員的 email。'}
       return outcome.reason === 'RESOURCE_NOT_FOUND'
         ? '相關資料已不存在，無法還原。'
         : '這筆紀錄的資料不足，無法還原。'

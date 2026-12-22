@@ -60,8 +60,8 @@ describe('ActivityCapture.buildReversibleLog', () => {
 
     const expiresAt = new Date(details.restorePolicy.expiresAt).getTime()
     const now = Date.now()
-    expect(expiresAt - now).toBeGreaterThan(23 * 60 * 60 * 1000)
-    expect(expiresAt - now).toBeLessThan(25 * 60 * 60 * 1000)
+    expect(expiresAt - now).toBeGreaterThan(6.9 * 24 * 60 * 60 * 1000)
+    expect(expiresAt - now).toBeLessThanOrEqual(7 * 24 * 60 * 60 * 1000)
   })
 
   it('honors expiresInMs override', () => {

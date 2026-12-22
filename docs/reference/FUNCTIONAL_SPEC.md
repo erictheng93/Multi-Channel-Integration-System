@@ -634,7 +634,7 @@ Features with their own pages but no section above (dashboard, broadcasts, admin
 
 ### Data Lifecycle
 
-- Soft deletion is used for teams, tags, and auto-reply rules. Deleting a member account is a hard delete (`hardDeleteMember`). Message recall marks the message `isRecalled` instead of deleting it. Conversations and customers have no delete endpoint.
+- Soft deletion is used for teams, tags, and auto-reply rules. Deleting a member marks the account deleted, deactivates it and removes its team memberships; it can be restored from the activity log for 30 days, then the nightly cron erases it (`purgeDeletedMembers`). Message recall marks the message `isRecalled` instead of deleting it. Conversations and customers have no delete endpoint.
 - Activity logs are kept; reversible actions can be restored from them.
 - Message export and report export are separate features.
 
