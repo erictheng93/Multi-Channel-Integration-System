@@ -36,9 +36,14 @@ const messaging = {
   message: { mid: 'mid-1', attachments: [attachment('image', 1), attachment('image', 2), attachment('video', 3)] },
 } as never;
 
+const doFetch = vi.fn(async (_request: Request) => new Response('ok'));
+const env = {
+  CUSTOMER_CONVERSATION_DO: { idFromName: vi.fn(), get: vi.fn(() => ({ fetch: doFetch })) },
+} as never;
+
 async function run() {
   const deferred: Promise<unknown>[] = [];
-  await processFacebookMessage({} as never, messaging, (p) => { deferred.push(p); });
+  await processFacebookMessage(env, messaging, (p) => { deferred.push(p); });
   await Promise.all(deferred);
 }
 
@@ -65,6 +70,20 @@ describe('processFacebookMessage attachments', () => {
 
     await expect(run()).rejects.toThrow('Failed to find or create Facebook user');
     expect(saveMessage).not.toHaveBeenCalled();
+  });
+
+  it('sends the stored files to open conversation views', async () => {
+    processFacebookMedia.mockResolvedValue({ id: 'att' });
+
+    await run();
+
+    const request = doFetch.mock.calls[0]?.[0] as Request;
+    expect(new URL(request.url).pathname).toBe('/notify-message-updated');
+    expect(await request.json()).toEqual({
+      conversationId: 'conv-1',
+      messageId: 'msg-1',
+      data: { file_attachments: [{ id: 'att' }, { id: 'att' }, { id: 'att' }] },
+    });
   });
 
   it('stores nothing again when a redelivery lost the insert race', async () => {

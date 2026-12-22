@@ -9,6 +9,7 @@ import { createContextLogger } from '@/utils/logger';
 
 import { findOrCreateConversation, isDuplicateMessage, notifyNewConversation, saveMessage } from '../services/webhook-conversation-service';
 import { processFacebookMedia } from '../services/webhook-media-service';
+import { announceMediaStored } from '../services/media-update-notifier';
 import { nowMs } from '@/utils/timestamp';
 import { findOrCreateCustomer, triggerBackgroundSyncIfNeeded } from '../services/webhook-customer-service';
 import type { DeferFn } from './webhook';
@@ -192,18 +193,15 @@ export async function processFacebookMessage(env: Bindings, messaging: FacebookM
       const fbMid = message.mid || messageId;
       defer((async () => {
         try {
+          const stored: unknown[] = [];
           for (const [index, file] of files.entries()) {
             const suffix = index > 0 ? `_${index}` : '';
-            await processFacebookMedia(env, messageId, file.payload.url || '', file.type, `${fbMid}${suffix}`, file.payload.title);
+            const row = await processFacebookMedia(env, messageId, file.payload.url || '', file.type, `${fbMid}${suffix}`, file.payload.title);
+            if (row) {stored.push(row);}
           }
-          const broadcastService = new WebSocketBroadcastService(env);
-          await broadcastService.broadcastMessageEvent({
-            type: 'message_updated',
-            conversationId: convId,
-            messageId,
-            data: { mediaProcessed: true },
-            priority: 'high'
-          });
+          if (stored.length > 0) {
+            await announceMediaStored(env, new WebSocketBroadcastService(env), convId, messageId, stored);
+          }
         } catch (err) {
           log.warn('Facebook Webhook: Deferred media processing failed', { error: err instanceof Error ? err.message : String(err) });
         }

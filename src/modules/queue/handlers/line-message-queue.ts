@@ -25,6 +25,7 @@ import { eq } from 'drizzle-orm';
 import { nowMs } from '@/utils/timestamp'
 import { createContextLogger } from '@/utils/logger'
 import { processLineMedia } from '@/modules/integrations/services/webhook-media-service';
+import { announceMediaStored } from '@/modules/integrations/services/media-update-notifier';
 import { processShopeePush } from '@/modules/integrations/handlers/shopee-event-processor';
 
 const log = createContextLogger('LineMessageQueue')
@@ -354,45 +355,8 @@ export class LineMessageQueueConsumer {
       throw new Error(`Media processing failed for LINE message ${lineMessageId}`);
     }
 
-    // Step 2: Broadcast message_updated to global WebSocket (conversation list)
-    // Non-critical: media is already persisted. A broadcast failure must NOT
-    // throw -- otherwise the queue retries the whole job and re-stores the media.
-    try {
-      await this.broadcastService.broadcastMessageEvent({
-        type: 'message_updated',
-        conversationId,
-        messageId,
-        data: { file_attachments: fileAttachmentData },
-        priority: 'high'
-      });
-    } catch (broadcastErr) {
-      log.warn('Media message_updated broadcast failed (non-critical)', {
-        messageId,
-        error: broadcastErr instanceof Error ? broadcastErr.message : String(broadcastErr)
-      });
-    }
-
-    // Step 3: Notify CustomerConversationDO directly (conversation detail page)
-    try {
-      if (this.env.CUSTOMER_CONVERSATION_DO) {
-        const doId = this.env.CUSTOMER_CONVERSATION_DO.idFromName(conversationId);
-        const doStub = this.env.CUSTOMER_CONVERSATION_DO.get(doId);
-        await doStub.fetch(new Request('https://customer-conversation-do/notify-message-updated', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            conversationId,
-            messageId,
-            data: { file_attachments: fileAttachmentData }
-          })
-        }));
-      }
-    } catch (doErr) {
-      log.warn('CustomerConversationDO message_updated notify failed', {
-        error: doErr instanceof Error ? doErr.message : String(doErr)
-      });
-      // Non-critical — don't throw, media is already stored
-    }
+    // Step 2: Tell the conversation list and any open conversation view
+    await announceMediaStored(this.env, this.broadcastService, conversationId, messageId, fileAttachmentData);
 
     log.info('Media processing complete', { messageId, lineMessageId, attachments: fileAttachmentData.length });
   }

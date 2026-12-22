@@ -115,7 +115,7 @@ export async function processFacebookMedia(
   messageType: string,
   platformMessageId: string,
   title?: string
-): Promise<void> {
+) {
   try {
     const { processFacebookMediaMessage } = await import('@/utils/file-storage');
     const mediaFile = await processFacebookMediaMessage(
@@ -143,14 +143,16 @@ export async function processFacebookMedia(
       await drizzleDb.insert(fileAttachments).values(newFileAttachment);
 
       log.debug('Facebook media stored', { messageType, filename: mediaFile.filename });
+      return newFileAttachment;
     } else {
       log.warn('Failed to store Facebook media', { messageType, messageId: platformMessageId });
     }
   } catch (storageError) {
     if (storageError instanceof InboundMediaTooLargeError) {
       await markMediaNotArchived(env, messageId, storageError.maxBytes);
-      return;
+      return null;
     }
     log.error('Error storing Facebook media', { error: storageError instanceof Error ? storageError.message : String(storageError) });
   }
+  return null;
 }
