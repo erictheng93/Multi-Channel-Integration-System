@@ -6,8 +6,9 @@ import { conversationApi } from '@/api/conversations'
 import { conversationCache } from '@/services/cacheManager'
 import { normalizeTeamId } from '@/utils/type-normalization'
 import { useAuthStore } from '../auth'
-import { applyCustomerUpdate, computeStatsFromConversations } from './helpers'
-import type { LiffConversation, ConversationStats, TransferredConversationState, ReceivedConversationState } from './types'
+import { applyCustomerUpdate } from './helpers'
+import type { ListWindow } from './listMerge'
+import type { LiffConversation, TransferredConversationState, ReceivedConversationState } from './types'
 import type { Platform, CustomerUpdatedPayload } from '@/types'
 import { nowISO } from '@/utils/timestamp'
 import { createLogger } from '@/utils/logger'
@@ -19,7 +20,6 @@ export interface RealtimeHandlerDeps {
   currentConversation: Ref<Conversation | null>
   transferredConversation: Ref<TransferredConversationState | null>
   receivedConversation: Ref<ReceivedConversationState | null>
-  stats: Ref<ConversationStats>
   lastUpdateTime: Ref<Date | null>
   activeFilters: Ref<ConversationFilters>
   error: Ref<string | null>
@@ -44,7 +44,7 @@ export interface RealtimeHandlerDeps {
     _conversationId: string,
     _updates: Partial<Pick<Conversation, 'status' | 'assignedTeamId' | 'unreadCount' | 'assignedTeam' | 'awaitingSince' | 'unreadFloorAt'>>
   ) => boolean
-  updateConversationsIncrementally: (_newConversations: Conversation[], _logChanges?: boolean) => void
+  listWindow: ListWindow
   updateStatsFromConversations: () => void
   /** Per-conversation counter the store bumps on every local unread write; returns the new value */
   bumpUnreadGeneration: (_conversationId: string) => number
@@ -60,14 +60,13 @@ export function createRealtimeHandler(deps: RealtimeHandlerDeps) {
     currentConversation,
     transferredConversation,
     receivedConversation,
-    stats,
     lastUpdateTime,
     activeFilters,
     error,
     loadError,
     updateConversationFromWebSocketMessage,
     updateConversationStatus,
-    updateConversationsIncrementally,
+    listWindow,
     updateStatsFromConversations,
     bumpUnreadGeneration,
     getUnreadGeneration
@@ -80,9 +79,9 @@ export function createRealtimeHandler(deps: RealtimeHandlerDeps) {
    * Schedule a follow-up API poll to reconcile pending conversations.
    * Debounced: multiple calls within the delay window result in a single poll.
    *
-   * Why this works: pollConversations() → updateConversationsIncrementally()
-   * replaces the entire conversation list with API data. Since pending conversations
-   * don't exist in the DB, they are naturally removed during the list replacement.
+   * Why this works: pollConversations() merges the API's first page into the list
+   * and drops pending rows. Since pending conversations don't exist in the DB,
+   * they are naturally removed.
    */
   const schedulePendingReconciliation = () => {
     if (pendingReconciliationTimer) {
@@ -124,11 +123,12 @@ export function createRealtimeHandler(deps: RealtimeHandlerDeps) {
     try {
       // Build query params respecting activeFilters so polling doesn't overwrite filtered views
       const cleanFilters = buildPollFilters()
+      const filters = activeFilters.value
       const filterSnapshot = JSON.stringify(cleanFilters)
 
       const response = await conversationApi.list({
         page: 1,
-        pageSize: 50,
+        pageSize: listWindow.requestSize(filters),
         ...cleanFilters
       })
 
@@ -144,15 +144,16 @@ export function createRealtimeHandler(deps: RealtimeHandlerDeps) {
           ? response.data
           : response.data.items || []
 
-        // 使用智能增量更新
-        updateConversationsIncrementally(conversationList, true)
+        // Merge, so rows loaded by 載入更多 survive the refresh
+        const total = Array.isArray(response.data) ? conversationList.length : response.data.total
+        listWindow.setHead(filters, conversationList, total)
         lastUpdateTime.value = new Date()
         // A successful refresh supersedes an earlier fetch failure, otherwise a now-empty
         // list would keep showing the error instead of the valid empty state.
         loadError.value = null
 
         // 更新统计信息
-        stats.value = computeStatsFromConversations(conversationList)
+        updateStatsFromConversations()
       }
 
     } catch (err) {

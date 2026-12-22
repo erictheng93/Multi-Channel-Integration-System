@@ -193,6 +193,24 @@
                   <span>{{ LEGEND_TEXT }}</span>
                 </p>
               </div>
+              <div
+                v-if="showLoadMore"
+                class="load-more"
+              >
+                <span
+                  class="load-more-count"
+                  role="status"
+                >已載入 {{ loadedCount }} / 共 {{ totalCount }} 筆</span>
+                <button
+                  type="button"
+                  class="btn btn-secondary load-more-btn"
+                  :disabled="conversationsStore.loadingMore"
+                  :aria-busy="conversationsStore.loadingMore"
+                  @click="conversationsStore.loadMore()"
+                >
+                  {{ conversationsStore.loadingMore ? '載入中...' : '載入更多' }}
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -450,6 +468,13 @@ const displayedConversations = computed(() => {
   }
   return result
 })
+
+// ==================== 載入更多 ====================
+const totalCount = computed(() => conversationsStore.pagination.total)
+const loadedCount = computed(() => scopedConversations.value.length)
+const showLoadMore = computed(() =>
+  loadedCount.value < totalCount.value && !(loading.value && displayedConversations.value.length === 0)
+)
 
 // ==================== 批量選取 ====================
 const BULK_LIMIT = 100
@@ -800,6 +825,22 @@ onUnmounted(() => {
   width: 16px;
   height: 16px;
   margin-top: 2px;
+}
+
+.load-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 16px;
+  padding: 12px 22px 16px;
+  font-size: 13px;
+  color: var(--ui-muted);
+  box-shadow: inset 0 0.5px 0 var(--ui-sep);
+}
+
+.load-more .load-more-btn {
+  min-height: 44px;
 }
 
 /* Selection toggle (layout only; button look comes from global .btn) */

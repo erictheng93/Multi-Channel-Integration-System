@@ -4,6 +4,7 @@ import { conversationApi } from '@/api/conversations'
 import { messageApi } from '@/api/message'
 import { conversationCache, cacheManager } from '@/services/cacheManager'
 import { hasConversationChanged } from './helpers'
+import type { ListWindow } from './listMerge'
 import { createLogger } from '@/utils/logger'
 
 const frontendLogger = createLogger('cacheStrategy')
@@ -23,7 +24,7 @@ export interface CacheStrategyDeps {
     totalPages: number
   }>
   handleError: (_err: unknown, _defaultMessage: string) => void
-  updateConversationsIncrementally: (_newConversations: Conversation[], _logChanges?: boolean) => void
+  listWindow: ListWindow
   /** 获取当前用户 ID（用于缓存键隔离，防止跨用户数据污染） */
   getCurrentUserId: () => string | undefined
 }
@@ -38,7 +39,7 @@ export function createCacheStrategy(deps: CacheStrategyDeps) {
     filters,
     pagination,
     handleError,
-    updateConversationsIncrementally,
+    listWindow,
     getCurrentUserId
   } = deps
 
@@ -101,14 +102,19 @@ export function createCacheStrategy(deps: CacheStrategyDeps) {
     // made since then is missing from it. Skipping the call while the entry
     // was "fresh" (< 30 s) brought those changes back after F5 or re-entering
     // /conversations.
-    const cached = conversationCache.getConversationList(cacheFilters, getCurrentUserId())
+    // Already showing this list (back from a conversation): keep the loaded pages, only refresh them
+    const held = listWindow.holds(cacheFilters)
+    const cached = held
+      ? { data: null }
+      : conversationCache.getConversationList(cacheFilters, getCurrentUserId())
     if (cached.data) {
       frontendLogger.debug(`[ConversationsStore] Cache hit, showing ${cached.data.length} cached conversations`)
       conversations.value = cached.data
+      listWindow.forget()
     }
 
     // 2. Background update (even with cache)
-    const wasFromCache = !!cached.data
+    const wasFromCache = held || !!cached.data
     if (wasFromCache) {
       updating.value = true
     } else {
@@ -134,43 +140,25 @@ export function createCacheStrategy(deps: CacheStrategyDeps) {
 
       const response = await conversationApi.list({
         page,
-        pageSize: pagination.value.pageSize,
+        pageSize: listWindow.requestSize(cacheFilters),
         ...cleanFilters
       })
 
       if (response.success && response.data) {
-        let conversationList: Conversation[]
-        let paginationData: Omit<PaginatedResponse<unknown>, 'items'>
-
-        if (Array.isArray(response.data)) {
-          conversationList = response.data as Conversation[]
-          paginationData = {
-            page: typeof page === 'string' ? parseInt(page) : page,
-            pageSize: pagination.value.pageSize,
-            total: conversationList.length,
-            totalPages: Math.ceil(conversationList.length / pagination.value.pageSize)
-          }
-        } else {
-          const data = response.data as PaginatedResponse<Conversation>
-          conversationList = data.items || []
-          paginationData = {
-            page: data.page,
-            pageSize: data.pageSize,
-            total: data.total,
-            totalPages: data.totalPages
-          }
-        }
+        const data = response.data as Conversation[] | PaginatedResponse<Conversation>
+        const conversationList = Array.isArray(data) ? data : data.items || []
+        const total = Array.isArray(data) ? data.length : data.total
 
         // 3. Smart update
         if (wasFromCache) {
-          updateConversationsIncrementally(conversationList, true)
+          listWindow.setHead(cacheFilters, conversationList, total)
         } else {
           conversations.value = conversationList
+          listWindow.markLoaded(cacheFilters, total)
         }
 
         // 4. Update cache (包含 userId 防止跨用戶數據污染)
         conversationCache.setConversationList(conversationList, cacheFilters, getCurrentUserId())
-        pagination.value = paginationData
         loadError.value = null
 
         frontendLogger.debug(`[ConversationsStore] ${wasFromCache ? 'Background update' : 'Initial load'} completed`)
