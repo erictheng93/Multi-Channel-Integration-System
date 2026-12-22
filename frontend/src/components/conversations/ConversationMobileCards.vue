@@ -12,7 +12,11 @@
           'has-unread': unreadOf(conversation) > 0,
           'is-selected': selectionMode && selectedIds.has(conversation.id)
         }"
+        :tabindex="selectionMode ? undefined : 0"
+        :role="selectionMode ? undefined : 'button'"
         @click="handleCardClick(conversation.id)"
+        @keydown.enter.self="handleCardClick(conversation.id)"
+        @keydown.space.self.prevent="handleCardClick(conversation.id)"
       >
         <label
           v-if="selectionMode"
@@ -194,6 +198,11 @@ const getUpdatedAt = (conversation: Conversation) => {
   align-items: flex-start;
   padding: 14px 16px;
   cursor: pointer;
+}
+
+.conversation-card:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: -2px;
 }
 
 .conversation-card + .conversation-card::before {

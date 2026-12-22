@@ -66,6 +66,20 @@ describe('ConversationMobileCards.vue', () => {
     })
   })
 
+  describe('Keyboard access', () => {
+    it('opens a card with Enter or Space', async () => {
+      const wrapper = mountCards([createConversation({ id: 'c1' })])
+      const card = wrapper.find('.conversation-card')
+
+      expect(card.attributes('tabindex')).toBe('0')
+      expect(card.attributes('role')).toBe('button')
+      await card.trigger('keydown.enter')
+      await card.trigger('keydown.space')
+
+      expect(wrapper.emitted('select')).toEqual([['c1'], ['c1']])
+    })
+  })
+
   describe('Customer name display', () => {
     it('should display customer.name when available', () => {
       const conv = createConversation({
