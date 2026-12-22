@@ -249,6 +249,12 @@ liffHandler.post('/assign-team', async (c) => {
 
     if (existingAssignment) {
       log.info('Assignment already exists', { lineUserId, teamId });
+      // The follow and message handlers take the newest assignedAt, so a re-scan must
+      // make this team the latest choice again.
+      await db
+        .update(customerTeamAssignments)
+        .set({ assignedAt: nowISO() })
+        .where(eq(customerTeamAssignments.id, existingAssignment.id));
       return c.json({
         success: true,
         data: {
