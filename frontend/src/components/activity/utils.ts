@@ -134,6 +134,13 @@ const ACTION_ICON_MAP: Record<string, ActionIconStyle> = {
     colorClass: 'text-[var(--ui-indigo)]',
     icon: CogIcon,
   },
+  'integration_create': { bgClass: 'bg-[var(--ui-indigo-soft)]', colorClass: 'text-[var(--ui-indigo)]', icon: CogIcon },
+  'integration_update': { bgClass: 'bg-[var(--ui-indigo-soft)]', colorClass: 'text-[var(--ui-indigo)]', icon: CogIcon },
+  'integration_delete': { bgClass: 'bg-[var(--ui-red-soft)]', colorClass: 'text-[var(--ui-red-ink)]', icon: TrashIcon },
+  'auto_reply_rule_create': { bgClass: 'bg-[var(--ui-green-soft)]', colorClass: 'text-[var(--ui-green-ink)]', icon: ChatIcon },
+  'auto_reply_rule_update': { bgClass: 'bg-[var(--ui-green-soft)]', colorClass: 'text-[var(--ui-green-ink)]', icon: ChatIcon },
+  'auto_reply_rule_delete': { bgClass: 'bg-[var(--ui-red-soft)]', colorClass: 'text-[var(--ui-red-ink)]', icon: TrashIcon },
+  'auto_reply_schedule_update': { bgClass: 'bg-[var(--ui-green-soft)]', colorClass: 'text-[var(--ui-green-ink)]', icon: ClockIcon },
   'team_invite': {
     bgClass: 'bg-[var(--ui-teal-soft)]',
     colorClass: 'text-[var(--ui-teal)]',
@@ -273,6 +280,41 @@ const FIELD_LABELS: Record<string, string> = {
   skippedCount: '略過',
   imageCount: '圖片數',
   errorCode: '錯誤代碼',
+  name: '名稱',
+  tags: '標籤',
+  platform: '平台',
+  credentials: '憑證',
+  channelId: 'Channel ID',
+  pageId: 'Page ID',
+  passwordPolicy: '密碼政策',
+  settingsCount: '設定數量',
+  triggerType: '觸發類型',
+  priority: '優先順序',
+  allowPushFallback: '允許改用推播',
+  conditions: '條件',
+  actions: '回覆內容',
+  day0: '週日',
+  day1: '週一',
+  day2: '週二',
+  day3: '週三',
+  day4: '週四',
+  day5: '週五',
+  day6: '週六',
+  // System settings, in the unit they are stored in
+  'general.systemName': '系統名稱',
+  'general.contactEmail': '聯絡信箱',
+  'general.timezone': '時區',
+  'general.language': '語言',
+  'integrations.line.status': 'LINE 狀態',
+  'integrations.facebook.status': 'Facebook 狀態',
+  'advanced.messageQueueSize': '訊息佇列大小',
+  'advanced.messageTimeout': '訊息逾時（毫秒）',
+  'advanced.cacheExpiry': '快取過期時間（秒）',
+  'advanced.sessionExpiry': '會話過期時間（秒）',
+  'advanced.enableRateLimit': '啟用速率限制',
+  'advanced.enableLogging': '啟用系統日誌',
+  'advanced.enableMetrics': '啟用效能監控',
+  'advanced.recallWindowSeconds': '訊息可撤回時間（秒）',
 }
 
 function humanizeKey(key: string): string {
@@ -290,7 +332,7 @@ const DESCRIPTION_FIELDS = new Set([
   'targetName', 'teamName', 'addedAgentName', 'removedAgentName',
   'tagName', 'assigneeName', 'fromTeamName', 'toTeamName',
   'previousTeamName', 'customerName', 'updatedAgentName', 'invitedEmail',
-  'title',
+  'title', 'channelName', 'ruleName', 'filename',
 ])
 
 function isIdField(key: string): boolean {
@@ -391,6 +433,11 @@ function name(details: Record<string, unknown>, key: string): string | undefined
   return typeof v === 'string' && v.length > 0 ? v : undefined
 }
 
+/** "label name", or the label alone when the name was not recorded. */
+function withName(label: string, value: string | undefined): string {
+  return value ? `${label} ${value}` : label
+}
+
 function truncateId(resourceId: string): string {
   if (resourceId.length <= 8) {return resourceId}
   return resourceId.slice(0, 8)
@@ -402,7 +449,9 @@ const ACTION_TEMPLATES: Record<string, DescriptionResolver> = {
   user_login: () => d('登入系統'),
   user_logout: () => d('登出系統'),
   user_create: (det, rid) => `建立用戶${name(det, 'targetName') ? ` ${  name(det, 'targetName')}` : (rid ? ` #${  truncateId(rid)}` : '')}`,
-  user_update: (det, rid) => `更新用戶${name(det, 'targetName') ? ` ${  name(det, 'targetName')}` : (rid ? ` #${  truncateId(rid)}` : '')}`,
+  user_update: (det, rid) => det['event'] === 'password_reset'
+    ? `重設 ${name(det, 'targetName') ?? '成員'} 的密碼`
+    : `更新用戶${name(det, 'targetName') ? ` ${  name(det, 'targetName')}` : (rid ? ` #${  truncateId(rid)}` : '')}`,
   user_delete: (det, rid) => `刪除用戶${name(det, 'targetName') ? ` ${  name(det, 'targetName')}` : (rid ? ` #${  truncateId(rid)}` : '')}`,
   user_bulk_delete: (det) => `批量刪除 ${det['deletedCount'] ?? det['count'] ?? ''} 位用戶`,
   user_bulk_update: (det) => `批量更新 ${det['updatedCount'] ?? det['count'] ?? ''} 位用戶`,
@@ -530,7 +579,14 @@ const ACTION_TEMPLATES: Record<string, DescriptionResolver> = {
     return typeof det['sentCount'] === 'number' ? `${base}，成功 ${det['sentCount']} 位` : base
   },
   file_upload: () => d('上傳檔案'),
-  file_delete: () => d('刪除檔案'),
+  file_delete: (det) => withName('刪除檔案', name(det, 'filename')),
+  integration_create: (det) => withName('新增渠道', name(det, 'channelName') ?? name(det, 'platform')),
+  integration_update: (det) => withName('更新渠道', name(det, 'channelName') ?? name(det, 'platform')),
+  integration_delete: (det) => withName('停用渠道', name(det, 'channelName') ?? name(det, 'platform')),
+  auto_reply_rule_create: (det) => withName('建立自動回覆規則', name(det, 'ruleName')),
+  auto_reply_rule_update: (det) => withName('更新自動回覆規則', name(det, 'ruleName')),
+  auto_reply_rule_delete: (det) => withName('刪除自動回覆規則', name(det, 'ruleName')),
+  auto_reply_schedule_update: () => d('更新營業時間'),
   settings_update: () => d('更新系統設定'),
   system_health_check: () => d('系統健康檢查'),
   system_backup: () => d('系統備份'),
@@ -574,6 +630,15 @@ const ACTION_LABEL_MAP: Record<string, string> = {
   broadcast_create: '建立群發',
   broadcast_send: '發送群發',
   settings_update: '設定更新',
+  integration_create: '新增渠道',
+  integration_update: '更新渠道',
+  integration_delete: '停用渠道',
+  auto_reply_rule_create: '建立自動回覆規則',
+  auto_reply_rule_update: '更新自動回覆規則',
+  auto_reply_rule_delete: '刪除自動回覆規則',
+  auto_reply_schedule_update: '更新營業時間',
+  file_delete: '刪除檔案',
+  system_backup: '系統備份',
   delayed_message_schedule: '排程延遲訊息',
   delayed_message_cancel: '取消延遲訊息',
 }

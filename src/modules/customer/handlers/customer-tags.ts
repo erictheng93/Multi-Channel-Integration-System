@@ -17,6 +17,7 @@ import { createDbClient } from '@/db/drizzle-factory';
 import { sql, eq, and, or, inArray, isNull, isNotNull, asc, desc, count } from 'drizzle-orm';
 import { WebSocketBroadcastService } from '@/services/websocket-broadcast-service';
 import { ActivityService, ACTIVITY_ACTIONS, RESOURCE_TYPES } from '@modules/activities';
+import { diffChanges } from '@modules/activities/utils/diff-changes';
 import { createContextLogger } from '@/utils/logger';
 import { likeEscaped } from '@/utils/sql-like';
 
@@ -278,6 +279,13 @@ export const customerTagsHandler = {
         }
       }
 
+      const previousTags = await drizzleDb
+        .select({ id: tags.id, name: tags.name })
+        .from(customerTags)
+        .innerJoin(tags, eq(customerTags.tagId, tags.id))
+        .where(eq(customerTags.customerId, customerId))
+        .orderBy(tags.id);
+
       // 刪除所有現有標籤關聯
       await drizzleDb
         .delete(customerTags)
@@ -306,23 +314,30 @@ export const customerTagsHandler = {
         log.info(`[Customer Tags] Set ${tagIds.length} tags using batch insert`);
       }
 
-      // Activity log (fire-and-forget)
+      // Activity log
       const customerForLog = await drizzleDb.select({ displayName: customers.displayName }).from(customers).where(eq(customers.id, customerId)).limit(1);
       const custName = customerForLog[0]?.displayName || String(customerId);
-      const tagsForLog = tagIds.length > 0 ? await drizzleDb.select({ name: tags.name }).from(tags).where(inArray(tags.id, tagIds)) : [];
+      const tagsForLog = tagIds.length > 0 ? await drizzleDb.select({ name: tags.name }).from(tags).where(inArray(tags.id, tagIds)).orderBy(tags.id) : [];
       const tagNames = tagsForLog.map(t => t.name).join(', ');
       const activityService = new ActivityService(c.env.DB);
-      activityService.logActivity({
+      await activityService.logActivity({
         userId: payload?.userId?.toString() || 'system',
         userName: payload?.displayName || payload?.username || 'System',
         userRole: payload?.role || 'system',
         action: ACTIVITY_ACTIONS.TAG_ASSIGN,
         resourceType: RESOURCE_TYPES.CUSTOMER,
         resourceId: customerId.toString(),
-        details: { customerName: custName, tagName: tagNames, tagIds, operation: 'set' },
+        details: {
+          customerName: custName,
+          tagName: tagNames,
+          tagIds,
+          previousTagIds: previousTags.map(t => t.id),
+          operation: 'set',
+          changes: diffChanges({ tags: previousTags.map(t => t.name).join(', ') }, { tags: tagNames })
+        },
         ipAddress: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
         userAgent: c.req.header('User-Agent')
-      }).catch(() => {});
+      });
 
       // Broadcast tag change event for real-time updates
       try {

@@ -1,7 +1,7 @@
 // src/modules/auto-reply/handlers/auto-reply-rules.ts
 // CRUD handler for auto-reply rules management
 
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import type { Bindings } from '@/types';
 import { jwtAuth, requireAdmin } from '@/middleware/auth';
 import { createDbClient, type Database } from '@/db/drizzle-factory';
@@ -14,6 +14,9 @@ import {
   handleApiError,
 } from '@/utils/api-response';
 import { nowISO } from '@/utils/timestamp';
+import { ActivityService, ACTIVITY_ACTIONS, RESOURCE_TYPES } from '@modules/activities';
+import { activityMeta } from '@modules/activities/utils/activity-meta';
+import { diffChanges } from '@modules/activities/utils/diff-changes';
 import type { CreateRuleRequest, UpdateRuleRequest, TriggerType, ConditionType, ActionType } from '../types';
 import {
   autoReplyContracts,
@@ -64,6 +67,32 @@ function toContractRule(
     allowPushFallback: rule.allowPushFallback ?? false,
     conditions: conditions.map(toContractCondition),
     actions: actions.map(toContractAction),
+  };
+}
+
+function loadRelations(db: Database, ruleId: number) {
+  return Promise.all([
+    db.select().from(autoReplyConditions).where(eq(autoReplyConditions.ruleId, ruleId)),
+    db.select().from(autoReplyActions).where(eq(autoReplyActions.ruleId, ruleId)),
+  ]);
+}
+
+/** Editable fields only: child row ids change on every save. */
+function loggableRule(rule: AutoReplyRuleRow, conditions: AutoReplyConditionRow[], actions: AutoReplyActionRow[]) {
+  const { name, triggerType, priority, isActive, allowPushFallback } = toContractRule(rule, [], []);
+  return {
+    name, triggerType, priority, isActive, allowPushFallback,
+    conditions: conditions.map(row => ({ ...toContractCondition(row), id: undefined })),
+    actions: actions.map(row => ({ ...toContractAction(row), id: undefined })),
+  };
+}
+
+function ruleActivity(c: Context, rule: AutoReplyRuleRow) {
+  return {
+    ...activityMeta(c),
+    resourceType: RESOURCE_TYPES.AUTO_REPLY,
+    resourceId: String(rule.id),
+    details: { ruleName: rule.name, teamId: rule.teamId, triggerType: rule.triggerType },
   };
 }
 
@@ -228,10 +257,12 @@ autoReplyRulesHandler.post('/', async (c) => {
     await invalidateRulesCache(resolvedTeamId, c.env);
 
     // Re-fetch with relations
-    const [conditions, actions] = await Promise.all([
-      drizzleDb.select().from(autoReplyConditions).where(eq(autoReplyConditions.ruleId, rule.id)),
-      drizzleDb.select().from(autoReplyActions).where(eq(autoReplyActions.ruleId, rule.id)),
-    ]);
+    const [conditions, actions] = await loadRelations(drizzleDb, rule.id);
+
+    await new ActivityService(c.env.DB).logActivity({
+      ...ruleActivity(c, rule),
+      action: ACTIVITY_ACTIONS.AUTO_REPLY_RULE_CREATE,
+    });
 
     return contractJson(
       c,
@@ -279,6 +310,7 @@ autoReplyRulesHandler.put('/:id', async (c) => {
     if (body.actions !== undefined && !Array.isArray(body.actions)) {
       return badRequestResponse(c, 'actions must be an array')
     }
+    const [oldConditions, oldActions] = await loadRelations(drizzleDb, ruleId);
     const now = nowISO();
 
     // Update rule fields
@@ -312,14 +344,24 @@ autoReplyRulesHandler.put('/:id', async (c) => {
       .where(eq(autoReplyRules.id, ruleId))
       .get();
 
-    const [conditions, actions] = await Promise.all([
-      drizzleDb.select().from(autoReplyConditions).where(eq(autoReplyConditions.ruleId, ruleId)),
-      drizzleDb.select().from(autoReplyActions).where(eq(autoReplyActions.ruleId, ruleId)),
-    ]);
+    const [conditions, actions] = await loadRelations(drizzleDb, ruleId);
 
     if (!updated) {
       return notFoundResponse(c, 'Rule');
     }
+
+    const activity = ruleActivity(c, updated);
+    await new ActivityService(c.env.DB).logActivity({
+      ...activity,
+      action: ACTIVITY_ACTIONS.AUTO_REPLY_RULE_UPDATE,
+      details: {
+        ...activity.details,
+        changes: diffChanges(
+          loggableRule(existing, oldConditions, oldActions),
+          loggableRule(updated, conditions, actions)
+        ),
+      },
+    });
 
     return contractJson(c, autoReplyContracts.updateRule, {
       success: true,
@@ -362,6 +404,11 @@ autoReplyRulesHandler.delete('/:id', async (c) => {
 
     // Invalidate KV cache
     await invalidateRulesCache(existing.teamId, c.env);
+
+    await new ActivityService(c.env.DB).logActivity({
+      ...ruleActivity(c, existing),
+      action: ACTIVITY_ACTIONS.AUTO_REPLY_RULE_DELETE,
+    });
 
     return contractJson(c, autoReplyContracts.deleteRule, {
       success: true,

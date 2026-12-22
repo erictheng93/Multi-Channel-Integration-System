@@ -27,6 +27,14 @@ export const ACTIVITY_ACTIONS = {
   // 系統設定 (System Settings)
   SETTINGS_UPDATE: 'settings_update',
   INTEGRATION_CREATE: 'integration_create',
+  INTEGRATION_UPDATE: 'integration_update',
+  INTEGRATION_DELETE: 'integration_delete', // deactivated; the row stays
+
+  // 自動回覆 (Auto Reply)
+  AUTO_REPLY_RULE_CREATE: 'auto_reply_rule_create',
+  AUTO_REPLY_RULE_UPDATE: 'auto_reply_rule_update',
+  AUTO_REPLY_RULE_DELETE: 'auto_reply_rule_delete',
+  AUTO_REPLY_SCHEDULE_UPDATE: 'auto_reply_schedule_update',
 
   // 團隊管理 (Team Management)
   TEAM_CREATE: 'team_create',

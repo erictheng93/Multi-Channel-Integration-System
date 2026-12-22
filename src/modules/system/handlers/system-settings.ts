@@ -10,6 +10,7 @@ import {
   handleApiError
 } from '@/utils/api-response'
 import { ActivityService, ACTIVITY_ACTIONS, RESOURCE_TYPES } from '@modules/activities'
+import { diffChanges } from '@modules/activities/utils/diff-changes'
 import { createDbClient } from '@/db/drizzle-factory'
 import { systemSettings } from '@/db/schema'
 import { nowISO } from '@/utils/timestamp'
@@ -226,6 +227,12 @@ export const updateSettings = async (c: Context<{ Bindings: Bindings }>) => {
       return badRequestResponse(c, `Settings not allowed here (credentials are stored separately): ${rejectedKeys.join(', ')}`)
     }
 
+    // Only the submitted (allowlisted) keys are looked up here, so no other stored row can reach the log
+    const stored = new Map(
+      (await drizzleDb.select().from(systemSettings)).map(({ key, value }) => [key, value])
+    )
+    const previous = Object.fromEntries(flatSettings.map(({ key }) => [key, stored.get(key)]))
+
     // Update settings using upsert
     for (const { key, value } of flatSettings) {
       await drizzleDb
@@ -259,10 +266,7 @@ export const updateSettings = async (c: Context<{ Bindings: Bindings }>) => {
         action: ACTIVITY_ACTIONS.SETTINGS_UPDATE,
         resourceType: RESOURCE_TYPES.SYSTEM,
         details: {
-          updatedSettings: flatSettings.reduce((acc, { key, value }) => {
-            acc[key] = value;
-            return acc;
-          }, {} as Record<string, string>),
+          changes: diffChanges(previous, Object.fromEntries(flatSettings.map(({ key, value }) => [key, value]))),
           settingsCount: flatSettings.length
         },
         ipAddress: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),

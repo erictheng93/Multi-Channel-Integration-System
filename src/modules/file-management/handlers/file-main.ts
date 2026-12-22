@@ -19,6 +19,8 @@ import { nowISO } from '@/utils/timestamp'
 import { createContextLogger } from '@/utils/logger';
 import { fileContracts } from '@shared/api-contracts';
 import { contractJson } from '@/utils/api-contract-response';
+import { ActivityService, ACTIVITY_ACTIONS, RESOURCE_TYPES } from '@modules/activities';
+import { activityMeta } from '@modules/activities/utils/activity-meta';
 
 const log = createContextLogger('FileMain');
 
@@ -140,6 +142,14 @@ fileMainHandler.delete('/:fileId', jwtAuth, async (c) => {
         error: result.error || 'Delete failed'
       }, result.error?.includes('not found') ? 404 : 400);
     }
+
+    await new ActivityService(c.env.DB).logActivity({
+      ...activityMeta(c),
+      action: ACTIVITY_ACTIONS.FILE_DELETE,
+      resourceType: RESOURCE_TYPES.FILE,
+      resourceId: fileId,
+      details: { filename: result.filename }
+    });
 
     return contractJson(c, fileContracts.delete, {
       success: true,
