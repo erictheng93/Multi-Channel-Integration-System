@@ -178,7 +178,7 @@ app.put('/:id', jwtAuth, requireTeamRole('supervisor'), requireIntId(), async (c
   }
 });
 
-// Delete team (hard delete - permanently removes from database)
+// Delete team (soft delete, restorable from the activity log)
 app.delete('/:id', jwtAuth, requireAdmin(), requireIntId(), async (c) => {
   try {
     const teamId = getValidatedParam<number>(c, 'id');

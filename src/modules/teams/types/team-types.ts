@@ -136,7 +136,6 @@ export interface TeamServiceInterface {
   createTeam(data: TeamCreateRequest): Promise<Team>;
   getTeam(id: number): Promise<TeamWithStats | null>;
   updateTeam(id: number, data: TeamUpdateRequest): Promise<Team>;
-  deleteTeam(id: number): Promise<boolean>;
 
   // Team listing and search
   listTeams(params: TeamListRequest): Promise<TeamListResponse>;

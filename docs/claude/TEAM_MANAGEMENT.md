@@ -223,35 +223,14 @@ The hooks are wired up in `frontend/src/composables/team-management/useTeamManag
 
 ## Member Deletion
 
-`DELETE /api/teams/members/:memberId` (and `bulk-delete`) **hard-deletes** the agent via `MemberService.hardDeleteMember()` (`src/modules/teams/services/member-service.ts`), after cleaning up foreign key references. Main steps (the method's doc comment lists all of them, including reports, channel integrations and customer feedback):
+`DELETE /api/teams/members/:memberId` (and `bulk-delete`) goes through `MemberService.deleteMember()` (`src/modules/teams/services/member-service.ts`):
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│ MEMBER DELETION CLEANUP │
-├─────────────────────────────────────────────────────────────────┤
-│ │
-│  DELETE member ──────────────────────────────────────────────── │
-│ │                                                       │
-│ ├─── notifications ──────────► DELETE all │
-│ │                                                       │
-│ ├─── messageRecallLogs ──────► SET userId='deleted-user'│
-│ │                                                       │
-│ ├─── fileAttachments ────────► SET uploadedBy=null │
-│ │                                                       │
-│ ├─── tags ───────────────────► SET createdBy='deleted-user'│
-│ │                                                       │
-│ ├─── customerTags ───────────► SET assignedBy='deleted-user'│
-│ │                                                       │
-│ ├─── conversationTags ───────► SET assignedBy='deleted-user'│
-│ │                                                       │
-│ ├─── conversationTransfers ──► SET transferredBy='deleted-user'│
-│ │                                                       │
-│ ├─── activities ─────────────► SET userId='deleted-user'│
-│ │                                                       │
-│ └─── agent_teams ────────────► cascade on agent delete │
-│ │
-└─────────────────────────────────────────────────────────────────┘
-```
+1. Existing sign-ins are revoked.
+2. The account is marked deleted (`agents.deleted_at`) and deactivated, and its team memberships are removed.
+3. The activity log can restore the member, including role, status and teams, for 30 days (`MEMBER_RETENTION_DAYS`).
+4. After that the nightly cron erases the account (`purgeDeletedMembers()` → `hardDeleteMember()`). History is kept: required references (activities, tags, transfers, reports, broadcasts and so on) move to the `system` actor, optional ones (message sender, file uploader) become `NULL`, and notifications and memberships are deleted. The doc comment of `hardDeleteMember()` lists every table.
+
+Adding a member with the email of a deleted account reuses that account with the new password.
 
 ## API Endpoints with Team Role Protection
 

@@ -6,7 +6,7 @@ import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import { eq, desc, and, count, or, sql, inArray, isNull, type SQL } from 'drizzle-orm';
 import { likeEscaped } from '@/utils/sql-like';
 import { assertNotSystemAgent } from '@/constants/system-agent';
-import { teams, agents, agentTeams, conversations, messages, qrCodes, qrCodeScans, customers } from '@/db/schema';
+import { teams, agents, agentTeams, conversations, messages } from '@/db/schema';
 import { ActivityCapture, ACTIVITY_ACTIONS, RESOURCE_TYPES } from '@modules/activities';
 import type {
   Team,
@@ -152,66 +152,6 @@ export class TeamService implements TeamServiceInterface {
 
     return result[0];
   }
-
-  // Delete team (hard delete - permanently removes from database)
-  async deleteTeam(id: number): Promise<boolean> {
-    try {
-      // Step 1: Remove team memberships from agent_teams
-      // (agent_teams has ON DELETE CASCADE on teamId, but we do it explicitly for clarity)
-      await this.db
-        .delete(agentTeams)
-        .where(eq(agentTeams.teamId, id));
-
-      // Step 2: Delete associated QR codes
-      // Note: qr_code_scans has FK to qr_codes, need to handle carefully
-      const teamQRCodes = await this.db
-        .select({ id: qrCodes.id })
-        .from(qrCodes)
-        .where(eq(qrCodes.teamId, id));
-
-      if (teamQRCodes.length > 0) {
-        const qrCodeIds = teamQRCodes.map(qr => qr.id);
-        // Delete scans first (FK constraint)
-        await this.db
-          .delete(qrCodeScans)
-          .where(inArray(qrCodeScans.qrCodeId, qrCodeIds));
-        // Then delete QR codes
-        await this.db
-          .delete(qrCodes)
-          .where(eq(qrCodes.teamId, id));
-      }
-
-      // Step 3: Update conversations to remove team assignment
-      await this.db
-        .update(conversations)
-        .set({
-          assignedTeamId: null,
-          updatedAt: nowISO()
-        })
-        .where(eq(conversations.assignedTeamId, id));
-
-      // Step 4: Update customers to remove source team
-      await this.db
-        .update(customers)
-        .set({
-          sourceTeamId: null,
-          updatedAt: nowISO()
-        })
-        .where(eq(customers.sourceTeamId, id));
-
-      // Step 5: Hard delete the team (agent_teams will cascade automatically)
-      await this.db
-        .delete(teams)
-        .where(eq(teams.id, id));
-
-      log.info(`[Team Delete] Team ${id} permanently deleted with all associations cleaned up`);
-      return true;
-    } catch (error) {
-      log.error('Delete team error:', {}, error instanceof Error ? error : new Error(String(error)));
-      return false;
-    }
-  }
-
 
   // List teams with pagination
   async listTeams(params: TeamListRequest): Promise<TeamListResponse> {
