@@ -11,6 +11,7 @@
 // - ../services/webhook-media-service.ts (LINE/Facebook media download & R2 upload)
 
 import { Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import type {
   Bindings,
   LineWebhookBody,
@@ -53,6 +54,15 @@ export type DeferFn = (promise: Promise<unknown>) => void;
 
 // Re-export for backward compatibility (these were previously `export async function` in this file)
 export { processLineMessage, processLineFollowEvent, processLineUnfollowEvent };
+
+/**
+ * Public webhook routes: reject an oversized body while it streams in, before it is
+ * buffered whole. The handlers still read the exact raw bytes for signature checks.
+ */
+export const webhookBodyLimit = bodyLimit({
+  maxSize: 1024 * 1024,
+  onError: (c) => errorResponse(c, 'Payload too large', 413)
+});
 
 export const webhookHandler = {
   // 處理 Line Webhook
@@ -339,7 +349,7 @@ import { nowISO } from '@/utils/timestamp'
 export const webhookRouter = new Hono<{ Bindings: Bindings }>();
 
 // Mounted at /api/webhook by the route registry. LINE/Facebook are pre-registered in routes/pre-registry-routes.ts.
-webhookRouter.post('/shopee', (c) => webhookHandler.shopee(c));
+webhookRouter.post('/shopee', webhookBodyLimit, (c) => webhookHandler.shopee(c));
 
 // Default export for route registry
 export default webhookRouter;
