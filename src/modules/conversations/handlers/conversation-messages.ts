@@ -1054,6 +1054,26 @@ conversationMessagesHandler.delete('/:id/messages/:messageId', jwtAuth, async (c
       priority: 'high'
     });
 
+    // Open conversation views only hear CustomerConversationDO; the broadcast above never reaches them.
+    try {
+      const doId = c.env.CUSTOMER_CONVERSATION_DO.idFromName(conversationId);
+      const response = await c.env.CUSTOMER_CONVERSATION_DO.get(doId).fetch(
+        new Request('https://customer-conversation-do/notify-message-updated', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ conversationId, messageId, data: { isRecalled: true, recalledAt } })
+        })
+      );
+      if (!response.ok) {
+        log.warn('Recall notify returned non-ok', { messageId, status: response.status });
+      }
+    } catch (error) {
+      log.warn('Recall notify failed', {
+        messageId,
+        error: error instanceof Error ? error.message : String(error)
+      });
+    }
+
     const activityService = new ActivityService(c.env.DB);
     activityService.logActivity({
       userId: userPayload.userId.toString(),

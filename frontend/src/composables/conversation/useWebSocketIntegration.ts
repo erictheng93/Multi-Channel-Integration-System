@@ -248,8 +248,14 @@ export function useWebSocketIntegration(
         deliveryStatus?: string;
         isSent?: boolean;
         platformMessageId?: string | null;
+        isRecalled?: boolean;
+        recalledAt?: string;
       }
       if (!updateData.messageId) {return}
+
+      if (updateData.isRecalled) {
+        state.markMessageRecalled(updateData.messageId, updateData.recalledAt)
+      }
 
       if (updateData.file_attachments) {
         state.updateMessageAttachments(updateData.messageId, updateData.file_attachments)

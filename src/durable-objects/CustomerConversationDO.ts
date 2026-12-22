@@ -41,6 +41,8 @@ interface CustomerMessageUpdateNotification {
   deliveryStatus?: 'sent' | 'failed' | 'partial';
   isSent?: boolean;
   platformMessageId?: string | null;
+  isRecalled?: boolean;
+  recalledAt?: string;
   timestamp?: string;
   error?: string;
 }
