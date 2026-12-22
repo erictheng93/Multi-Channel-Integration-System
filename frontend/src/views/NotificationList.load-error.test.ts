@@ -15,7 +15,6 @@ describe('NotificationList when loading fails', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const list = vi.spyOn(notificationApi, 'list').mockResolvedValue({ success: false, error: '500' } as never)
     vi.spyOn(notificationApi, 'getStats').mockResolvedValue({ success: false } as never)
-    vi.spyOn(notificationApi, 'getSettings').mockResolvedValue({ success: false } as never)
     setActivePinia(createPinia())
 
     const wrapper = shallowMount(NotificationList, {
