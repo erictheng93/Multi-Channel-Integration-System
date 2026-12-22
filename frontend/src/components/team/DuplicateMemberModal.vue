@@ -259,7 +259,7 @@ function handleReactivate() {
 
 .member-email {
   font-size: 0.8125rem;
-  color: #8E8E93;
+  color: var(--ui-muted);
   line-height: 1.4;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -279,13 +279,13 @@ function handleReactivate() {
 
 .member-date {
   font-size: 13px;
-  color: #8E8E93;
+  color: var(--ui-muted);
   margin-top: 2px;
 }
 
 .duplicate-description {
   font-size: 0.875rem;
-  color: #8E8E93;
+  color: var(--ui-muted);
   line-height: 1.6;
   margin: 0;
   text-align: center;

@@ -308,7 +308,7 @@ const EmptyIcon = {
 .search-box svg {
   position: absolute;
   left: 12px;
-  color: #9ca3af;
+  color: var(--ui-muted);
   pointer-events: none;
 }
 
@@ -334,7 +334,7 @@ const EmptyIcon = {
   border: none;
   padding: 4px;
   cursor: pointer;
-  color: #9ca3af;
+  color: var(--ui-muted);
   border-radius: 4px;
   display: flex;
   align-items: center;
@@ -362,7 +362,7 @@ const EmptyIcon = {
   align-items: center;
   justify-content: center;
   padding: 40px;
-  color: #9ca3af;
+  color: var(--ui-muted);
   text-align: center;
   gap: 8px;
 }
@@ -378,7 +378,7 @@ const EmptyIcon = {
 
 .empty-state small {
   font-size: 0.875rem;
-  color: #9ca3af;
+  color: var(--ui-muted);
 }
 
 /* Member List */
