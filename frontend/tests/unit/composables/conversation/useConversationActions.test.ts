@@ -44,7 +44,6 @@ function createMockState(overrides: Partial<ConversationState> = {}): Conversati
     isSearchActive: ref(false),
     setSearchResults: vi.fn(),
     clearSearch: vi.fn(),
-    lastMessageTimestamp: ref(null),
     unifiedMessages: ref([]),
     unifiedIsConnected: ref(false),
     setUnifiedMessages: vi.fn(),

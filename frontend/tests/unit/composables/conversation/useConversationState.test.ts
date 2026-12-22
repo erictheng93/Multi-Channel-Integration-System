@@ -170,7 +170,6 @@ describe('useConversationState', () => {
       expect(state.unifiedMessages.value).toEqual([])
       expect(state.searchResults.value).toEqual([])
       expect(state.isSearchActive.value).toBe(false)
-      expect(state.lastMessageTimestamp.value).toBeNull()
       expect(state.updateQueue.value).toEqual([])
       expect(state.isProcessingQueue.value).toBe(false)
     })
@@ -499,22 +498,6 @@ describe('useConversationState', () => {
       expect(mockSetMessagesImmediate).toHaveBeenCalledWith(msgs)
     })
 
-    it('should set lastMessageTimestamp from the last loaded message', async () => {
-      const msgs = [
-        createMockMessage({ id: 'msg-1', createdAt: '2024-01-01T09:00:00Z' }),
-        createMockMessage({ id: 'msg-2', createdAt: '2024-01-01T10:00:00Z' })
-      ]
-      mockStoreState.currentConversation = createMockConversation()
-      mockHttpFetchMessages.mockImplementation(async () => {
-        mockHttpMessages.value = msgs
-      })
-
-      const state = useConversationState(conversationId)
-      await state.loadConversation()
-
-      expect(state.lastMessageTimestamp.value).toBe('2024-01-01T10:00:00.000Z')
-    })
-
     it('should confirm no messages when no messages loaded', async () => {
       mockStoreState.currentConversation = createMockConversation()
       mockHttpFetchMessages.mockImplementation(async () => {
@@ -619,30 +602,6 @@ describe('useConversationState', () => {
       state.addMessage(msg)
 
       expect(mockHttpAddMessage).toHaveBeenCalledWith(msg)
-    })
-
-    it('should update lastMessageTimestamp when message is newer', () => {
-      const state = useConversationState(conversationId)
-
-      const msg1 = createMockMessage({ id: 'msg-1', createdAt: '2024-01-01T10:00:00Z' })
-      state.addMessage(msg1)
-      expect(state.lastMessageTimestamp.value).toBe('2024-01-01T10:00:00.000Z')
-
-      const msg2 = createMockMessage({ id: 'msg-2', createdAt: '2024-01-01T12:00:00Z' })
-      state.addMessage(msg2)
-      expect(state.lastMessageTimestamp.value).toBe('2024-01-01T12:00:00.000Z')
-    })
-
-    it('should not update lastMessageTimestamp when message is older', () => {
-      const state = useConversationState(conversationId)
-
-      const msg1 = createMockMessage({ id: 'msg-1', createdAt: '2024-01-01T12:00:00Z' })
-      state.addMessage(msg1)
-
-      const msg2 = createMockMessage({ id: 'msg-2', createdAt: '2024-01-01T08:00:00Z' })
-      state.addMessage(msg2)
-
-      expect(state.lastMessageTimestamp.value).toBe('2024-01-01T12:00:00.000Z')
     })
   })
 
