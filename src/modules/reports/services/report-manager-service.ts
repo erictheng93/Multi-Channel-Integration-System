@@ -33,6 +33,7 @@ import type { ReportGeneratorService } from './report-generator-service';
 import type { ReportUtils } from './report-utils';
 import { nowISO } from '@/utils/timestamp'
 import { mapReportRow } from './report-mapper'
+import { reportDateRange } from './report-range'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -288,11 +289,10 @@ export class ReportManagerService {
     try {
       const { drizzle } = await import('drizzle-orm/d1');
       const { reports, agents } = await import('../../../db/schema');
-      const { eq, and, gte, isNull, count: countFn, avg, sum, desc: descOrder, sql } = await import('drizzle-orm');
+      const { eq, and, gte, lte, isNull, count: countFn, avg, sum, desc: descOrder, sql } = await import('drizzle-orm');
       const db = drizzle(this.db);
-      const startDate = this.getTimeRangeStart(timeRange);
-      const baseConds = [isNull(reports.deletedAt)];
-      if (startDate) baseConds.push(gte(reports.createdAt, startDate));
+      const { startDate, endDate } = reportDateRange(Date.now(), timeRange);
+      const baseConds = [isNull(reports.deletedAt), gte(reports.createdAt, startDate), lte(reports.createdAt, endDate)];
       const where = and(...baseConds);
       const [totalR, typeR, fmtR, statusR, avgR, popR, userR, trendR] = await Promise.all([
         db.select({ total: countFn() }).from(reports).where(where).get(),
@@ -323,23 +323,6 @@ export class ReportManagerService {
       throw new ReportGenerationError('Failed to get report statistics');
     }
   }
-  private getTimeRangeStart(tr: ReportTimeRange): string | null {
-    const n = new Date();
-    switch (tr) {
-      case 'last_24_hours': return new Date(n.getTime() - 86400000).toISOString();
-      case 'last_7_days': return new Date(n.getTime() - 604800000).toISOString();
-      case 'last_30_days': return new Date(n.getTime() - 2592000000).toISOString();
-      case 'last_90_days': return new Date(n.getTime() - 7776000000).toISOString();
-      case 'current_month': return new Date(n.getFullYear(), n.getMonth(), 1).toISOString();
-      case 'last_month': return new Date(n.getFullYear(), n.getMonth() - 1, 1).toISOString();
-      case 'current_quarter': return new Date(n.getFullYear(), Math.floor(n.getMonth()/3)*3, 1).toISOString();
-      case 'last_quarter': return new Date(n.getFullYear(), Math.floor(n.getMonth()/3)*3-3, 1).toISOString();
-      case 'current_year': return new Date(n.getFullYear(), 0, 1).toISOString();
-      case 'last_year': return new Date(n.getFullYear()-1, 0, 1).toISOString();
-      default: return null;
-    }
-  }
-
   /**
    * Batch operations on reports
    */

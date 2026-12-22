@@ -5,6 +5,9 @@ import { createLogger } from '@/utils/logger'
 
 const frontendLogger = createLogger('index')
 
+// UUID v4, the format the reports API accepts (matching is case-insensitive)
+const REPORT_ID = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}'
+
 const router = createRouter({
   history: createWebHistory(),
   routes: [
@@ -274,9 +277,11 @@ const router = createRouter({
           redirect: '/data/export'
         },
         {
-          path: ':id',
+          // Only report ids: the param goes into API paths, and the router decodes %2F
+          path: `:id(${REPORT_ID}|report_${REPORT_ID})`,
           name: 'ReportViewer',
           component: () => import('@/components/reports/ReportViewer.vue'),
+          props: route => ({ reportId: String(route.params.id) }),
           meta: {
             requiresAuth: true,
             title: '檢視報表'

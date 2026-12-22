@@ -115,6 +115,7 @@
 
 <script setup lang="ts">
 import { ref, computed } from 'vue'
+import { useRouter } from 'vue-router'
 import { useReportDashboard } from '@/composables/useReportDashboard'
 import type { ReportBase, ReportType, ReportStatus } from '@/types/reports'
 import type { PopularType } from './dashboard/PopularTypesWidget.vue'
@@ -131,13 +132,7 @@ import StorageWidget from './dashboard/StorageWidget.vue'
 import AttentionList from './dashboard/AttentionList.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 
-// Emits
-const emit = defineEmits<{
-  'create-report': [initialType?: ReportType]
-  'view-report': [reportId: string]
-  'view-templates': []
-  'view-scheduled': []
-}>()
+const router = useRouter()
 
 // ========================================
 // 使用 Composable 管理所有状态和逻辑
@@ -264,11 +259,11 @@ const subtitle = computed(() => {
 // ========================================
 
 function handleCreateReport() {
-  emit('create-report')
+  router.push('/reports/generate')
 }
 
 function handleViewReport(reportId: string) {
-  emit('view-report', reportId)
+  router.push(`/reports/${reportId}`)
 }
 
 function handleDeleteReport(report: ReportBase) {

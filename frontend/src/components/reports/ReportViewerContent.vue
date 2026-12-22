@@ -32,11 +32,44 @@
         v-if="viewMode === 'formatted'"
         class="formatted-view"
       >
-        <component
-          :is="getDataVisualizationComponent()"
-          :data="reportData"
-          :options="report.metadata?.options"
-        />
+        <p v-if="sections.length === 0">
+          此報表沒有可顯示的內容，請切換至原始資料檢視。
+        </p>
+        <section
+          v-for="section in sections"
+          :key="section.title"
+          class="data-section"
+        >
+          <h4>{{ section.title }}</h4>
+          <div class="table-scroll">
+            <table>
+              <thead v-if="section.columns">
+                <tr>
+                  <th
+                    v-for="column in section.columns"
+                    :key="column"
+                    scope="col"
+                  >
+                    {{ column }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="(row, rowIndex) in section.rows"
+                  :key="rowIndex"
+                >
+                  <td
+                    v-for="(cell, cellIndex) in row"
+                    :key="cellIndex"
+                  >
+                    {{ cell }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
       </div>
 
       <!-- 原始資料檢視 -->
@@ -125,11 +158,13 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import type { ReportDetails } from '@/types/reports';
 import {
   getFormatIcon,
   getFormatLabel,
   formatFileSize,
+  summariseReport,
 } from './reportViewerUtils';
 
 interface Props {
@@ -139,16 +174,14 @@ interface Props {
   downloading: boolean;
 }
 
-defineProps<Props>();
+const props = defineProps<Props>();
 
 defineEmits<{
   'download': [];
   'update:viewMode': [mode: 'formatted' | 'raw'];
 }>();
 
-const getDataVisualizationComponent = (): string => {
-  return 'ReportDataVisualization';
-};
+const sections = computed(() => summariseReport(props.reportData));
 </script>
 
 <style scoped>
@@ -319,4 +352,31 @@ const getDataVisualizationComponent = (): string => {
   border-bottom: none;
 }
 
+.data-section h4 {
+  margin: 16px 0 8px;
+  color: var(--ui-ink);
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.data-section table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.data-section th,
+.data-section td {
+  padding: 8px 12px;
+}
+
+.data-section th {
+  color: var(--ui-muted);
+}
+
+.data-section tbody tr:nth-child(odd) {
+  background: var(--ui-surface-2);
+}
 </style>

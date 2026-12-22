@@ -37,7 +37,8 @@ export function readSheet(type: ReportType | undefined, state: LatestReport | nu
     const b = new Date(p.endDate);
     if (!Number.isNaN(a.getTime()) && !Number.isNaN(b.getTime())) {
       period = `${dateFmt.format(a)} – ${dateFmt.format(b)}`;
-      days = Math.max(1, Math.round((b.getTime() - a.getTime()) / 864e5) + 1);
+      const taipeiDay = (d: Date) => Math.floor((d.getTime() + 8 * 36e5) / 864e5);
+      days = Math.max(1, taipeiDay(b) - taipeiDay(a) + 1);
     }
   }
 

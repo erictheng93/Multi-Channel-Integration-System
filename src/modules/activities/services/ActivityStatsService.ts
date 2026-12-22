@@ -81,12 +81,13 @@ export class ActivityStatsService {
     // 按日期統計
     const dailyStats = await drizzleDb
       .select({
-        date: sql`DATE(${activities.createdAt})`.as('date'),
+        // Taipei calendar day (UTC+8, no DST)
+        date: sql`DATE(${activities.createdAt}, '+8 hours')`.as('date'),
         count: count().as('count')
       })
       .from(activities)
       .where(gte(activities.createdAt, startDateStr))
-      .groupBy(sql`DATE(${activities.createdAt})`)
+      .groupBy(sql`DATE(${activities.createdAt}, '+8 hours')`)
       .orderBy(sql`date DESC`)
 
     const { activeUserCount, restorableCount } = await this.countActiveAndRestorable(

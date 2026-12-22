@@ -2,6 +2,7 @@
 // Handles report data generation, querying, formatting and serialization
 
 import { mapReportRow } from './report-mapper';
+import { reportDateRange } from './report-range';
 import { escapeCsvField } from '@/utils/csv';
 import type { Bindings } from '@/types';
 import type { drizzle } from 'drizzle-orm/d1';
@@ -15,6 +16,7 @@ import type {
   ReportFormat,
   ReportStatus,
   ReportTimeRange,
+  ReportFilters,
   ConversationSummaryReportData,
   AgentPerformanceReportData
 } from '../types/report-types';
@@ -347,7 +349,7 @@ export class ReportGeneratorService {
     const { drizzle } = await import('drizzle-orm/d1');
 
     const db = drizzle(this.db);
-    const { startDate, endDate } = this.calculateDateRange(params.timeRange, params.startDate, params.endDate);
+    const { startDate, endDate } = reportDateRange(nowMs(), params.timeRange, params.startDate, params.endDate);
 
     switch (params.type) {
       case 'conversation_summary':
@@ -361,151 +363,90 @@ export class ReportGeneratorService {
     }
   }
 
-  calculateDateRange(timeRange?: ReportTimeRange, customStart?: string, customEnd?: string): { startDate: string; endDate: string } {
-    const now = new Date();
-    let startDate: Date;
-    let endDate: Date = now;
+  // Only figures that are actually measured are returned; team, agent and platform filters apply
+  // to every report type. The other ReportFilters fields are not implemented.
 
-    if (timeRange === 'custom' && customStart && customEnd) {
-      let tempStart = new Date(customStart);
-      let tempEnd = new Date(customEnd);
+  private async queryConversationSummary(db: DrizzleDb, startDate: string, endDate: string, filters?: ReportFilters): Promise<ConversationSummaryReportData> {
+    const { conversations, messages, customers } = await import('../../../db/schema');
+    const { gte, lte, count, and, inArray } = await import('drizzle-orm');
 
-      if (tempStart > tempEnd) {
-        [tempStart, tempEnd] = [tempEnd, tempStart];
-      }
-
-      startDate = tempStart;
-      startDate.setHours(0, 0, 0, 0);
-      endDate = tempEnd;
-      endDate.setHours(23, 59, 59, 999);
-    } else {
-      const timeRangeMap: Record<string, number> = {
-        '24h': 1, '7d': 7, '30d': 30, '90d': 90, '1y': 365,
-        'last_24_hours': 1, 'last_7_days': 7, 'last_30_days': 30,
-        'last_90_days': 90, 'last_year': 365,
-        'current_month': 30, 'last_month': 30,
-        'current_quarter': 90, 'last_quarter': 90,
-        'current_year': 365, 'custom': 30
-      };
-      const days = timeRangeMap[timeRange || '30d'] || 30;
-      startDate = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
-    }
-
-    return {
-      startDate: startDate.toISOString(),
-      endDate: endDate.toISOString()
-    };
-  }
-
-  private async queryConversationSummary(db: DrizzleDb, startDate: string, endDate: string, _filters: unknown): Promise<ConversationSummaryReportData> {
-    const { conversations } = await import('../../../db/schema');
-    const { gte, lte, count, and } = await import('drizzle-orm');
-
-    const baseConditions = [
+    const conditions = [
       gte(conversations.createdAt, startDate),
       lte(conversations.createdAt, endDate)
     ];
+    if (filters?.teamIds?.length) conditions.push(inArray(conversations.assignedTeamId, filters.teamIds.map(Number)));
+    if (filters?.agentIds?.length) {
+      conditions.push(inArray(conversations.id, db.select({ id: messages.conversationId }).from(messages).where(inArray(messages.agentSenderId, filters.agentIds))));
+    }
+    if (filters?.platforms?.length) {
+      conditions.push(inArray(conversations.customerId, db.select({ id: customers.id }).from(customers).where(inArray(customers.platform, filters.platforms))));
+    }
 
     const conversationStats = await db
       .select({ total: count(), status: conversations.status })
       .from(conversations)
-      .where(and(...baseConditions))
+      .where(and(...conditions))
       .groupBy(conversations.status);
 
-    const totalConversations = conversationStats.reduce((sum: number, s) => sum + s.total, 0);
-    const activeConversations = conversationStats.find((s) => s.status === 'active')?.total || 0;
-    const closedConversations = conversationStats.find((s) => s.status === 'closed')?.total || 0;
-
-    // Message stats query available if needed:
-    // await db.select({ total: count() }).from(messages).where(and(gte(messages.createdAt, startDate), lte(messages.createdAt, endDate)));
-
     return {
       period: { startDate, endDate },
-      totalConversations,
-      activeConversations,
-      completedConversations: closedConversations,
-      averageResponseTime: 0,
-      averageResolutionTime: 0,
-      conversationsByPlatform: {},
-      conversationsByPriority: {},
-      conversationsByTeam: {},
-      hourlyDistribution: [],
-      dailyTrends: [],
-      topTags: []
+      totalConversations: conversationStats.reduce((sum: number, s) => sum + s.total, 0),
+      activeConversations: conversationStats.find((s) => s.status === 'active')?.total || 0,
+      completedConversations: conversationStats.find((s) => s.status === 'closed')?.total || 0
     };
   }
 
-  private async queryAgentPerformance(db: DrizzleDb, startDate: string, endDate: string, _filters: unknown): Promise<AgentPerformanceReportData> {
+  /** WHERE clause over messages shared by the agent and message reports. */
+  private async messageConditions(db: DrizzleDb, startDate: string, endDate: string, filters?: ReportFilters) {
+    const { messages, conversations, customers } = await import('../../../db/schema');
+    const { gte, lte, eq, inArray } = await import('drizzle-orm');
+
+    const conditions = [gte(messages.createdAt, startDate), lte(messages.createdAt, endDate)];
+    if (filters?.agentIds?.length) conditions.push(inArray(messages.agentSenderId, filters.agentIds));
+    if (filters?.teamIds?.length) {
+      conditions.push(inArray(messages.conversationId, db.select({ id: conversations.id }).from(conversations)
+        .where(inArray(conversations.assignedTeamId, filters.teamIds.map(Number)))));
+    }
+    if (filters?.platforms?.length) {
+      conditions.push(inArray(messages.conversationId, db.select({ id: conversations.id }).from(conversations)
+        .innerJoin(customers, eq(customers.id, conversations.customerId))
+        .where(inArray(customers.platform, filters.platforms))));
+    }
+    return conditions;
+  }
+
+  private async queryAgentPerformance(db: DrizzleDb, startDate: string, endDate: string, filters?: ReportFilters): Promise<AgentPerformanceReportData> {
     const { messages, agents } = await import('../../../db/schema');
-    const { gte, lte, count, eq, and, isNotNull } = await import('drizzle-orm');
+    const { count, countDistinct, eq, and, isNotNull } = await import('drizzle-orm');
 
     const agentStats = await db
-      .select({ agentId: messages.agentSenderId, messageCount: count() })
-      .from(messages)
-      .where(and(
-        gte(messages.createdAt, startDate),
-        lte(messages.createdAt, endDate),
-        isNotNull(messages.agentSenderId)
-      ))
-      .groupBy(messages.agentSenderId);
-
-    const agentPerformance = await Promise.all(
-      agentStats
-        .filter((stat): stat is typeof stat & { agentId: string } => stat.agentId !== null)
-        .map(async (stat) => {
-        const agent = await db
-          .select()
-          .from(agents)
-          .where(eq(agents.id, stat.agentId))
-          .get();
-
-        const messageCount = await db
-          .select({ total: count() })
-          .from(messages)
-          .where(and(
-            eq(messages.agentSenderId, stat.agentId),
-            gte(messages.createdAt, startDate),
-            lte(messages.createdAt, endDate)
-          ));
-
-        return {
-          agentId: stat.agentId,
-          agentName: agent?.displayName || 'Unknown',
-          teamId: null as number | null,
-          teamName: '',
-          conversationsHandled: stat.messageCount,
-          messagesSent: messageCount[0]?.total || 0,
-          avgResponseTime: 0,
-          satisfactionScore: null as number | null
-        };
+      .select({
+        agentId: messages.agentSenderId,
+        agentName: agents.displayName,
+        conversationsHandled: countDistinct(messages.conversationId),
+        messagesHandled: count()
       })
-    );
+      .from(messages)
+      .leftJoin(agents, eq(agents.id, messages.agentSenderId))
+      .where(and(...await this.messageConditions(db, startDate, endDate, filters), isNotNull(messages.agentSenderId)))
+      .groupBy(messages.agentSenderId);
 
     return {
       period: { startDate, endDate },
-      totalAgents: agentPerformance.length,
-      activeAgents: agentPerformance.length,
-      agentMetrics: agentPerformance.map(agent => ({
-        agentId: agent.agentId || '',
-        agentName: agent.agentName || '',
-        teamId: agent.teamId?.toString() || '',
-        teamName: agent.teamName || '',
-        conversationsHandled: agent.conversationsHandled || 0,
-        messagesHandled: agent.messagesSent || 0,
-        averageResponseTime: agent.avgResponseTime || 0,
-        customerSatisfactionScore: agent.satisfactionScore || 0,
-        resolutionRate: 0,
-        activeHours: 0,
-        efficiency: 0
-      })),
-      teamComparisons: [],
-      performanceTrends: []
+      totalAgents: agentStats.length,
+      activeAgents: agentStats.length,
+      agentMetrics: agentStats.map(stat => ({
+        agentId: stat.agentId!,
+        agentName: stat.agentName || 'Unknown',
+        conversationsHandled: stat.conversationsHandled,
+        messagesHandled: stat.messagesHandled
+      }))
     };
   }
 
-  private async queryMessageStatistics(db: DrizzleDb, startDate: string, endDate: string, _filters: unknown) {
+  private async queryMessageStatistics(db: DrizzleDb, startDate: string, endDate: string, filters?: ReportFilters) {
     const { messages } = await import('../../../db/schema');
-    const { sql, count } = await import('drizzle-orm');
+    const { and, count } = await import('drizzle-orm');
 
     const messageStats = await db
       .select({
@@ -514,7 +455,7 @@ export class ReportGeneratorService {
         messageType: messages.messageType
       })
       .from(messages)
-      .where(sql`${messages.createdAt} >= ${startDate} AND ${messages.createdAt} <= ${endDate}`)
+      .where(and(...await this.messageConditions(db, startDate, endDate, filters)))
       .groupBy(messages.senderType, messages.messageType);
 
     return {
@@ -592,19 +533,32 @@ export class ReportGeneratorService {
     }
   }
 
+  /** Scalar figures go in the Summary section; every list becomes its own table. */
   private convertToCSV(data: FormattedReportData): string {
-    const lines: string[] = [];
-    lines.push(`Report,${escapeCsvField(data.reportInfo.title)}`);
-    lines.push(`Generated,${escapeCsvField(data.reportInfo.generatedAt)}`);
-    lines.push('');
+    const row = (values: unknown[]) => values.map(escapeCsvField).join(',');
+    const lines = [
+      `Report,${escapeCsvField(data.reportInfo.title)}`,
+      `Generated,${escapeCsvField(data.reportInfo.generatedAt)}`,
+      '',
+      'Summary'
+    ];
+    const tables: string[] = [];
 
-    if (isRecord(data.data) && isRecord(data.data.summary)) {
-      lines.push('Summary');
-      Object.entries(data.data.summary).forEach(([key, value]) => {
-        lines.push(`${escapeCsvField(key)},${escapeCsvField(value)}`);
-      });
+    for (const [key, value] of Object.entries(isRecord(data.data) ? data.data : {})) {
+      if (Array.isArray(value)) {
+        const items = value.filter(isRecord);
+        if (items.length === 0) continue;
+        const headers = Object.keys(items[0]!);
+        tables.push('', key, row(headers), ...items.map(item => row(headers.map(header => item[header]))));
+      } else if (isRecord(value)) {
+        // period and summary; empty maps add nothing
+        lines.push(...Object.entries(value).map(entry => row(entry)));
+      } else {
+        lines.push(row([key, value]));
+      }
     }
 
-    return lines.join('\n');
+    // The BOM makes Excel read the file as UTF-8 (Chinese titles and agent names)
+    return `\uFEFF${[...lines, ...tables].join('\n')}`;
   }
 }

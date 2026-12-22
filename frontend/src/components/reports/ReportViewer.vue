@@ -46,27 +46,31 @@
         :can-regenerate="canRegenerate"
         :can-share="canShare"
         :can-export="canExport"
-        :can-schedule="canSchedule"
         :can-delete="canDelete"
         @download="downloadReport"
         @regenerate="regenerateReport"
         @toggle-menu="showActionMenu = !showActionMenu"
         @share="shareReport"
         @export="exportReport"
-        @schedule="scheduleReport"
         @delete="deleteReport"
       />
+
+      <p
+        v-if="actionError"
+        class="action-error"
+        role="alert"
+      >
+        {{ actionError }}
+      </p>
 
       <!-- 報表內容區域 -->
       <ReportViewerBody
         v-model:view-mode="viewMode"
         :report="report"
         :report-data="reportData"
-        :progress="progress"
-        :estimated-time-remaining="estimatedTimeRemaining"
         :downloading="downloading"
         @regenerate="regenerateReport"
-        @back="emit('back')"
+        @back="router.push('/reports/dashboard')"
         @download="downloadReport"
       />
 
@@ -116,7 +120,6 @@ const props = withDefaults(defineProps<Props>(), {
 const emit = defineEmits<{
   'report-updated': [report: ReportDetails];
   'report-deleted': [reportId: string];
-  'back': [];
 }>();
 
 const frontendLogger = createLogger('ReportViewer');
@@ -136,10 +139,7 @@ const regenerating = ref(false);
 const viewMode = ref<'formatted' | 'raw'>('formatted');
 const showActionMenu = ref(false);
 const showDeleteDialog = ref(false);
-
-// 進度狀態
-const progress = ref(0);
-const estimatedTimeRemaining = ref<number | null>(null);
+const actionError = ref<string | null>(null);
 
 // 自動刷新
 let refreshTimer: NodeJS.Timeout | null = null;
@@ -163,20 +163,21 @@ const canExport = computed(() => {
   return canDownload.value;
 });
 
-const canSchedule = computed(() => {
-  return !!(report.value?.type && report.value.type !== 'custom');
-});
-
 const canDelete = computed(() => {
   return !!(report.value && !['generating'].includes(report.value.status));
 });
 
 // 方法
+const isInProgress = (status: string) => status === 'pending' || status === 'generating';
+
 const loadReport = async () => {
   if (!props.reportId) { return; }
 
   loading.value = true;
   error.value = null;
+  actionError.value = null;
+  report.value = null;
+  reportData.value = null;
 
   try {
     const reportDetails = await ReportsAPI.getReportDetails(props.reportId);
@@ -188,7 +189,7 @@ const loadReport = async () => {
     }
 
     // 如果正在生成中，開始輪詢
-    if (reportDetails.status === 'generating' && props.autoRefresh) {
+    if (isInProgress(reportDetails.status) && props.autoRefresh) {
       startPolling();
     }
 
@@ -209,6 +210,7 @@ const loadReportData = async () => {
     reportData.value = await ReportsAPI.getReportJsonContent(report.value.id);
   } catch (err) {
     console.error('載入報表資料失敗:', err);
+    actionError.value = '無法載入報表內容，請重新整理或直接下載檔案';
   }
 };
 
@@ -216,6 +218,7 @@ const downloadReport = async () => {
   if (!report.value?.downloadUrl) { return; }
 
   downloading.value = true;
+  actionError.value = null;
 
   try {
     const downloadInfo = await ReportsAPI.downloadReport(report.value.id);
@@ -233,6 +236,7 @@ const downloadReport = async () => {
 
   } catch (err) {
     console.error('下載報表失敗:', err);
+    actionError.value = '下載報表失敗';
   } finally {
     downloading.value = false;
   }
@@ -242,6 +246,7 @@ const regenerateReport = async () => {
   if (!report.value) { return; }
 
   regenerating.value = true;
+  actionError.value = null;
 
   try {
     const newReport = await ReportsAPI.generateReport({
@@ -258,6 +263,7 @@ const regenerateReport = async () => {
 
   } catch (err) {
     console.error('重新生成報表失敗:', err);
+    actionError.value = '重新生成報表失敗';
   } finally {
     regenerating.value = false;
   }
@@ -287,13 +293,6 @@ const exportReport = () => {
   void downloadReport();
 };
 
-const scheduleReport = () => {
-  if (report.value) {
-    router.push(`/reports/schedule?type=${report.value.type}`);
-  }
-  showActionMenu.value = false;
-};
-
 const deleteReport = () => {
   showDeleteDialog.value = true;
   showActionMenu.value = false;
@@ -308,6 +307,7 @@ const confirmDelete = async () => {
     router.push('/reports');
   } catch (err) {
     console.error('刪除報表失敗:', err);
+    actionError.value = '刪除報表失敗';
   } finally {
     showDeleteDialog.value = false;
   }
@@ -317,7 +317,7 @@ const startPolling = () => {
   if (refreshTimer) { return; }
 
   refreshTimer = setInterval(async () => {
-    if (!report.value || report.value.status !== 'generating') {
+    if (!report.value || !isInProgress(report.value.status)) {
       stopPolling();
       return;
     }
@@ -326,13 +326,10 @@ const startPolling = () => {
       const updatedReport = await ReportsAPI.getReportStatus(report.value.id);
       report.value = { ...report.value, ...updatedReport };
 
-      if (updatedReport.status === 'generating') {
-        progress.value = Math.min(progress.value + Math.random() * 10, 95);
-      } else if (updatedReport.status === 'completed') {
-        progress.value = 100;
+      if (updatedReport.status === 'completed') {
         stopPolling();
         await loadReportData();
-      } else {
+      } else if (!isInProgress(updatedReport.status)) {
         stopPolling();
       }
 
@@ -378,7 +375,7 @@ watch(() => props.reportId, () => {
 });
 
 watch(() => report.value?.status, (newStatus) => {
-  if (newStatus === 'generating' && props.autoRefresh) {
+  if (newStatus && isInProgress(newStatus) && props.autoRefresh) {
     startPolling();
   } else {
     stopPolling();
@@ -424,6 +421,12 @@ watch(() => report.value?.status, (newStatus) => {
 .error-message {
   color: #6b7280;
   margin-bottom: 2rem;
+}
+
+.action-error {
+  margin: 0;
+  padding: 12px 22px;
+  color: var(--ui-red-ink);
 }
 
 .report-content {

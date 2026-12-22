@@ -39,6 +39,15 @@ describe('ActivityStatsService.getOverview counts (real SQLite)', () => {
     expect(o.restorableCount).toBe(0);
   });
 
+  test('dailyStats buckets by Taipei calendar day', async () => {
+    const utcDay = ago(2 * DAY).slice(0, 10);
+    add('u1', `${utcDay}T15:59:59.999Z`, null); // 23:59 Taipei, same day
+    add('u1', `${utcDay}T16:00:00.000Z`, null); // 00:00 Taipei, next day
+    const nextDay = new Date(Date.parse(`${utcDay}T00:00:00Z`) + DAY).toISOString().slice(0, 10);
+    const o = await service().getOverview(7);
+    expect(o.dailyStats).toEqual([{ date: nextDay, count: 1 }, { date: utcDay, count: 1 }]);
+  });
+
   test('activeUserCount is the number of distinct users in the period', async () => {
     add('u1', ago(1 * DAY), null);
     add('u1', ago(2 * DAY), null);
