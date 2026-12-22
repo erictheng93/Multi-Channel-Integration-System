@@ -3,6 +3,7 @@
  * A refresh re-reads one page from the top; it must not truncate appended pages.
  */
 import type { Ref } from 'vue'
+import type { ConversationListParams } from '@shared/api-contracts'
 import type { Conversation, ConversationFilters } from '@/types'
 import type { LiffConversation } from './types'
 
@@ -10,13 +11,26 @@ export const LIST_PAGE_SIZE = 20
 /** Server clamp for pageSize (D1_SAFE_ID_CHUNK_SIZE in conversation-queries.ts) */
 export const LIST_MAX_PAGE_SIZE = 90
 
+/** The one place filters become query parameters; every list fetch must use it */
+export function buildListParams(f: ConversationFilters): ConversationListParams {
+  const params: ConversationListParams = {}
+  if (f.scope) { params.scope = f.scope }
+  if (f.awaiting) { params.awaiting = f.awaiting }
+  if (f.status) { params.status = f.status }
+  if (f.platform) { params.platform = f.platform }
+  if (f.teamId) { params.teamId = f.teamId }
+  if (f.unassigned) { params.unassigned = true }
+  if (f.search) { params.search = f.search }
+  if (f.tagIds && f.tagIds.length > 0) { params.tagIds = f.tagIds }
+  if (f.customerName) { params.customerName = f.customerName }
+  if (f.updatedAfter) { params.updatedAfter = f.updatedAfter }
+  if (f.updatedBefore) { params.updatedBefore = f.updatedBefore }
+  return params
+}
+
 /** Identifies the server list the rows belong to; a different key starts again at page 1 */
 export function listKeyOf(filters: ConversationFilters, userId?: string): string {
-  const entries = Object.entries(filters)
-    .filter(([name, value]) => name !== 'lastMessageSearch' && value !== undefined && value !== '' &&
-      !(Array.isArray(value) && value.length === 0))
-    .sort(([a], [b]) => a.localeCompare(b))
-  return JSON.stringify([userId, entries])
+  return JSON.stringify([userId, buildListParams(filters)])
 }
 
 /** False for rows the current scope no longer lists (closed or reopened since they were loaded) */

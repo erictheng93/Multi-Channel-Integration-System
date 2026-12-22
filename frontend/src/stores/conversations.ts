@@ -17,7 +17,7 @@ import { createRealtimeHandler } from './conversations/realtimeHandler'
 import { createAssignmentActions } from './conversations/assignmentActions'
 import { createBackgroundSync } from './conversations/backgroundSync'
 import { createCacheStrategy } from './conversations/cacheStrategy'
-import { createListWindow, LIST_PAGE_SIZE } from './conversations/listMerge'
+import { buildListParams, createListWindow, LIST_PAGE_SIZE } from './conversations/listMerge'
 import { createLogger } from '@/utils/logger'
 
 const frontendLogger = createLogger('conversations')
@@ -460,23 +460,10 @@ export const useConversationsStore = defineStore('conversations', () => {
     loadError.value = null
 
     try {
-      const cleanFilters: Record<string, unknown> = {}
-      if (filters.value.scope) { cleanFilters.scope = filters.value.scope }
-      if (filters.value.awaiting) { cleanFilters.awaiting = filters.value.awaiting }
-      if (filters.value.status) { cleanFilters.status = filters.value.status }
-      if (filters.value.platform) { cleanFilters.platform = filters.value.platform }
-      if (filters.value.teamId) { cleanFilters.teamId = filters.value.teamId }
-      if (filters.value.unassigned) { cleanFilters.unassigned = true }
-      if (filters.value.search) { cleanFilters.search = filters.value.search }
-      if (filters.value.tagIds && filters.value.tagIds.length > 0) { cleanFilters.tagIds = filters.value.tagIds }
-      if (filters.value.customerName) { cleanFilters.customerName = filters.value.customerName }
-      if (filters.value.updatedAfter) { cleanFilters.updatedAfter = filters.value.updatedAfter }
-      if (filters.value.updatedBefore) { cleanFilters.updatedBefore = filters.value.updatedBefore }
-
       const response = await conversationApi.list({
         page,
         pageSize,
-        ...cleanFilters
+        ...buildListParams(requested)
       })
 
       if (seq !== fetchSeq) { return }
