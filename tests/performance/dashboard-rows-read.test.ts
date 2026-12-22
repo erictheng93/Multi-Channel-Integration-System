@@ -125,7 +125,6 @@ describe.skipIf(!enabled)('dashboard rows_read, before vs after (local D1 engine
         content TEXT NOT NULL DEFAULT '', message_type TEXT NOT NULL DEFAULT 'text', metadata TEXT,
         is_recalled INTEGER DEFAULT 0, is_sent INTEGER DEFAULT 1, delivery_status TEXT DEFAULT 'delivered',
         deleted_at TEXT, created_at TEXT NOT NULL)`,
-      'CREATE INDEX idx_messages_created_at ON messages(created_at)',
       'CREATE INDEX idx_messages_sender_type_created_at ON messages(sender_type, created_at)',
       'CREATE INDEX idx_messages_conv_sender_deleted_created ON messages(conversation_id, sender_type, deleted_at, created_at)',
       'CREATE INDEX idx_conversations_status ON conversations(status)',
