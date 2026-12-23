@@ -11,7 +11,6 @@ export { useMessageAttachment, type FileAttachment, type MessageAttachmentProps 
 export { useMessageActions, type MessageActionEmitters, type MessageActionsProps } from './useMessageActions'
 export { useMessageSticker, type StickerMetadata, type MessageStickerProps } from './useMessageSticker'
 export { useMessageContent, type MessageContentProps, type MessageType } from './useMessageContent'
-export { useMessageBubble, type MessageBubbleProps } from './useMessageBubble'
 export { useRecallCountdown, type RecallCountdown } from './useRecallCountdown'
 export {
   useVideoPlayer,

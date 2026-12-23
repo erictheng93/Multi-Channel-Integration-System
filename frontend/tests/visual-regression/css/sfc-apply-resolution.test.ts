@@ -28,10 +28,7 @@ import { fromRepoRelative } from './helpers/repo-files'
  * into asserting nothing.
  */
 const EXPECTED_SFCS = [
-  'src/components/conversation/QuickAssignActions.vue',
-  'src/components/conversation/TypingIndicator.vue',
   'src/components/team/qr-section/TeamQRSection.vue',
-  'src/components/ui/SkeletonLoader.vue',
 ]
 
 let discovered: SfcStyleSource[]
@@ -51,9 +48,9 @@ describe('SFC @apply discovery', () => {
   it('accounts for every @apply call site', () => {
     const total = discovered.reduce((sum, entry) => sum + entry.applyCount, 0)
     // The UI redesign moved ConversationFilters, TeamCard and TeamMemberCard to --ui-* tokens (no @apply);
-    // 49 call sites remain. The floor only guards against this degrading into asserting nothing — the exact
+    // deleting unused components left 3 call sites. The floor only guards against this degrading into asserting nothing — the exact
     // file list above is what catches a component gaining or losing @apply.
-    expect(total).toBeGreaterThanOrEqual(40)
+    expect(total).toBeGreaterThanOrEqual(1)
   })
 })
 

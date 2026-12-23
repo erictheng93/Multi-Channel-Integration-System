@@ -14,9 +14,6 @@ vi.mock('@/components/ui/AppLayout.vue', () => ({
 vi.mock('@/components/ui/UiPageHead.vue', () => ({
   default: { name: 'UiPageHead', template: '<div><slot name="actions" /></div>' }
 }))
-vi.mock('@/components/lead/RingLead.vue', () => ({
-  default: { name: 'RingLead', template: '<div />' }
-}))
 vi.mock('@/api', () => ({
   apiClient: {
     get: vi.fn().mockResolvedValue({

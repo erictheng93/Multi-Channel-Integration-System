@@ -21,14 +21,6 @@ vi.mock('@/composables/useToast', () => ({
   })
 }))
 
-vi.mock('@/composables/useWebSocket', () => ({
-  useWebSocket: () => ({
-    isConnected: { value: true },
-    setEventCallbacks: vi.fn(),
-    clearEventCallbacks: vi.fn()
-  })
-}))
-
 vi.mock('@/api/notifications', () => ({
   notificationApi: {
     list: vi.fn().mockResolvedValue({

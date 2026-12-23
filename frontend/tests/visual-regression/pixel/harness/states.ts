@@ -24,14 +24,9 @@ import type { VrtStateId } from '../state-ids'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 import PlatformBadge from '@/components/ui/PlatformBadge.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
-import SkeletonLoader from '@/components/ui/SkeletonLoader.vue'
-import PrimaryActionButton from '@/components/ui/PrimaryActionButton.vue'
-import TypingIndicator from '@/components/conversation/TypingIndicator.vue'
-import QuickAssignActions from '@/components/conversation/QuickAssignActions.vue'
 import ConversationFilters from '@/components/conversation-list/ConversationFilters.vue'
 import TeamCard from '@/components/team/TeamCard.vue'
 import TeamMemberCard from '@/components/team/TeamMemberCard.vue'
-import { UserPlusIcon } from '@/components/icons'
 
 // --- harness-only fixtures --------------------------------------------------
 import ButtonMatrix from './fixtures/ButtonMatrix.vue'
@@ -39,8 +34,6 @@ import CssLayerMatrix from './fixtures/CssLayerMatrix.vue'
 import VariantRow from './fixtures/VariantRow.vue'
 
 import {
-  MOCK_CONVERSATION_ASSIGNED,
-  MOCK_CONVERSATION_UNASSIGNED,
   MOCK_FILTERS_ACTIVE,
   MOCK_FILTERS_EMPTY,
   MOCK_MEMBER_ADMIN,
@@ -245,91 +238,6 @@ export const VRT_RENDERERS: Record<VrtStateId, VrtStateRender> = {
       size: 'large',
       actionText: '清除篩選',
     },
-    width: 560,
-    surface: 'white',
-  },
-
-  // -------------------------------------------------------------- ui: skeletons
-  // `count` is kept small so the stage stays inside one viewport height, which
-  // is what lets Playwright capture the element in a single pass.
-  'skeleton-loader-list': {
-    component: SkeletonLoader,
-    props: { count: 4, variant: 'list' },
-    width: 560,
-  },
-  'skeleton-loader-grid': {
-    component: SkeletonLoader,
-    props: { count: 2, variant: 'grid' },
-    width: 560,
-  },
-
-  // ----------------------------------------------------------- ui: action button
-  'primary-action-button-default': {
-    component: PrimaryActionButton,
-    props: { text: '新增團隊', icon: UserPlusIcon },
-    width: 380,
-    surface: 'white',
-  },
-  'primary-action-button-loading': {
-    component: PrimaryActionButton,
-    props: { text: '新增團隊', icon: UserPlusIcon, loading: true, loadingText: '建立中...' },
-    width: 380,
-    surface: 'white',
-  },
-
-  // ------------------------------------------------------- conversation: typing
-  'typing-indicator-single': {
-    component: TypingIndicator,
-    props: { typingUsers: ['Ada Lin'] },
-    width: 360,
-    surface: 'white',
-  },
-  'typing-indicator-two': {
-    component: TypingIndicator,
-    props: { typingUsers: ['Ada Lin', 'Bruno Tsai'] },
-    width: 360,
-    surface: 'white',
-  },
-  'typing-indicator-overflow': {
-    component: TypingIndicator,
-    props: {
-      typingUsers: ['Ada Lin', 'Bruno Tsai', 'Chloe Wu', 'Dylan Ho', 'Elena Kao'],
-      maxUsersShown: 2,
-    },
-    width: 360,
-    surface: 'white',
-  },
-  'typing-indicator-compact': {
-    component: TypingIndicator,
-    props: { typingUsers: ['Ada Lin', 'Bruno Tsai'], compact: true },
-    width: 360,
-    surface: 'white',
-  },
-  // Empty list => `.typing-indicator` stays at opacity 0. The screenshot is an
-  // empty stage on purpose: it locks in that the indicator stays invisible.
-  'typing-indicator-idle': {
-    component: TypingIndicator,
-    props: { typingUsers: [] },
-    width: 360,
-    surface: 'white',
-  },
-
-  // ------------------------------------------------------- conversation: assign
-  'quick-assign-actions-default': {
-    component: QuickAssignActions,
-    props: { conversation: MOCK_CONVERSATION_UNASSIGNED },
-    width: 560,
-    surface: 'white',
-  },
-  'quick-assign-actions-compact': {
-    component: QuickAssignActions,
-    props: { conversation: MOCK_CONVERSATION_UNASSIGNED, compactMode: true },
-    width: 560,
-    surface: 'white',
-  },
-  'quick-assign-actions-assigned': {
-    component: QuickAssignActions,
-    props: { conversation: MOCK_CONVERSATION_ASSIGNED },
     width: 560,
     surface: 'white',
   },

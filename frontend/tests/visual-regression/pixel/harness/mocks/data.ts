@@ -10,7 +10,7 @@
  * ============================================================================
  */
 
-import type { Agent, Conversation, ConversationFilters, Team, TeamMember } from '@/types'
+import type { Agent, ConversationFilters, Team, TeamMember } from '@/types'
 import { FROZEN_NOW_MS } from '../determinism'
 
 /** ISO form of the frozen instant, for fields typed as strings. */
@@ -32,11 +32,6 @@ export const MOCK_AVATAR_DATA_URI =
 
 /**
  * Signed-in agent seeded into the auth store.
- *
- * `role: 'admin'` is deliberate: `PermissionService` grants admins
- * ASSIGN_CONVERSATIONS + VIEW_TEAM_MEMBERS, which is what makes both
- * QuickAssignActions buttons render. An 'agent' role would silently collapse
- * that component to an empty box.
  */
 export const MOCK_AGENT: Agent = {
   id: 'agent-0001',
@@ -51,35 +46,6 @@ export const MOCK_AGENT: Agent = {
   isOnline: true,
   createdAt: FROZEN_NOW_MS,
   lastActive: FROZEN_NOW_MS,
-}
-
-/**
- * Unassigned conversation. `assignedTeamId` is absent so
- * QuickAssignActions renders the "assign to me" affordance.
- */
-export const MOCK_CONVERSATION_UNASSIGNED: Conversation = {
-  id: 'conv-0001',
-  userId: 'user-0001',
-  status: 'pending',
-  platform: 'line',
-  lastMessageAt: FROZEN_NOW_MS,
-  unreadCount: 3,
-  createdAt: FROZEN_NOW_MS,
-  updatedAt: FROZEN_NOW_MS,
-}
-
-/** Conversation already routed to a team, to pin the green assigned pill. */
-export const MOCK_CONVERSATION_ASSIGNED: Conversation = {
-  id: 'conv-0002',
-  userId: 'user-0002',
-  status: 'in-progress',
-  platform: 'facebook',
-  assignedTeamId: 9,
-  assignedTeam: { id: 9, name: '第一線客服組' },
-  lastMessageAt: FROZEN_NOW_MS,
-  unreadCount: 0,
-  createdAt: FROZEN_NOW_MS,
-  updatedAt: FROZEN_NOW_MS,
 }
 
 export const MOCK_TEAM_ACTIVE: Team = {

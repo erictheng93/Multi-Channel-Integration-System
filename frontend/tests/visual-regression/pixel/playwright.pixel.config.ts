@@ -161,8 +161,7 @@ export default defineConfig({
     hasTouch: false,
 
     // --- media / preference queries ----------------------------------------
-    // style.css, SkeletonLoader.vue and TypingIndicator.vue all carry
-    // `prefers-color-scheme: dark` blocks; style.css also has a
+    // style.css carries a `prefers-color-scheme: dark` block, a
     // `prefers-reduced-motion: reduce` block that rewrites animation durations
     // and a `prefers-contrast: high` block that adds 2px borders. All three are
     // pinned to the values a default desktop user has, so the baselines
