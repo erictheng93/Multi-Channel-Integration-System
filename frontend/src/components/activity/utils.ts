@@ -89,6 +89,7 @@ const ACTION_ICON_MAP: Record<string, ActionIconStyle> = {
     colorClass: 'text-[var(--ui-accent)]',
     icon: LoginIcon,
   },
+  'user_login_failed': { bgClass: 'bg-[var(--ui-red-soft)]', colorClass: 'text-[var(--ui-red-ink)]', icon: LoginIcon },
   'user_logout': {
     bgClass: 'bg-[var(--ui-accent-soft)]',
     colorClass: 'text-[var(--ui-accent)]',
@@ -277,6 +278,9 @@ const FIELD_LABELS: Record<string, string> = {
   totalRecipients: '收件人數',
   sentCount: '已發送',
   failedCount: '發送失敗',
+  failureCount: '失敗次數',
+  source: '來源',
+  lastAttemptAt: '最後一次嘗試',
   skippedCount: '略過',
   imageCount: '圖片數',
   errorCode: '錯誤代碼',
@@ -444,7 +448,9 @@ function formatRecordedDetails(details: Record<string, unknown>): DetailEntry[] 
     // Skip changes array (already handled) and updatedFields
     if (k === 'changes' || k === 'updatedFields') {continue}
 
-    const stringValue = typeof v === 'object' ? JSON.stringify(v) : String(v)
+    const stringValue = k === 'lastAttemptAt'
+      ? new Date(String(v)).toLocaleString('zh-TW', { hour12: false })
+      : typeof v === 'object' ? JSON.stringify(v) : String(v)
     entries.push({
       key: humanizeKey(k),
       value: truncateValue(stringValue),
@@ -487,6 +493,7 @@ function truncateId(resourceId: string): string {
 const ACTION_TEMPLATES: Record<string, DescriptionResolver> = {
   // User
   user_login: () => d('登入系統'),
+  user_login_failed: (det) => withName('登入失敗', name(det, 'targetName')),
   user_logout: () => d('登出系統'),
   user_create: (det, rid) => `建立用戶${name(det, 'targetName') ? ` ${  name(det, 'targetName')}` : (rid ? ` #${  truncateId(rid)}` : '')}`,
   user_update: (det, rid) => det['event'] === 'password_reset'
@@ -557,7 +564,6 @@ const ACTION_TEMPLATES: Record<string, DescriptionResolver> = {
   message_recall: () => d('撤回訊息'),
   message_update: () => d('編輯訊息'),
   message_forward: () => d('轉發訊息'),
-  message_received: () => d('收到訊息'),
 
   // Customer
   customer_create: (det) => {
@@ -658,8 +664,8 @@ const ACTION_LABEL_MAP: Record<string, string> = {
   message_recall: '撤回訊息',
   message_update: '編輯訊息',
   message_forward: '轉發訊息',
-  message_received: '收到訊息',
   user_login: '用戶登入',
+  user_login_failed: '登入失敗',
   user_logout: '用戶登出',
   user_create: '建立用戶',
   user_update: '更新用戶',

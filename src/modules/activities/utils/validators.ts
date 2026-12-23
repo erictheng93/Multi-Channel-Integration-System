@@ -1,6 +1,7 @@
 // Activities Module - Validation Utilities
 // 活動模組 - 驗證工具
 
+import { SYSTEM_AGENT_ID } from '@/constants/system-agent'
 import { ACTIVITY_ACTIONS, ActivityAction } from '@modules/activities/constants/actions'
 import { RESOURCE_TYPES, ResourceType } from '@modules/activities/constants/resources'
 import { CreateActivityRequest, ActivityQueryParams } from '@modules/activities/types/interfaces'
@@ -58,7 +59,9 @@ export class ActivityValidator {
 
     // SECURITY: Check user role format (2-tier system)
     const validRoles = ['admin', 'agent']
-    if (request.userRole && !validRoles.includes(request.userRole)) {
+    // 'system' is for the built-in actor only (webhooks, scheduled jobs)
+    const isSystemEntry = request.userRole === 'system' && request.userId === SYSTEM_AGENT_ID
+    if (request.userRole && !isSystemEntry && !validRoles.includes(request.userRole)) {
       errors.push({
         field: 'userRole',
         message: `Invalid user role. Must be one of: ${validRoles.join(', ')}`,

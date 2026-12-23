@@ -35,11 +35,17 @@
 | 系統設定 | `settings_update` | `changes`，只列真正改變的設定 |
 | 客戶貼標 | `tag_assign` | `changes`、`previousTagIds` |
 | 刪除檔案 | `file_delete` | `filename` |
+| 登入失敗 | `user_login_failed` | `targetName`、`reason`、`failureCount`、`lastAttemptAt` |
+| 客戶加入 / 封鎖 LINE | `customer_followed` / `customer_unfollowed` | `customerName`、`teamName`、`source` |
 | 手動備份 / 下載備份 | `system_backup` / `system_backup_download` | `key`、`size` |
 
 `changes` 是 `{ field, old?, new? }` 陣列，用 `utils/diff-changes.ts` 產生，詳細面板會顯示成「舊值 → 新值」。
 **絕對不要把憑證傳進 `diffChanges`**，它會原樣存下。操作者資訊用 `utils/activity-meta.ts` 的 `activityMeta(c)`。
 這些紀錄大多可以還原，見文末；沒有實際改變任何東西的儲存不會留下紀錄。
+
+**登入失敗**不用登入就能觸發，所以有上限：同一帳號、同一 IP 每 15 分鐘只有一筆，重複的只累加 `failureCount`。
+帳號不存在時不記下輸入的內容（可能是誤打的密碼），且每 15 分鐘最多 50 筆。被限流擋下的嘗試不會計入。
+webhook 與排程寫入的紀錄操作者是 `system`；收到的訊息不記，`messages` 表已經有了。
 
 ### 不能還原的操作
 

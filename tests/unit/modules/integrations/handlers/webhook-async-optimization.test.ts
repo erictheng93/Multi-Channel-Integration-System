@@ -2,7 +2,7 @@
  * Webhook inbound pipeline: what runs inline and what is handed to `defer` (waitUntil).
  *
  * - Auto-reply stays inline: the LINE replyToken expires, so it must run before the handler returns.
- * - The WebSocket broadcast and activity log are deferred: a slow broadcast never holds the webhook.
+ * - The WebSocket broadcast is deferred: a slow broadcast never holds the webhook.
  * - LINE media goes to LINE_MESSAGE_QUEUE (one queue message per file), never inline.
  * - Facebook media is downloaded in a deferred task.
  * - Redelivered platform messages skip the whole pipeline.
@@ -145,7 +145,7 @@ describe('webhook inbound pipeline', () => {
 
       await expect(processLineMessage(createEnv() as never, lineEvent(), defer)).resolves.toBeUndefined();
 
-      expect(defer).toHaveBeenCalledTimes(2); // broadcast + activity log
+      expect(defer).toHaveBeenCalledTimes(1); // broadcast
       expect(mockBroadcastNewMessage).toHaveBeenCalledWith(expect.objectContaining({
         conversationId: 'conv-1',
         source: 'webhook',
@@ -154,17 +154,13 @@ describe('webhook inbound pipeline', () => {
       }));
     });
 
-    it('logs the inbound message through a deferred task', async () => {
+    it('writes no activity per message: the messages table already has it', async () => {
       const { defer, settle } = collectDeferred();
 
       await processLineMessage(createEnv() as never, lineEvent(), defer);
       await settle();
 
-      expect(mockLogActivity).toHaveBeenCalledWith(expect.objectContaining({
-        action: 'message_received',
-        resourceId: 'conv-1',
-        details: expect.objectContaining({ platform: 'line', messageId: 'msg-1' }),
-      }));
+      expect(mockLogActivity).not.toHaveBeenCalled();
     });
 
     it('runs auto-reply inline with the replyToken, before the deferred broadcast starts', async () => {
@@ -248,13 +244,13 @@ describe('webhook inbound pipeline', () => {
   });
 
   describe('Facebook processFacebookMessage', () => {
-    it('defers the broadcast and the activity log, and processes no media for text', async () => {
+    it('defers the broadcast, and processes no media for text', async () => {
       mockBroadcastNewMessage.mockReturnValue(new Promise(() => {}));
       const { defer } = collectDeferred();
 
       await expect(processFacebookMessage(createEnv() as never, fbMessaging(), defer)).resolves.toBeUndefined();
 
-      expect(defer).toHaveBeenCalledTimes(2);
+      expect(defer).toHaveBeenCalledTimes(1);
       expect(mockSaveMessage).toHaveBeenCalledWith(
         expect.anything(), 'conv-1', 2, 'hello from facebook', 'text', 'mid-fb-1', 'Test FB User', null, 'facebook', expect.any(Object)
       );
@@ -270,7 +266,7 @@ describe('webhook inbound pipeline', () => {
       const messaging = fbMessaging({ mid: 'mid-fb-img-1', attachments: [{ type: 'image', payload: { url: 'https://example.com/image.jpg' } }] });
 
       await processFacebookMessage(createEnv() as never, messaging, defer);
-      expect(defer).toHaveBeenCalledTimes(3); // broadcast + media + activity log
+      expect(defer).toHaveBeenCalledTimes(2); // broadcast + media
       await settle();
 
       expect(mockProcessFacebookMedia).toHaveBeenCalledWith(

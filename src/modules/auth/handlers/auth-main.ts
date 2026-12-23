@@ -16,8 +16,9 @@ import {
   jwtAuth,
   parseCookieHeader,
 } from '@/middleware/auth';
-import { loginRateLimiter, loginAccountCeiling, rememberLoginIp, authRateLimiter } from '@/middleware/rate-limiter';
+import { getClientIP, loginRateLimiter, loginAccountCeiling, rememberLoginIp, authRateLimiter } from '@/middleware/rate-limiter';
 import { ActivityCapture, ActivityService, ACTIVITY_ACTIONS, RESOURCE_TYPES } from '@modules/activities';
+import { logLoginFailure } from '../services/login-failure-log';
 import { createDbClient } from '@/db/drizzle-factory';
 import { withD1Retry } from '@/utils/db-retry';
 import { agents, agentTeams, teams as teamsTable } from '@/db/schema';
@@ -270,6 +271,15 @@ authHandler.post('/login', loginRateLimiter, loginAccountCeiling, async (c) => {
     // flows, not through the login response.
     if (accountStatus !== 'success') {
       authLogger.info('Authentication failed', { reason: accountStatus });
+      const logged = logLoginFailure(c.env.DB, {
+        email: cleanEmail, status: accountStatus, ip: getClientIP(c), userAgent: c.req.header('User-Agent')
+      });
+      // After the response, so its timing says nothing about the account
+      try {
+        c.executionCtx.waitUntil(logged);
+      } catch {
+        await logged; // no execution context outside the Workers runtime
+      }
       return unauthorizedResponse(c, 'Invalid email or password');
     }
 

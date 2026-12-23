@@ -95,13 +95,13 @@
           <option value="message_forward">
             轉發訊息
           </option>
-          <option value="message_received">
-            收到訊息
-          </option>
         </optgroup>
         <optgroup label="用戶">
           <option value="user_login">
             用戶登入
+          </option>
+          <option value="user_login_failed">
+            登入失敗
           </option>
           <option value="user_logout">
             用戶登出

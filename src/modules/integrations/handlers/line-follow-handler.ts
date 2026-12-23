@@ -399,10 +399,10 @@ export async function processLineFollowEvent(env: Bindings, event: LineEvent) {
         details: {
           platform: 'line',
           platformUserId: userId,
-          displayName,
+          customerName: displayName,
           assignedTeamId,
-          source: qrCodeToken ? 'qr_code' : 'direct',
-          timestamp
+          teamName: teamInfo?.name,
+          source: qrCodeToken ? 'qr_code' : 'direct'
         }
       });
       log.debug('Activity logged');
@@ -603,8 +603,7 @@ export async function processLineUnfollowEvent(env: Bindings, event: LineEvent) 
         details: {
           platform: 'line',
           platformUserId: userId,
-          displayName: existingCustomer.displayName,
-          timestamp
+          customerName: existingCustomer.displayName
         }
       });
       log.debug('Activity logged');

@@ -3,7 +3,6 @@
 // Contains: processFacebookMessage
 
 import type { Bindings, FacebookMessaging, FacebookMediaData } from '@/types';
-import { ActivityService } from '@modules/activities';
 import { WebSocketBroadcastService } from '@/services/websocket-broadcast-service';
 import { createContextLogger } from '@/utils/logger';
 
@@ -207,30 +206,7 @@ export async function processFacebookMessage(env: Bindings, messaging: FacebookM
       })());
     }
 
-    // E. Activity logging
-    defer((async () => {
-      try {
-        const activityService = new ActivityService(env.DB);
-        await activityService.logActivity({
-          userId: 'system',
-          userName: 'Webhook Handler',
-          userRole: 'system',
-          action: 'message_received',
-          resourceType: 'conversation',
-          resourceId: String(convId),
-          details: {
-            conversationId: convId,
-            customerId,
-            platform: 'facebook',
-            messageType: messageType,
-            messageId: messageId,
-            content: messageContent.substring(0, 100)
-          }
-        });
-      } catch (err) {
-        log.warn('Facebook Webhook: Deferred activity logging failed', { error: err instanceof Error ? err.message : String(err) });
-      }
-    })());
+    // E. No activity entry per message: the messages table already has it
 
     // F. Notifications: no per-message "new conversation" notification. It used to fire for every
     // message of a team-assigned conversation (never for a new one, which has no team yet), costing

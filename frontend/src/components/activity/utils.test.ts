@@ -121,6 +121,14 @@ describe('getActionIconStyle', () => {
 // ─── formatActivityDetails ────────────────────────────────────────────────────
 
 describe('formatActivityDetails', () => {
+  it('shows the last failed sign-in in local time', () => {
+    const at = '2026-12-24T01:14:00.000Z'
+    expect(formatActivityDetails({ targetName: 'Amy', failureCount: 2, lastAttemptAt: at }, 'user_login_failed')).toEqual([
+      { key: '失敗次數', value: '2', type: 'default' },
+      { key: '最後一次嘗試', value: new Date(at).toLocaleString('zh-TW', { hour12: false }), type: 'default' }
+    ])
+  })
+
   // Null/undefined handling
   it('returns [] for null details', () => {
     expect(formatActivityDetails(null, 'user_login')).toEqual([])
@@ -433,6 +441,7 @@ describe('admin operations', () => {
     ['auto_reply_rule_delete', { ruleName: 'Hours' }, '刪除自動回覆規則 Hours'],
     ['auto_reply_schedule_update', { teamId: 1 }, '更新營業時間'],
     ['file_delete', { filename: 'quote.pdf' }, '刪除檔案 quote.pdf'],
+    ['user_login_failed', { targetName: 'Amy' }, '登入失敗 Amy'],
     ['system_backup_download', { key: 'daily/db.sql.gz' }, '下載備份 daily/db.sql.gz'],
   ])('%s reads as a sentence', (action, details, expected) => {
     expect(getActivityDescription(makeActivity({ action, details }))).toBe(expected)

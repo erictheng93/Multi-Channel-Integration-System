@@ -16,6 +16,7 @@ export const ACTIVITY_ACTIONS = {
 
   // 用戶管理 (User Management)
   USER_LOGIN: 'user_login',
+  USER_LOGIN_FAILED: 'user_login_failed',
   USER_LOGOUT: 'user_logout',
   USER_CREATE: 'user_create',
   USER_UPDATE: 'user_update',
@@ -59,7 +60,6 @@ export const ACTIVITY_ACTIONS = {
   // 客戶互動 (Customer Interactions - Webhook)
   CUSTOMER_FOLLOWED: 'customer_followed',
   CUSTOMER_UNFOLLOWED: 'customer_unfollowed',
-  MESSAGE_RECEIVED: 'message_received',
 
   // 標籤管理 (Tag Management)
   TAG_CREATE: 'tag_create',
