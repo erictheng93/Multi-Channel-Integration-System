@@ -14,6 +14,8 @@ const existingAttachment = {
 const mockExistingGet = vi.fn();
 const mockInsertValues = vi.fn().mockResolvedValue({ success: true });
 const mockProcessLineMediaMessage = vi.fn();
+const mockProcessFacebookMediaMessage = vi.fn();
+const mockUpdateSet = vi.fn(() => ({ where: vi.fn() }));
 
 vi.mock('@/db/drizzle-factory', () => ({
   createDbClient: vi.fn(() => ({
@@ -27,11 +29,15 @@ vi.mock('@/db/drizzle-factory', () => ({
     insert: vi.fn(() => ({
       values: mockInsertValues,
     })),
+    update: vi.fn(() => ({
+      set: mockUpdateSet,
+    })),
   })),
 }));
 
 vi.mock('@/utils/file-storage', () => ({
   processLineMediaMessage: mockProcessLineMediaMessage,
+  processFacebookMediaMessage: mockProcessFacebookMediaMessage,
 }));
 
 vi.mock('@/utils/timestamp', () => ({
@@ -55,9 +61,11 @@ vi.mock('@/db/schema', () => ({
   fileAttachments: {
     messageId: 'message_id',
   },
+  messages: { id: 'id', content: 'content' },
 }));
 
-import { processLineMedia } from '@/modules/integrations/services/webhook-media-service';
+import { processFacebookMedia, processLineMedia } from '@/modules/integrations/services/webhook-media-service';
+import { InboundMediaTooLargeError } from '@/utils/inbound-media-errors';
 
 describe('processLineMedia', () => {
   beforeEach(() => {
@@ -93,10 +101,40 @@ describe('processLineMedia', () => {
     expect(result).toEqual([expect.objectContaining({ id: 'new-att-1', messageId: 'msg-1' })]);
   });
 
+  it('notes on the message that a too-large file was not archived, and does not ask for a retry', async () => {
+    mockExistingGet.mockResolvedValueOnce(null).mockResolvedValueOnce({ content: '[影片]' });
+    mockProcessLineMediaMessage.mockRejectedValue(new InboundMediaTooLargeError(200 * 1024 * 1024));
+
+    await expect(processLineMedia({ DB: {} } as any, 'msg-1', 'line-msg-1', 'video')).resolves.toBeNull();
+    expect(mockUpdateSet).toHaveBeenCalledWith({ content: '檔案超過 200 MB，未封存 [影片]' });
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
   it('returns no attachment and writes no row when the download fails', async () => {
     mockProcessLineMediaMessage.mockResolvedValue(null);
 
     await expect(processLineMedia({ DB: {} } as any, 'msg-1', 'line-msg-1', 'image')).resolves.toEqual([]);
     expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+});
+
+describe('processFacebookMedia', () => {
+  it('stores the R2 key and our own copy, not the expiring Facebook URL', async () => {
+    mockProcessFacebookMediaMessage.mockResolvedValue({
+      id: 'fb-att-1',
+      filename: 'a.jpg',
+      mimeType: 'image/jpeg',
+      size: 10,
+      url: 'https://files.example.com/media/facebook/2026/12/fb-att-1.jpg',
+      r2Key: 'media/facebook/2026/12/fb-att-1.jpg',
+      originalUrl: 'https://cdn.fbsbx.example/expiring',
+    });
+
+    await processFacebookMedia({ DB: {} } as any, 'msg-1', 'https://cdn.fbsbx.example/expiring', 'image', 'mid-1');
+
+    expect(mockInsertValues).toHaveBeenLastCalledWith(expect.objectContaining({
+      r2Key: 'media/facebook/2026/12/fb-att-1.jpg',
+      fileUrl: 'https://files.example.com/media/facebook/2026/12/fb-att-1.jpg',
+    }));
   });
 });

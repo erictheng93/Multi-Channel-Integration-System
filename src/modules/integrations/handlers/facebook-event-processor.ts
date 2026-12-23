@@ -9,6 +9,7 @@ import { createContextLogger } from '@/utils/logger';
 
 import { findOrCreateConversation, isDuplicateMessage, notifyNewConversation, saveMessage } from '../services/webhook-conversation-service';
 import { processFacebookMedia } from '../services/webhook-media-service';
+import { announceMediaStored } from '../services/media-update-notifier';
 import { nowMs } from '@/utils/timestamp';
 import { findOrCreateCustomer, triggerBackgroundSyncIfNeeded } from '../services/webhook-customer-service';
 import type { DeferFn } from './webhook';
@@ -21,6 +22,8 @@ function logSecurely(platform: string, userId: string, messageLength: number) {
 }
 
 // 處理 Facebook 訊息
+const STORED_ATTACHMENT_TYPES = new Set(['image', 'video', 'audio', 'file']);
+
 export async function processFacebookMessage(env: Bindings, messaging: FacebookMessaging, defer: DeferFn = () => {}) {
   const userId = messaging.sender.id;
   const message = messaging.message;
@@ -105,7 +108,7 @@ export async function processFacebookMessage(env: Bindings, messaging: FacebookM
           messageContent = `[${attachment.type}]`;
           messageType = attachment.type;
           mediaData = {
-            url: attachment.payload.url || '',
+            url: attachment.payload?.url || '',
             type: attachment.type
           };
           break;
@@ -118,8 +121,8 @@ export async function processFacebookMessage(env: Bindings, messaging: FacebookM
     const user = await findOrCreateCustomer(env, userId, 'facebook');
 
     if (!user) {
-      log.error('Facebook Webhook: Failed to find or create user');
-      return;
+      // Throw, as LINE does: the webhook answers 500 and Facebook redelivers
+      throw new Error('Failed to find or create Facebook user');
     }
 
     // Trigger background profile sync if stale (fire-and-forget with retry)
@@ -186,21 +189,22 @@ export async function processFacebookMessage(env: Bindings, messaging: FacebookM
     })());
 
     // B+C. Media processing + follow-up message_updated broadcast
-    if (mediaData && mediaData.url && messageType !== 'location') {
-      const fbMediaUrl = mediaData.url;
-      const fbMediaTitle = mediaData.title;
+    // Every file of the message; a redelivery that lost the insert race leaves them to the winner.
+    // Only types Facebook hosts itself: a shared link (fallback, template) carries a URL chosen by the sender.
+    const files = (message.attachments ?? []).filter(a => STORED_ATTACHMENT_TYPES.has(a.type) && a.payload?.url);
+    if (files.length > 0 && !saved.duplicate) {
       const fbMid = message.mid || messageId;
       defer((async () => {
         try {
-          await processFacebookMedia(env, messageId, fbMediaUrl, messageType, fbMid, fbMediaTitle);
-          const broadcastService = new WebSocketBroadcastService(env);
-          await broadcastService.broadcastMessageEvent({
-            type: 'message_updated',
-            conversationId: convId,
-            messageId,
-            data: { mediaProcessed: true },
-            priority: 'high'
-          });
+          const stored: unknown[] = [];
+          for (const [index, file] of files.entries()) {
+            const suffix = index > 0 ? `_${index}` : '';
+            const row = await processFacebookMedia(env, messageId, file.payload.url || '', file.type, `${fbMid}${suffix}`, file.payload.title);
+            if (row) {stored.push(row);}
+          }
+          if (stored.length > 0) {
+            await announceMediaStored(env, new WebSocketBroadcastService(env), convId, messageId, stored);
+          }
         } catch (err) {
           log.warn('Facebook Webhook: Deferred media processing failed', { error: err instanceof Error ? err.message : String(err) });
         }
