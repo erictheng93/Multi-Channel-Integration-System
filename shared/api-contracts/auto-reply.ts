@@ -1,4 +1,4 @@
-import { defineApiContract } from './core'
+import { defineApiContract, pathSegment } from './core'
 
 export type TriggerType = 'welcome' | 'keyword' | 'off_hours' | 'fallback'
 export type ConditionType = 'exact' | 'contains' | 'regex' | 'message_type'
@@ -208,12 +208,12 @@ export const autoReplyContracts = {
 
   updateRule: defineApiContract<{ id: number }, UpdateRuleRequest, AutoReplyRule>({
     method: 'PUT',
-    path: ({ id }) => `/auto-reply/rules/${id}`
+    path: ({ id }) => `/auto-reply/rules/${pathSegment(id)}`
   }),
 
   deleteRule: defineApiContract<{ id: number }, void, void>({
     method: 'DELETE',
-    path: ({ id }) => `/auto-reply/rules/${id}`
+    path: ({ id }) => `/auto-reply/rules/${pathSegment(id)}`
   }),
 
   getSchedules: defineApiContract<AutoReplyScheduleParams | undefined, void, AutoReplySchedule[]>({

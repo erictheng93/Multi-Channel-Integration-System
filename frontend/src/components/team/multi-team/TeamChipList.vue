@@ -304,7 +304,7 @@ const getChipIcon = (team: AgentTeamMembership): string => {
 
 .empty-state-hint {
   font-size: 0.8125rem;
-  color: #94a3b8;
+  color: var(--ui-muted);
 }
 
 /* Transition Animations */

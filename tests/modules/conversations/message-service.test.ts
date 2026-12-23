@@ -133,11 +133,6 @@ vi.mock('@modules/conversations/services/message-delivery-service', () => ({
   })
 }));
 
-// Mock LINE integration service (imported by message-service but not actively used in these tests)
-vi.mock('@modules/integrations/services/line-integration-service', () => ({
-  LineIntegrationService: vi.fn()
-}));
-
 // ── Chainable Mock DB ────────────────────────────────────────────────────────
 
 function createMockDb() {

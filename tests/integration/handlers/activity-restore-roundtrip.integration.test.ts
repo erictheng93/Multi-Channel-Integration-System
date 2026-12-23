@@ -91,6 +91,7 @@ const { default: teamMembers } = await import('@/modules/teams/handlers/team-mem
 const { default: teams } = await import('@/modules/teams/handlers/team-crud')
 const { tagHandler } = await import('@/modules/tags/services/tag-service')
 const { default: assignment } = await import('@/modules/conversations/handlers/conversation-assignment')
+const { default: bulk } = await import('@/modules/conversations/handlers/conversation-bulk')
 const { default: messages } = await import('@/modules/conversations/handlers/conversation-messages')
 const { default: password } = await import('@/modules/teams/handlers/password')
 const { default: restoreHandler } = await import('@/modules/activities/handlers/activity-restore')
@@ -108,6 +109,7 @@ describe('restore round trip', () => {
   app.route('/agent-teams', agentTeams)
   app.route('/teams', teamMembers)
   app.route('/teams', teams)
+  app.route('/conversations', bulk)
   app.route('/conversations', assignment)
   app.route('/conversations', messages)
   app.put('/settings', updateSettings as never)
@@ -184,7 +186,7 @@ describe('restore round trip', () => {
       INSERT INTO customers (id, platform, platform_user_id, display_name, custom_name, created_at, updated_at) VALUES (7, 'line', 'U7', 'Carol', 'CC', '${T0}', '${T0}');
       INSERT INTO tags (id, name, color, is_active, created_by, created_at, updated_at) VALUES (1, 'VIP', '#3B82F6', 1, 'admin-1', '${T0}', '${T0}'), (2, 'New', '#3B82F6', 1, 'admin-1', '${T0}', '${T0}');
       INSERT INTO customer_tags (customer_id, tag_id, assigned_by, assigned_at) VALUES (7, 1, 'a1', '${T0}');
-      INSERT INTO system_settings (key, value, created_at) VALUES ('general.systemName', 'Old name', '${T0}'), ('advanced.recallWindowSeconds', '0', '${T0}');
+      INSERT INTO system_settings (key, value, created_at) VALUES ('general.timezone', 'Asia/Tokyo', '${T0}'), ('advanced.recallWindowSeconds', '0', '${T0}');
       INSERT INTO conversations (id, customer_id, status, assigned_team_id, unread_floor_at, awaiting_since, created_at, updated_at) VALUES
         ('c1', 7, 'assigned', 1, '2026-01-02T00:00:00.000Z', '2026-01-03T00:00:00.000Z', '${T0}', '${T0}'), ('c2', 7, 'active', NULL, NULL, NULL, '${T0}', '${T0}');
       INSERT INTO messages (id, conversation_id, sender_type, customer_sender_id, content, message_type, is_recalled, is_sent, created_at) VALUES
@@ -212,12 +214,13 @@ describe('restore round trip', () => {
   it.each([
     { name: 'team edit', op: ['PUT', '/teams/1', { name: 'Renamed', isActive: false }] },
     { name: 'team deletion', op: ['DELETE', '/teams/2'] },
+    { name: 'deletion of a team with members and conversations', op: ['DELETE', '/teams/1'] },
     { name: 'tag edit', op: ['PUT', '/tags/1', { name: 'Gold', color: '#FF0000' }] },
     { name: 'tag deletion', op: ['DELETE', '/tags/1'] },
     { name: 'customer nickname', op: ['PATCH', '/customers/7', { customName: 'Nick' }] },
     { name: 'customer tags', op: ['PUT', '/customer-tags/7', { tagIds: [2] }] },
     { name: 'clearing customer tags', op: ['PUT', '/customer-tags/7', { tagIds: [] }] },
-    { name: 'settings, including one never stored before', op: ['PUT', '/settings', { general: { systemName: 'New' }, advanced: { recallWindowSeconds: 30, enableLogging: false } }] },
+    { name: 'settings, including one never stored before', op: ['PUT', '/settings', { general: { timezone: 'UTC' }, advanced: { recallWindowSeconds: 30 }, integrations: { line: { status: 'connected' } } }] },
     { name: 'conversation assignment', op: ['POST', '/conversations/c2/assign', { teamId: 2 }] },
     { name: 'conversation unassignment', op: ['POST', '/conversations/c1/unassign', {}] },
     { name: 'conversation transfer', op: ['POST', '/conversations/c1/transfer', { toTeamId: 2 }] },
@@ -330,6 +333,25 @@ describe('restore round trip', () => {
     expect(await cleared(() => send('PUT', '/settings', { advanced: { recallWindowSeconds: 30 } }))).toHaveLength(1)
   })
 
+  it('still restores an old settings change that names retired settings', async () => {
+    await send('PUT', '/settings', { advanced: { recallWindowSeconds: 30 } })
+    const activity = lastActivity()
+    db.prepare("INSERT INTO system_settings (key, value, created_at) VALUES ('advanced.sessionExpiry', '7200', ?)").run(T0)
+    const details = {
+      ...activity.details,
+      previousState: { 'general.systemName': 'Old name', 'advanced.sessionExpiry': null },
+      newState: { 'general.systemName': 'New name', 'advanced.sessionExpiry': '7200' }
+    }
+    db.prepare("INSERT INTO system_settings (key, value, created_at) VALUES ('general.systemName', 'New name', ?)").run(T0)
+    db.prepare('UPDATE activities SET details = ? WHERE id = ?').run(JSON.stringify(details), activity.id)
+
+    const res = await restore(activity.id)
+
+    expect(res.status, await res.clone().text()).toBe(200)
+    expect(db.prepare("SELECT value FROM system_settings WHERE key = 'general.systemName'").pluck().get()).toBe('Old name')
+    expect(db.prepare("SELECT count(*) FROM system_settings WHERE key = 'advanced.sessionExpiry'").pluck().get()).toBe(0)
+  })
+
   it('reports what changed since, and restores anyway only when forced', async () => {
     await send('PUT', '/customer-tags/7', { tagIds: [2] })
     const activity = lastActivity()
@@ -365,6 +387,74 @@ describe('restore round trip', () => {
     expect(res.status).toBe(403)
     expect(await res.json()).toMatchObject({ code: 'CANNOT_RESTORE_SELF' })
     expect(db.prepare("SELECT role FROM agents WHERE id = 'a1'").get()).toEqual({ role: 'admin' })
+  })
+
+  describe('deleting a team', () => {
+    const conversation = (id: string) => db.prepare('SELECT assigned_team_id, status FROM conversations WHERE id = ?').get(id)
+    const teamsOf = (id: string) => db.prepare('SELECT team_id, is_primary FROM agent_teams WHERE agent_id = ? ORDER BY team_id').all(id)
+
+    it('removes its members and returns its conversations to the shared pool', async () => {
+      db.exec("INSERT INTO conversations (id, customer_id, status, assigned_team_id) VALUES ('c3', 7, 'closed', 1)")
+      expect((await send('DELETE', '/teams/1')).status).toBe(200)
+      expect(conversation('c1')).toEqual({ assigned_team_id: null, status: 'active' })
+      expect(conversation('c3')).toEqual({ assigned_team_id: null, status: 'closed' })
+      // a1 keeps team 2, which becomes the primary one
+      expect(teamsOf('a1')).toEqual([{ team_id: 2, is_primary: 1 }])
+      expect(teamsOf('a2')).toEqual([])
+      expect(stubs.revalidated.sort()).toEqual(['user:a1', 'user:a2'])
+      const announced = stubs.events.filter(e => e.method === 'broadcastConversationEvent').map(e => e.event)
+      expect(announced).toEqual([expect.objectContaining({ type: 'conversation_unassigned', conversationId: 'c1' })])
+
+      expect((await restore(lastActivity().id)).status).toBe(200)
+      expect(conversation('c1')).toEqual({ assigned_team_id: 1, status: 'assigned' })
+      expect(conversation('c3')).toEqual({ assigned_team_id: 1, status: 'closed' })
+      expect(teamsOf('a1')).toEqual([{ team_id: 1, is_primary: 1 }, { team_id: 2, is_primary: 0 }])
+      expect(stubs.events.map(e => e.event.type)).toContain('conversation_assigned')
+    })
+
+    it('a restore leaves alone what was reassigned, and members deleted, since', async () => {
+      await send('DELETE', '/teams/1')
+      const activity = lastActivity()
+      await send('POST', '/conversations/c1/assign', { teamId: 2 })
+      await send('DELETE', '/members/a2')
+      expect((await restore(activity.id)).status).toBe(200)
+      expect(conversation('c1')).toEqual({ assigned_team_id: 2, status: 'assigned' })
+      expect(teamsOf('a2')).toEqual([])
+      expect(teamsOf('a1')).toHaveLength(2)
+    })
+
+    it('cannot be done twice, and nothing can be assigned to it afterwards', async () => {
+      await send('DELETE', '/teams/1')
+      expect((await send('DELETE', '/teams/1')).status).toBe(404)
+      expect((await send('POST', '/conversations/c2/assign', { teamId: 1 })).status).toBe(404)
+      expect((await send('POST', '/conversations/c2/transfer', { toTeamId: 1 })).status).toBe(404)
+      expect((await send('POST', '/conversations/bulk', { operation: 'assign', conversationIds: ['c2'], data: { teamId: 1 } })).status).toBe(404)
+      expect(conversation('c2')).toEqual({ assigned_team_id: null, status: 'active' })
+    })
+
+    it('an older restore cannot assign a conversation, or add a member, to it', async () => {
+      await send('POST', '/conversations/c1/unassign', {})
+      const unassigned = lastActivity()
+      await send('DELETE', '/agent-teams/a2/leave/1')
+      const left = lastActivity()
+      await send('DELETE', '/teams/1')
+
+      const res = await restore(unassigned.id, { force: true })
+      expect(res.status).toBe(422)
+      expect(await res.json()).toMatchObject({ code: 'TEAM_DELETED' })
+      await restore(left.id, { force: true })
+      expect(teamsOf('a2')).toEqual([])
+    })
+
+    it('undoing the creation of a team in use asks to delete it instead', async () => {
+      await send('POST', '/teams', { name: 'Fresh' })
+      const created = lastActivity()
+      const teamId = Number(created.resource_id)
+      await send('POST', `/teams/${teamId}/members/batch`, { agentIds: ['a1'] })
+      const res = await restore(created.id, { force: true })
+      expect(res.status).toBe(422)
+      expect(await res.json()).toMatchObject({ code: 'TEAM_IN_USE' })
+    })
   })
 
   it('an operation stays restorable for 7 days', async () => {
@@ -428,7 +518,7 @@ describe('restore round trip', () => {
   })
 
   it('a save that changes nothing logs nothing', async () => {
-    await send('PUT', '/settings', { general: { systemName: 'Old name' } })
+    await send('PUT', '/settings', { general: { timezone: 'Asia/Tokyo' } })
     await send('PUT', '/customer-tags/7', { tagIds: [1] })
     await send('PUT', '/rules/1', { name: 'Hours' })
     await send('PUT', '/channels/5', { isActive: true })

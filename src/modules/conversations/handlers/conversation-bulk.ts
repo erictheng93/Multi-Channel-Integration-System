@@ -13,6 +13,7 @@ import { WebSocketBroadcastService } from '@/services/websocket-broadcast-servic
 import { revalidateWebSocketAccess } from '@/services/websocket-access-revocation';
 import { successResponse, errorResponse, validationErrorResponse } from '@/utils/api-response';
 import { createContextLogger } from '@/utils/logger';
+import { isLiveTeam } from '@/utils/live-team';
 import { nowISO } from '@/utils/timestamp'
 import { setConversationsClosed, type CloseTarget } from '../services/conversation-close-service';
 
@@ -116,6 +117,9 @@ conversationBulkHandler.post('/bulk', jwtAuth, async (c) => {
           return validationErrorResponse(c, [
             { field: 'data', message: 'Team ID is required for assignment' }
           ]);
+        }
+        if (!await isLiveTeam(c.env.DB, data.teamId)) {
+          return errorResponse(c, 'Team not found', 404);
         }
 
         for (const idChunk of chunkItems(conversationIdsArray, getSafeIdChunkSize(2))) {

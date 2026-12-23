@@ -7,8 +7,8 @@ controller once (`useSystemSettingsController`) and provides it to the pages via
 - `settings-pages.ts` - section registry (route, title, subtitle, rail icon) and `SETTINGS_FORM_ID`.
 - `SettingsRail.vue` - section rail with status dots from the controller.
 - `SettingsGroup.vue` / `SettingsRow.vue` - captioned card and label/hint/control row.
-- `GeneralSettingsForm`, `AdvancedSettingsForm` - forms.
-  Each renders `<form id="settings-form">`; the page-head 儲存變更 button submits it with the `form` attribute.
+- `AdvancedSettingsForm` - recall window form. The general page holds only the time zone select (in
+  `GeneralDayRibbon`). Each page renders `<form id="settings-form">`; the page-head 儲存變更 button submits it with the `form` attribute.
 - `pages/*` - thin route components that inject the controller.
 
 Tests: `frontend/tests/unit/system-settings/`, `frontend/tests/integration/SystemSettings.integration.test.ts`.

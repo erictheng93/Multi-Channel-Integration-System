@@ -13,7 +13,6 @@ export type {
   NotificationType,
   NotificationPriority,
   CreateNotificationRequest,
-  NotificationSettings,
   NotificationStats,
   NotificationQuery,
   NotificationListResponse

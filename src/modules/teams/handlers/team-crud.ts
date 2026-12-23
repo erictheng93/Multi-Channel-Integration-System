@@ -8,6 +8,8 @@ const log = createContextLogger('TeamCrud')
 
 import { TeamService } from '@modules/teams/services/team-service';
 import { TeamQRService } from '@modules/teams/services/qr-service';
+import { announceTeamConversations, readTeamHoldings, releaseTeam } from '@modules/teams/services/team-release';
+import { revalidateWebSocketAccess } from '@/services/websocket-access-revocation';
 import { generateTeamQRCode } from '@/services/liff-qrcode-service';
 import { HTTP_STATUS } from '@/constants/http-status';
 import type {
@@ -178,14 +180,14 @@ app.put('/:id', jwtAuth, requireTeamRole('supervisor'), requireIntId(), async (c
   }
 });
 
-// Delete team (hard delete - permanently removes from database)
+// Delete team (soft delete, restorable from the activity log)
 app.delete('/:id', jwtAuth, requireAdmin(), requireIntId(), async (c) => {
   try {
     const teamId = getValidatedParam<number>(c, 'id');
     const teamService = new TeamService(c.env.DB, c.env);
 
     const teamInfo = await teamService.getTeam(teamId);
-    if (!teamInfo) {
+    if (!teamInfo || teamInfo.deletedAt) {
       return c.json({
         success: false,
         error: 'Team not found',
@@ -195,9 +197,10 @@ app.delete('/:id', jwtAuth, requireAdmin(), requireIntId(), async (c) => {
 
     const user = c.get('user');
     const timestamp = nowISO();
-    const previousState = teamState(teamInfo);
+    const team = teamState(teamInfo);
+    const { members, conversations } = await readTeamHoldings(c.env.DB, teamId);
     const newState = {
-      ...previousState,
+      ...team,
       deleted_at: timestamp,
       updated_at: timestamp
     };
@@ -209,10 +212,10 @@ app.delete('/:id', jwtAuth, requireAdmin(), requireIntId(), async (c) => {
           action: ACTIVITY_ACTIONS.TEAM_DELETE,
           resourceType: RESOURCE_TYPES.TEAM,
           resourceId: String(teamId),
-          details: { teamName: teamInfo.name }
+          details: { teamName: teamInfo.name, memberCount: members.length, conversationCount: conversations.length }
         },
         restoreHandler: 'team.delete',
-        previousState,
+        previousState: { ...team, members, conversations },
         newState
       }),
       c.env.DB
@@ -222,8 +225,12 @@ app.delete('/:id', jwtAuth, requireAdmin(), requireIntId(), async (c) => {
                updated_at = ?
            WHERE id = ?`
         )
-        .bind(timestamp, timestamp, teamId)
+        .bind(timestamp, timestamp, teamId),
+      ...releaseTeam(c.env.DB, teamId, members, timestamp)
     ]);
+
+    await Promise.all(members.map(({ agentId }) => revalidateWebSocketAccess(c.env, 'user', agentId)));
+    await announceTeamConversations(c.env, conversations, { id: teamId, name: teamInfo.name, assigned: false }, String(user.id));
 
     return contractJson(c, teamContracts.deleteTeam, {
       success: true,

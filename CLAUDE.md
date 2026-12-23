@@ -69,7 +69,7 @@ bun run type-check # Vue TypeScript checking
 | Worker bindings | `wrangler.toml` |
 | FE env vars | `frontend/.env.development`, `.env.production` |
 | BE env vars | `.dev.vars` |
-| Constants | `src/constants/` (durable-objects.ts, limits.ts) |
+| Constants | `src/constants/` (limits.ts) |
 | Env type defs | `frontend/src/vite-env.d.ts` |
 
 ## Environment Configuration

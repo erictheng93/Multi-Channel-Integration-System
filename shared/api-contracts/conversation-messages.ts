@@ -1,4 +1,4 @@
-import { defineApiContract } from './core'
+import { defineApiContract, pathSegment } from './core'
 import type { Platform } from '../types/core'
 import type { Message } from '../types/entities'
 
@@ -94,7 +94,7 @@ export const conversationMessageContracts = {
   >({
     method: 'GET',
     path: ({ conversationId, params }) =>
-      `/conversations/${conversationId}/messages${buildConversationMessageQuery(params)}`
+      `/conversations/${pathSegment(conversationId)}/messages${buildConversationMessageQuery(params)}`
   }),
 
   listPaginated: defineApiContract<
@@ -104,12 +104,12 @@ export const conversationMessageContracts = {
   >({
     method: 'GET',
     path: ({ conversationId, params }) =>
-      `/conversations/${conversationId}/messages${buildConversationMessageQuery(params)}`
+      `/conversations/${pathSegment(conversationId)}/messages${buildConversationMessageQuery(params)}`
   }),
 
   send: defineApiContract<{ conversationId: string }, SendConversationMessageRequest, Message>({
     method: 'POST',
-    path: ({ conversationId }) => `/conversations/${conversationId}/messages`
+    path: ({ conversationId }) => `/conversations/${pathSegment(conversationId)}/messages`
   }),
 
   uploadAttachment: defineApiContract<
@@ -119,17 +119,17 @@ export const conversationMessageContracts = {
   >({
     method: 'POST',
     transport: 'upload',
-    path: ({ conversationId }) => `/conversations/${conversationId}/attachments`
+    path: ({ conversationId }) => `/conversations/${pathSegment(conversationId)}/attachments`
   }),
 
   markAllAsRead: defineApiContract<{ conversationId: string }, void, void>({
     method: 'PUT',
-    path: ({ conversationId }) => `/conversations/${conversationId}/messages/read`
+    path: ({ conversationId }) => `/conversations/${pathSegment(conversationId)}/messages/read`
   }),
 
   markMessageAsRead: defineApiContract<{ conversationId: string; messageId: string }, void, void>({
     method: 'PUT',
-    path: ({ conversationId, messageId }) => `/conversations/${conversationId}/messages/${messageId}/read`
+    path: ({ conversationId, messageId }) => `/conversations/${pathSegment(conversationId)}/messages/${pathSegment(messageId)}/read`
   }),
 
   recall: defineApiContract<
@@ -139,17 +139,17 @@ export const conversationMessageContracts = {
   >({
     method: 'DELETE',
     hasRequestBody: true,
-    path: ({ conversationId, messageId }) => `/conversations/${conversationId}/messages/${messageId}`
+    path: ({ conversationId, messageId }) => `/conversations/${pathSegment(conversationId)}/messages/${pathSegment(messageId)}`
   }),
 
   get: defineApiContract<{ conversationId: string; messageId: string }, void, Message>({
     method: 'GET',
-    path: ({ conversationId, messageId }) => `/conversations/${conversationId}/messages/${messageId}`
+    path: ({ conversationId, messageId }) => `/conversations/${pathSegment(conversationId)}/messages/${pathSegment(messageId)}`
   }),
 
   edit: defineApiContract<{ conversationId: string; messageId: string }, { content: string }, Message>({
     method: 'PUT',
-    path: ({ conversationId, messageId }) => `/conversations/${conversationId}/messages/${messageId}`
+    path: ({ conversationId, messageId }) => `/conversations/${pathSegment(conversationId)}/messages/${pathSegment(messageId)}`
   }),
 
   search: defineApiContract<
@@ -159,6 +159,6 @@ export const conversationMessageContracts = {
   >({
     method: 'GET',
     path: ({ conversationId, query, params }) =>
-      `/conversations/${conversationId}/messages/search?${buildMessageSearchQuery(query, params)}`
+      `/conversations/${pathSegment(conversationId)}/messages/search?${buildMessageSearchQuery(query, params)}`
   })
 } as const

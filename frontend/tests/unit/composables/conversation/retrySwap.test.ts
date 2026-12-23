@@ -21,7 +21,8 @@ function setup(message: Message) {
   const list = [message]
   const send = vi.fn()
   const state = {
-    httpMessages: { messages: ref(list), sendMessageWithAttachments: send }
+    httpMessages: { messages: ref(list), sendMessageWithAttachments: send },
+    refreshMessagesAfterReconnection: vi.fn(async () => {})
   } as unknown as ConversationState
   return { list, send, handlers: useMessageHandlers('conv-1', state) }
 }
@@ -49,6 +50,27 @@ describe('retry of a failed message', () => {
     await handlers.retryFailedMessage('msg-1')
 
     expect(list[0]).toMatchObject({ id: 'msg-2', status: 'failed' })
+  })
+
+  it('names the stored message it replaces, and not a bubble the server never saw', async () => {
+    const stored = setup(failed({ id: 'msg-1' }))
+    stored.send.mockResolvedValue({ success: false })
+    await stored.handlers.retryFailedMessage('msg-1')
+    expect(stored.send.mock.calls[0]?.[2]).toMatchObject({ replacesMessageId: 'msg-1' })
+
+    const unsent = setup(failed())
+    unsent.send.mockResolvedValue({ success: false })
+    await unsent.handlers.retryFailedMessage('temp-1')
+    expect(unsent.send.mock.calls[0]?.[2].replacesMessageId).toBeUndefined()
+  })
+
+  it('marks the bubble retried when the server refuses a second retry', async () => {
+    const { list, send, handlers } = setup(failed({ id: 'msg-1', metadata: '{"error":"x"}' as never }))
+    send.mockResolvedValue({ success: false, code: 'MESSAGE_NOT_RETRYABLE' })
+
+    await handlers.retryFailedMessage('msg-1')
+
+    expect(list[0]).toMatchObject({ deliveryStatus: 'failed', metadata: { retriedBy: true } })
   })
 
   it('refuses to resend an attachment message without its files', async () => {

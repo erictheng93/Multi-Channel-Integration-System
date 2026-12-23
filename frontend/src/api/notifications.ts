@@ -5,7 +5,6 @@ import {
   notificationContracts,
   type Notification,
   type NotificationListParams,
-  type NotificationSettings,
   type NotificationStats,
   type NotificationType
 } from '@shared/api-contracts'
@@ -16,7 +15,6 @@ export type {
   Notification,
   NotificationListParams,
   NotificationPriority,
-  NotificationSettings,
   NotificationStats,
   NotificationType
 } from '@shared/api-contracts'
@@ -67,17 +65,5 @@ export const notificationApi = {
     limit: number
   }>> => {
     return callApiContract(notificationContracts.recent, { limit })
-  },
-
-  // ==================== 設定管理 ====================
-
-  // 獲取通知設定
-  getSettings: async (): Promise<ApiResponse<NotificationSettings>> => {
-    return callApiContract(notificationContracts.settings, {})
-  },
-
-  // 更新通知設定
-  updateSettings: async (settings: Partial<Omit<NotificationSettings, 'userId'>>): Promise<ApiResponse<void>> => {
-    return callApiContract(notificationContracts.updateSettings, {}, settings)
   }
 }

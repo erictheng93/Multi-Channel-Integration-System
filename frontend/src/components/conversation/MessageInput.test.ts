@@ -625,3 +625,21 @@ describe('MessageInput Component', () => {
     })
   })
 })
+describe('quick reply and the typed draft', () => {
+  it('appends to what the agent already typed instead of replacing it', async () => {
+    setActivePinia(createPinia())
+    const wrapper = mount(MessageInput, { props: { conversationId: 'conv-1' } })
+    const input = wrapper.find('textarea')
+    const { setMessageText } = wrapper.vm as unknown as { setMessageText: (_text: string) => void }
+
+    setMessageText('您好')
+    await nextTick()
+    expect(input.element.value).toBe('您好')
+
+    await input.setValue('訂單 1234 已出貨')
+    setMessageText('謝謝您的耐心等待')
+    await nextTick()
+    expect(input.element.value).toBe('訂單 1234 已出貨\n謝謝您的耐心等待')
+    wrapper.unmount()
+  })
+})

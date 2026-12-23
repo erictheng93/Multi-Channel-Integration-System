@@ -320,7 +320,7 @@ const FIELD_LABELS: Record<string, string> = {
   day4: '週四',
   day5: '週五',
   day6: '週六',
-  // System settings, in the unit they are stored in
+  // System settings, in the unit they are stored in. Retired keys stay: old activity rows still name them
   'general.systemName': '系統名稱',
   'general.contactEmail': '聯絡信箱',
   'general.timezone': '時區',
@@ -642,6 +642,7 @@ const ACTION_TEMPLATES: Record<string, DescriptionResolver> = {
   settings_update: () => d('更新系統設定'),
   system_health_check: () => d('系統健康檢查'),
   system_backup: () => d('系統備份'),
+  system_backup_download: (det) => withName('下載備份', name(det, 'key')),
   system_restore: () => d('系統還原'),
 }
 
@@ -692,6 +693,7 @@ const ACTION_LABEL_MAP: Record<string, string> = {
   auto_reply_schedule_update: '更新營業時間',
   file_delete: '刪除檔案',
   system_backup: '系統備份',
+  system_backup_download: '下載備份',
   tag_restore: '還原標籤',
   customer_restore: '還原客戶資料',
   conversation_restore: '還原對話',

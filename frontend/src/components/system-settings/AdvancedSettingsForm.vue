@@ -1,7 +1,7 @@
 <!--
   AdvancedSettingsForm.vue
 
-  Advanced system configuration: message handling, caching and feature switches.
+  Advanced system configuration: how long a sent message can still be recalled.
   Saved through the page-head 儲存變更 button (submit button pointing at this form by id).
 -->
 
@@ -12,38 +12,6 @@
     @submit.prevent="handleSave"
   >
     <SettingsGroup :title="t('systemSettings.advanced.messaging')">
-      <SettingsRow
-        :label="t('systemSettings.advanced.messageQueueSize')"
-        :hint="t('systemSettings.advanced.messageQueueSizeHint')"
-        for-id="messageQueueSize"
-      >
-        <input
-          id="messageQueueSize"
-          v-model.number="localSettings.messageQueueSize"
-          type="number"
-          class="ui-input"
-          min="10"
-          max="1000"
-          step="10"
-          required
-        >
-      </SettingsRow>
-      <SettingsRow
-        :label="t('systemSettings.advanced.messageTimeout')"
-        :hint="t('systemSettings.advanced.messageTimeoutHint')"
-        for-id="messageTimeout"
-      >
-        <input
-          id="messageTimeout"
-          v-model.number="messageTimeoutSeconds"
-          type="number"
-          class="ui-input"
-          min="1"
-          max="300"
-          step="1"
-          required
-        >
-      </SettingsRow>
       <SettingsRow
         :label="t('systemSettings.advanced.recallWindow.label')"
         :hint="t('systemSettings.advanced.recallWindow.hint')"
@@ -62,60 +30,6 @@
             {{ option.label }}
           </option>
         </select>
-      </SettingsRow>
-    </SettingsGroup>
-
-    <SettingsGroup :title="t('systemSettings.advanced.caching')">
-      <SettingsRow
-        :label="t('systemSettings.advanced.cacheExpiry')"
-        :hint="t('systemSettings.advanced.cacheExpiryHint')"
-        for-id="cacheExpiry"
-      >
-        <input
-          id="cacheExpiry"
-          v-model.number="cacheExpiryMinutes"
-          type="number"
-          class="ui-input"
-          min="1"
-          max="1440"
-          step="1"
-          required
-        >
-      </SettingsRow>
-      <SettingsRow
-        :label="t('systemSettings.advanced.sessionExpiry')"
-        :hint="t('systemSettings.advanced.sessionExpiryHint')"
-        for-id="sessionExpiry"
-      >
-        <input
-          id="sessionExpiry"
-          v-model.number="sessionExpiryHours"
-          type="number"
-          class="ui-input"
-          min="1"
-          max="168"
-          step="1"
-          required
-        >
-      </SettingsRow>
-    </SettingsGroup>
-
-    <SettingsGroup :title="t('systemSettings.advanced.features')">
-      <SettingsRow
-        v-for="toggle in toggles"
-        :key="toggle.key"
-        :label="t(`systemSettings.advanced.${toggle.key}`)"
-        :hint="t(`systemSettings.advanced.${toggle.key}Hint`)"
-        end
-      >
-        <button
-          type="button"
-          class="ui-switch"
-          role="switch"
-          :aria-checked="localSettings[toggle.key]"
-          :aria-label="t(`systemSettings.advanced.${toggle.key}`)"
-          @click="localSettings[toggle.key] = !localSettings[toggle.key]"
-        />
       </SettingsRow>
     </SettingsGroup>
   </form>
@@ -158,43 +72,9 @@ const recallWindowOptions = computed(() => [
   { value: 300, label: t('systemSettings.advanced.recallWindow.m5') }
 ])
 
-const toggles = [
-  { key: 'enableRateLimit' },
-  { key: 'enableLogging' },
-  { key: 'enableMetrics' }
-] as const
-
 // Local state
 const localSettings = reactive<AdvancedSettings>({
-  messageQueueSize: 100,
-  messageTimeout: 30000,
-  cacheExpiry: 3600,
-  sessionExpiry: 86400,
-  enableRateLimit: true,
-  enableLogging: true,
-  enableMetrics: true,
   recallWindowSeconds: 0
-})
-
-const messageTimeoutSeconds = computed({
-  get: () => localSettings.messageTimeout / 1000,
-  set: (value: number) => {
-    localSettings.messageTimeout = value * 1000
-  }
-})
-
-const cacheExpiryMinutes = computed({
-  get: () => localSettings.cacheExpiry / 60,
-  set: (value: number) => {
-    localSettings.cacheExpiry = value * 60
-  }
-})
-
-const sessionExpiryHours = computed({
-  get: () => localSettings.sessionExpiry / 3600,
-  set: (value: number) => {
-    localSettings.sessionExpiry = value * 3600
-  }
 })
 
 // Watch for prop changes

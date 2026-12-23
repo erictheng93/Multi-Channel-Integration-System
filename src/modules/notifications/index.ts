@@ -30,8 +30,6 @@ export {
   type ValidationError
 } from './utils/notification-validator';
 
-export { NotificationFactory } from './utils/notification-factory';
-
 // 默認配置 (WebSocket-based)
 export const DEFAULT_NOTIFICATION_CONFIG = {
   channels: {

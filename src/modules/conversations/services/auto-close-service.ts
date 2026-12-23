@@ -12,8 +12,8 @@
 //     re-checked inside the UPDATE together with the idle cutoff, so any message (question, sign-off,
 //     agent reply) that arrives mid-run wins.
 //   - Never touches closed or soft-deleted conversations.
-//   - Idle = no customer message and no agent / system message for the whole window (the trigger
-//     maintained markers last_customer_message_at / last_agent_message_at, migration 0071).
+//   - Idle = no customer message and no agent / system message, broadcasts included, for the whole window
+//     (the trigger maintained markers of migration 0071, plus NOTHING_SENT_SINCE_SQL for broadcasts).
 //     Conversations without any customer message are left alone.
 //   - STALE WAITS (second pass): a conversation that IS waiting but has had no customer and no agent / system
 //     message for AUTO_CLOSE_STALE_WAITING_DAYS is closed too. Such a wait is already 逾期 (past the 7-day
@@ -35,7 +35,7 @@ import { ACTIVITY_ACTIONS } from '@modules/activities';
 import { DAY_MS, isoOf } from '@/utils/taipei-time';
 import { RowsReadMeter } from '@/utils/d1-rows-read';
 import { createContextLogger } from '@/utils/logger';
-import { setConversationsClosed, type ActivityActor, type CloseTarget } from './conversation-close-service';
+import { NOTHING_SENT_SINCE_SQL, setConversationsClosed, type ActivityActor, type CloseTarget } from './conversation-close-service';
 
 const log = createContextLogger('AutoCloseService');
 
@@ -98,9 +98,10 @@ export async function autoCloseIdleConversations(
     WHERE awaiting_since IS NULL AND status <> 'closed' AND deleted_at IS NULL
       AND last_customer_message_at <= ?
       AND (last_agent_message_at IS NULL OR last_agent_message_at <= ?)
+      AND ${NOTHING_SENT_SINCE_SQL}
     ORDER BY last_customer_message_at ASC
     LIMIT ?
-  `).bind(cutoff, cutoff, AUTO_CLOSE_MAX_PER_RUN).all<CandidateRow>();
+  `).bind(cutoff, cutoff, cutoff, AUTO_CLOSE_MAX_PER_RUN).all<CandidateRow>();
   meter?.track(selected);
   const idleRows = selected.results ?? [];
   const closed = await closeRows(env, idleRows, { auto: true, idleDays }, cutoff, false);
@@ -118,9 +119,10 @@ export async function autoCloseIdleConversations(
         AND status <> 'closed' AND deleted_at IS NULL
         AND last_customer_message_at <= ?
         AND (last_agent_message_at IS NULL OR last_agent_message_at <= ?)
+        AND ${NOTHING_SENT_SINCE_SQL}
       ORDER BY awaiting_since ASC
       LIMIT ?
-    `).bind(staleCutoff, staleCutoff, staleCutoff, remaining).all<CandidateRow>();
+    `).bind(staleCutoff, staleCutoff, staleCutoff, staleCutoff, remaining).all<CandidateRow>();
     meter?.track(stale);
     staleRows = stale.results ?? [];
   }

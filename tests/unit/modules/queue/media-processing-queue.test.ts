@@ -156,6 +156,16 @@ describe('Media Processing Queue', () => {
       expect(mockBroadcastMessageEvent).not.toHaveBeenCalled();
     });
 
+    it('acks a file that is permanently too large to archive', async () => {
+      mockProcessLineMedia.mockResolvedValue(null);
+      const queueMessage = { body: mediaPayload(), attempts: 1, ack: vi.fn(), retry: vi.fn() };
+
+      await new LineMessageQueueConsumer(mockEnv).processBatch({ messages: [queueMessage] } as any);
+
+      expect(queueMessage.ack).toHaveBeenCalledOnce();
+      expect(queueMessage.retry).not.toHaveBeenCalled();
+    });
+
     it('one failing job does not stop the rest of the batch', async () => {
       mockProcessLineMedia.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'att-3' }] as never);
       const failing = { body: mediaPayload(), attempts: 1, ack: vi.fn(), retry: vi.fn() };

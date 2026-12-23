@@ -1,12 +1,5 @@
 <template>
   <div class="message-input">
-    <!-- Reply Reference -->
-    <ReplyReferenceBanner
-      v-if="replyToMessage"
-      :reply-to-message="replyToMessage"
-      @clear-reply="clearReply"
-    />
-
     <div class="input-container">
       <div class="input-wrapper">
         <textarea
@@ -175,7 +168,6 @@ const props = defineProps<Props>()
     CheckCircleIcon,
   } from '@/components/icons'
   import EmojiPicker from '@/components/ui/EmojiPicker.vue'
-  import ReplyReferenceBanner from './input/ReplyReferenceBanner.vue'
   import AttachmentPreviewCards from './input/AttachmentPreviewCards.vue'
 
   // Composables
@@ -222,14 +214,13 @@ const props = defineProps<Props>()
   })
 
   // ═══════════════════════════════════════════════════════════════════
-  // Local refs — textarea, emoji, reply
+  // Local refs — textarea, emoji
   // ═══════════════════════════════════════════════════════════════════
 
   const textareaRef = ref<globalThis.HTMLTextAreaElement>()
 
   const messageText = ref('')
   const showEmojiPicker = ref(false)
-  const replyToMessage = ref<{ content: string; senderName: string } | null>(null)
 
   // Top-level ref aliases for template auto-unwrapping
   const sending = messageSending.sending
@@ -260,13 +251,11 @@ const props = defineProps<Props>()
       return
     }
 
-    // Esc — close emoji / clear reply / clear text
+    // Esc — close emoji / clear text
     if (event.key === 'Escape') {
       event.preventDefault()
       if (showEmojiPicker.value) {
         showEmojiPicker.value = false
-      } else if (replyToMessage.value) {
-        replyToMessage.value = null
       } else if (messageText.value.trim()) {
         messageText.value = ''
         autoResize()
@@ -329,7 +318,6 @@ const props = defineProps<Props>()
     successMessage.value = ''
     messageText.value = ''
     fileSelection.clearAttachments()
-    replyToMessage.value = null
 
     await nextTick()
     autoResize()
@@ -391,25 +379,18 @@ const props = defineProps<Props>()
     return true
   }
 
+  // Quick replies are added below a typed draft, never over it
   const setMessageText = (text: string) => {
     if (!text.trim()) {
       return false
     }
-    messageText.value = text.trim()
+    const draft = messageText.value.trimEnd()
+    messageText.value = draft ? `${draft}\n${text.trim()}` : text.trim()
     nextTick(() => {
       autoResize()
       textareaRef.value?.focus()
     })
     return true
-  }
-
-  const setReplyTo = (content: string, senderName: string) => {
-    replyToMessage.value = { content, senderName }
-    nextTick(() => { textareaRef.value?.focus() })
-  }
-
-  const clearReply = () => {
-    replyToMessage.value = null
   }
 
   // ═══════════════════════════════════════════════════════════════════
@@ -422,7 +403,6 @@ const props = defineProps<Props>()
       fileSelection.cleanupBlobUrls()
       messageText.value = ''
       fileSelection.clearAttachments()
-      replyToMessage.value = null
       error.value = ''
       nextTick(() => { autoResize() })
     },
@@ -452,8 +432,6 @@ const props = defineProps<Props>()
   defineExpose({
     sendQuickMessage,
     setMessageText,
-    setReplyTo,
-    clearReply,
     addFiles: fileSelection.addFiles,
     handleFilesDropped: fileSelection.addFiles,
     focus: () => textareaRef.value?.focus(),

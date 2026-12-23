@@ -148,3 +148,60 @@ describe('message attachment ownership and atomic claims', () => {
     expect(sqlite.prepare('SELECT id FROM messages').all()).toEqual([{ id: 'new-message' }]);
   });
 });
+
+describe('retrying a failed message replaces it exactly once', () => {
+  const failedRow = (sqlite: Database.Database, overrides: Record<string, unknown> = {}) => {
+    const row = { id: 'old', conversation_id: 'conv-1', sender_type: 'agent', delivery_status: 'failed',
+      metadata: '{"error":"LINE API error"}', ...overrides };
+    sqlite.prepare(`INSERT INTO messages (${Object.keys(row).join(', ')})
+      VALUES (${Object.keys(row).map(() => '?').join(', ')})`).run(...Object.values(row));
+  };
+  const ids = (sqlite: Database.Database) =>
+    sqlite.prepare('SELECT id FROM messages ORDER BY id').all().map(row => (row as { id: string }).id);
+  const metadataOf = (sqlite: Database.Database, id: string) =>
+    JSON.parse((sqlite.prepare('SELECT metadata FROM messages WHERE id = ?').get(id) as { metadata: string }).metadata) as unknown;
+
+  it('stores the resend, marks the old row, and rejects the same retry again', async () => {
+    const { sqlite, d1, db } = setup();
+    failedRow(sqlite);
+    await insertMessageWithAttachments(d1, db, message, [], 'agent-1', 'old');
+    expect(metadataOf(sqlite, 'old')).toEqual({ error: 'LINE API error', retriedBy: 'new-message' });
+
+    await expect(insertMessageWithAttachments(d1, db, { ...message, id: 'again' }, [], 'agent-1', 'old'))
+      .rejects.toMatchObject({ status: 409 });
+    expect(ids(sqlite)).toEqual(['new-message', 'old']);
+  });
+
+  it('stores nothing when another tab claims the row just before the batch', async () => {
+    const { sqlite, d1, db } = setup(raw => {
+      raw.prepare(`UPDATE messages SET metadata = '{"retriedBy":"winner"}' WHERE id = 'old'`).run();
+    });
+    failedRow(sqlite);
+    await expect(insertMessageWithAttachments(d1, db, message, ['free'], 'agent-1', 'old'))
+      .rejects.toMatchObject({ status: 409 });
+    expect(ids(sqlite)).toEqual(['old']);
+    expect(sqlite.prepare("SELECT message_id FROM file_attachments WHERE id = 'free'").get())
+      .toEqual({ message_id: null });
+  });
+
+  it.each([
+    { conversation_id: 'conv-2' }, { sender_type: 'customer' }, { delivery_status: 'partial' },
+    { delivery_status: 'sent' }, { delivery_status: 'pending' }, { deleted_at: '2026-01-01' }, { is_recalled: 1 },
+  ])('refuses to replace a row with %j', async overrides => {
+    const { sqlite, d1, db } = setup();
+    failedRow(sqlite, overrides);
+    await expect(insertMessageWithAttachments(d1, db, message, [], 'agent-1', 'old'))
+      .rejects.toMatchObject({ status: 409 });
+    expect(ids(sqlite)).toEqual(['old']);
+  });
+
+  it('leaves the old row retryable when the resend is not stored', async () => {
+    const { sqlite, d1, db } = setup(raw => {
+      raw.prepare("UPDATE file_attachments SET message_id = 'winner' WHERE id = 'free'").run();
+    });
+    failedRow(sqlite, { metadata: null });
+    await expect(insertMessageWithAttachments(d1, db, message, ['free'], 'agent-1', 'old'))
+      .rejects.toMatchObject({ status: 400 });
+    expect(sqlite.prepare("SELECT metadata FROM messages WHERE id = 'old'").get()).toEqual({ metadata: null });
+  });
+});

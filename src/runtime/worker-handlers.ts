@@ -1,4 +1,5 @@
 import { handleLineMessageQueue } from '@modules/queue/handlers/line-message-queue';
+import { handleLineDeadLetters, LINE_DLQ_NAME } from '@modules/queue/handlers/line-message-dlq';
 import { handleScheduledEvent } from '@modules/system/handlers/task-reminder-main';
 import { ReportSchedulerService } from '@modules/reports/services/report-scheduler-service';
 import {
@@ -29,7 +30,11 @@ export async function queue(
   batch: MessageBatch<LineQueuePayload>,
   env: Bindings
 ): Promise<void> {
-  log.info('LINE Queue received batch', { messageCount: batch.messages.length });
+  log.info('LINE Queue received batch', { queue: batch.queue, messageCount: batch.messages.length });
+  if (batch.queue === LINE_DLQ_NAME) {
+    await handleLineDeadLetters(batch, env);
+    return;
+  }
   await handleLineMessageQueue(batch, env);
 }
 

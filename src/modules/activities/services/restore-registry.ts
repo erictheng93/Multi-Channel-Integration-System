@@ -2,6 +2,7 @@
 
 import type { Bindings } from '@/types'
 import {
+  assignedTeamDeleted,
   autoReplyRule,
   autoReplySchedule,
   channelUpdate,
@@ -10,7 +11,9 @@ import {
   customerTagsSet,
   membersUpdate,
   messageUpdate,
-  settingsUpdate
+  settingsUpdate,
+  teamDelete,
+  teamInUse
 } from './restore-snapshots'
 import {
   addTeamMembership,
@@ -62,7 +65,7 @@ export const RestoreRegistry: Record<string, RestoreHandler> = {
   'auto_reply.rule': autoReplyRule,
   'auto_reply.schedule': autoReplySchedule,
   'channel.update': channelUpdate,
-  'conversation.assign': restoreFields('conversations'),
+  'conversation.assign': { ...restoreFields('conversations'), blockedBy: assignedTeamDeleted },
   'conversation.close': conversationClose,
   'conversation.reopen': conversationReopen,
   // No 'conversation.delete'. Conversations are not soft-deletable: no handler,
@@ -70,8 +73,8 @@ export const RestoreRegistry: Record<string, RestoreHandler> = {
   // conversations.deleted_at cannot become non-NULL. The entry was an un-delete
   // for an unreachable state.
   'conversation.status': restoreField('conversations', 'status'),
-  'conversation.transfer': restoreFields('conversations'),
-  'conversation.unassign': restoreFields('conversations'),
+  'conversation.transfer': { ...restoreFields('conversations'), blockedBy: assignedTeamDeleted },
+  'conversation.unassign': { ...restoreFields('conversations'), blockedBy: assignedTeamDeleted },
   'customer.create': softDelete('customers'),
   'customer.delete': restoreSoftDeleted('customers'),
   'customer.tag-assign': removeTagFromCustomer,
@@ -84,8 +87,8 @@ export const RestoreRegistry: Record<string, RestoreHandler> = {
   'tag.create': softDelete('tags'),
   'tag.delete': restoreFields('tags'),
   'tag.update': restoreFields('tags'),
-  'team.create': softDelete('teams'),
-  'team.delete': restoreSoftDeleted('teams'),
+  'team.create': { ...softDelete('teams'), blockedBy: teamInUse },
+  'team.delete': teamDelete,
   'team.update': restoreFields('teams'),
   'team_member.remove': addTeamMembership
 }

@@ -224,20 +224,6 @@ export class MemberService {
   }
 
   /**
-   * 獲取單個成員 (包含已刪除的)
-   * 用於恢復操作
-   */
-  async getMemberIncludingDeleted(memberId: string): Promise<TeamMember | null> {
-    const [member] = await this.db
-      .select()
-      .from(agents)
-      .where(eq(agents.id, memberId))
-      .limit(1);
-
-    return member ? this.formatMember(member) : null;
-  }
-
-  /**
    * 更新成員狀態
    */
   async updateMemberStatus(

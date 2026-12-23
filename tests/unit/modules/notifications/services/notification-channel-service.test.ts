@@ -3,7 +3,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NotificationChannelService } from '@modules/notifications/services/notification-channel-service';
-import type { NotificationBase, ChannelType, DeliveryResult, NotificationSettings } from '@modules/notifications/types';
+import type { NotificationBase, ChannelType, DeliveryResult } from '@modules/notifications/types';
 
 // ---------------------------------------------------------------------------
 // Mock all three channel adapters
@@ -300,61 +300,6 @@ describe('NotificationChannelService', () => {
       // Rule didn't match (type=new_message, rule expects system)
       expect(mockWsSend).toHaveBeenCalledOnce();
       expect(mockEmailSend).not.toHaveBeenCalled();
-    });
-  });
-
-  // -------------------------------------------------------------------------
-  // getUserChannelSettings / setUserSettings
-  // -------------------------------------------------------------------------
-
-  describe('getUserChannelSettings()', () => {
-    it('returns undefined when no settings are stored for a user', () => {
-      const settings = service.getUserSettings(999);
-      expect(settings).toBeUndefined();
-    });
-
-    it('returns stored settings for a user', () => {
-      const settings: NotificationSettings = {
-        userId: 42,
-        emailEnabled: true,
-        pushEnabled: false,
-        sseEnabled: false,
-        websocketEnabled: true,
-        soundEnabled: true,
-        mentionEnabled: true,
-        assignmentEnabled: true,
-        messageEnabled: true,
-        systemEnabled: true,
-        channelPreferences: {} as any,
-      };
-
-      service.setUserSettings(42, settings);
-      expect(service.getUserSettings(42)).toEqual(settings);
-    });
-
-    it('uses user channel preferences to route notifications', async () => {
-      const settings: NotificationSettings = {
-        userId: 42,
-        emailEnabled: false,
-        pushEnabled: false,
-        sseEnabled: false,
-        websocketEnabled: false,
-        soundEnabled: false,
-        mentionEnabled: true,
-        assignmentEnabled: true,
-        messageEnabled: true,
-        systemEnabled: true,
-        channelPreferences: {
-          new_message: ['push'],
-        } as any,
-      };
-
-      service.setUserSettings(42, settings);
-      const notification = makeNotification({ userId: 42, type: 'new_message' });
-      await service.send(notification);
-
-      expect(mockPushSend).toHaveBeenCalledOnce();
-      expect(mockWsSend).not.toHaveBeenCalled();
     });
   });
 

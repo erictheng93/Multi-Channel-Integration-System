@@ -122,6 +122,14 @@ dead_letter_queue = "line-message-dlq"
 queue = "line-message-dlq"
 binding = "LINE_MESSAGE_DLQ"
 
+# Keeps dead-lettered payloads in KV (30 days) and raises the webhook failure alert.
+# It only retries when that KV write fails.
+[[queues.consumers]]
+queue = "line-message-dlq"
+max_batch_size = 10
+max_batch_timeout = 5
+max_retries = 20
+
 # =================== DURABLE OBJECTS (WebSocket) ===================
 
 # ConversationRoom - Manages WebSocket connections per conversation

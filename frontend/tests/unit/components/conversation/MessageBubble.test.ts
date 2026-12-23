@@ -8,13 +8,13 @@
  * - Timestamp display
  * - Sender info display
  * - Message status indicators (sending, delivered, failed)
- * - Action buttons (copy, reply, forward, recall)
+ * - Action buttons (copy, recall)
  * - Upload progress display
  * - Props validation and defaults
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
 import MessageBubble from '@/components/conversation/MessageBubble.vue'
 import type { Message } from '@/types'
 
@@ -71,10 +71,7 @@ vi.mock('@/composables/message', () => {
       handleRightClick: vi.fn(),
       toggleActionsMenu: vi.fn(),
       copyMessage: vi.fn(() => emitters.copy?.({} as Message)),
-      replyToMessage: vi.fn(() => emitters.reply?.({} as Message)),
-      forwardMessage: vi.fn(() => emitters.forward?.({} as Message)),
       recallMessage: vi.fn(() => emitters.recall?.({} as Message)),
-      selectMessage: vi.fn(() => emitters.select?.({} as Message)),
       handleRetry: vi.fn(() => emitters.retry?.('msg-1')),
       handleTouchStart: vi.fn(),
       handleTouchEnd: vi.fn(),
@@ -192,9 +189,7 @@ vi.mock('@/components/icons', () => ({
   FileIcon: { template: '<svg class="file-icon" />' },
   ImageIcon: { template: '<svg class="image-icon" />' },
   CopyIcon: { template: '<svg class="copy-icon" />' },
-  ReplyIcon: { template: '<svg class="reply-icon" />' },
   MoreVerticalIcon: { template: '<svg class="more-icon" />' },
-  ForwardIcon: { template: '<svg class="forward-icon" />' },
   TrashIcon: { template: '<svg class="trash-icon" />' },
 }))
 
@@ -222,8 +217,10 @@ function createMessage(overrides: Partial<Message> = {}): Message {
 function mountBubble(
   messageOverrides: Partial<Message> = {},
   propsOverrides: Record<string, unknown> = {},
+  options: { attachTo?: HTMLElement } = {},
 ) {
   return mount(MessageBubble, {
+    ...options,
     props: {
       message: createMessage(messageOverrides),
       ...propsOverrides,
@@ -519,6 +516,16 @@ describe('MessageBubble.vue', () => {
       const retryBtn = wrapper.find('.retry-btn')
       expect(retryBtn.exists()).toBe(true)
     })
+
+    it('offers no retry on a failed message that was already resent', () => {
+      const wrapper = mountBubble({
+        senderType: 'agent',
+        deliveryStatus: 'failed',
+        metadata: JSON.stringify({ error: 'x', retriedBy: 'msg-2' }) as unknown as Message['metadata'],
+      })
+      expect(wrapper.find('.retry-btn').exists()).toBe(false)
+      expect(wrapper.find('.failed-reason').text()).toBe('已重新傳送')
+    })
   })
 
   // --------------------------------------------------------------------------
@@ -717,19 +724,9 @@ describe('MessageBubble.vue', () => {
     it('shows action buttons on mouseenter', async () => {
       const wrapper = mountBubble()
       await wrapper.trigger('mouseenter')
-      // The showActions ref is controlled by the mock, but the event handler sets it
-      // Since we mock useMessageActions, showActions is a ref(false)
-      // The trigger calls handleRightClick etc. but showActions is set directly in component
-      // Actually, the component does showActions = true on mouseenter directly
-      // But our mock returns a ref(false) for showActions... the component sets showActions.value = true
-      // Wait - the component does @mouseenter="showActions = true" which sets the ref from the composable
-      // Since we returned ref(false), setting .value = true should work
-      // Need to await nextTick
       const { nextTick } = require('vue')
       await nextTick()
-      // Check if message-actions div shows up
-      const actions = wrapper.find('.message-actions')
-      expect(actions.exists()).toBe(true)
+      expect(wrapper.find('.message-actions').classes()).toContain('is-visible')
     })
 
     it('hides action buttons on mouseleave', async () => {
@@ -737,11 +734,37 @@ describe('MessageBubble.vue', () => {
       await wrapper.trigger('mouseenter')
       const { nextTick } = require('vue')
       await nextTick()
-      expect(wrapper.find('.message-actions').exists()).toBe(true)
+      expect(wrapper.find('.message-actions').classes()).toContain('is-visible')
 
       await wrapper.trigger('mouseleave')
       await nextTick()
-      expect(wrapper.find('.message-actions').exists()).toBe(false)
+      expect(wrapper.find('.message-actions').classes()).not.toContain('is-visible')
+    })
+
+    // WCAG 2.1.1: copy and recall must be reachable without a pointer
+    it('keeps the toolbar buttons in the DOM so Tab reaches them', () => {
+      const wrapper = mountBubble({ senderType: 'agent' })
+      expect(wrapper.find('.action-btn[title="複製"]').exists()).toBe(true)
+      expect(wrapper.find('.action-btn[title="更多操作"]').exists()).toBe(true)
+    })
+
+    it('takes focus into the menu on keyboard activation and returns it on Escape', async () => {
+      const wrapper = mountBubble({ senderType: 'agent' }, {}, { attachTo: document.body })
+      const vm = wrapper.vm as unknown as { showActionsMenu: boolean }
+      const trigger = wrapper.find('.action-btn[title="更多操作"]')
+      // toggleActionsMenu is mocked above, so open the menu through the same ref it would set
+      await trigger.trigger('click', { detail: 0 })
+      vm.showActionsMenu = true
+      await flushPromises()
+
+      const item = document.body.querySelector('.dropdown-item') as HTMLButtonElement
+      expect(document.activeElement).toBe(item)
+
+      item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      await flushPromises()
+      expect(document.body.querySelector('.dropdown-item')).toBeNull()
+      expect(document.activeElement).toBe(trigger.element)
+      wrapper.unmount()
     })
 
     it('shows copy button in actions', async () => {
@@ -754,7 +777,7 @@ describe('MessageBubble.vue', () => {
     })
 
     it('keeps the hover toolbar minimal: quick copy + a single more-actions entry', async () => {
-      // Reply (and the rest) moved into the popover menu; the hover toolbar
+      // The rest lives in the popover menu; the hover toolbar
       // now only exposes the one-click copy and the ⋯ entry, so it no longer
       // crowds the bubble or intercepts clicks / text selection.
       const wrapper = mountBubble({ senderType: 'customer' })
@@ -764,8 +787,17 @@ describe('MessageBubble.vue', () => {
 
       expect(wrapper.find('.action-btn[title="複製"]').exists()).toBe(true)
       expect(wrapper.find('.action-btn[title="更多操作"]').exists()).toBe(true)
-      // Reply is no longer a hover quick-button.
-      expect(wrapper.find('.action-btn[title="回覆"]').exists()).toBe(false)
+    })
+
+    it('offers only copy (and recall) in the menu: no reply, forward or select', async () => {
+      const wrapper = mountBubble({ senderType: 'customer' })
+      const vm = wrapper.vm as unknown as { showActionsMenu: boolean }
+      vm.showActionsMenu = true
+      await wrapper.vm.$nextTick()
+
+      const items = [...document.body.querySelectorAll('.dropdown-item')].map(el => el.textContent?.trim())
+      expect(items).toEqual(['複製'])
+      wrapper.unmount()
     })
   })
 

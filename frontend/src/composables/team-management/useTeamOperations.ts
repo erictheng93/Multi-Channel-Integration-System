@@ -591,7 +591,7 @@ export function useTeamOperations(): UseTeamOperationsReturn {
     // 顯示確認彈窗
     const confirmed = await showDanger(
       '確認刪除團隊',
-      `您確定要刪除團隊「${team.name}」嗎？\n\n此操作將會：\n• 永久刪除此團隊\n• 團隊中的成員將變為未分配狀態\n\n 此操作無法復原`,
+      `您確定要刪除團隊「${team.name}」嗎？\n\n此操作將會：\n• 將所有成員移出此團隊\n• 將團隊的對話放回未指派區，所有客服都看得到\n\n7 天內可由管理員還原`,
       {
         confirmText: '確認刪除',
         cancelText: '取消'
@@ -603,7 +603,11 @@ export function useTeamOperations(): UseTeamOperationsReturn {
     }
 
     try {
-      await teamApi.deleteTeam(team.id)
+      const response = await teamApi.deleteTeam(team.id)
+      if (!response.success) {
+        showError('移除團隊失敗', response.error || '請稍後重試')
+        return
+      }
       // 从列表中移除
       const index = teamStore.teams.findIndex(t => t.id === team.id)
       if (index > -1) {

@@ -14,6 +14,7 @@ import { setConversationsClosed } from '../services/conversation-close-service';
 import { jwtAuth } from '@/middleware/auth';
 import { WebSocketBroadcastService } from '@/services/websocket-broadcast-service';
 import { createContextLogger } from '@/utils/logger';
+import { isLiveTeam } from '@/utils/live-team';
 import { nowISO } from '@/utils/timestamp';
 import { publicConversationColumns, toPublicConversation } from '../utils/public-columns';
 import { ActivityCapture, ACTIVITY_ACTIONS, RESOURCE_TYPES } from '@modules/activities';
@@ -66,6 +67,9 @@ conversationAssignmentHandler.post('/:id/assign', jwtAuth, async (c) => {
     // Validate teamId is provided
     if (!teamId) {
       return c.json({ error: 'Team ID is required for assignment' }, HTTP_STATUS.BAD_REQUEST);
+    }
+    if (!await isLiveTeam(c.env.DB, teamId)) {
+      return c.json({ error: 'Team not found' }, HTTP_STATUS.NOT_FOUND);
     }
 
     // 更新對話指派
@@ -482,6 +486,9 @@ conversationAssignmentHandler.post('/:id/transfer', jwtAuth, async (c) => {
     // Validate toTeamId is provided
     if (!toTeamId) {
       return c.json({ error: 'Target team ID is required for transfer' }, HTTP_STATUS.BAD_REQUEST);
+    }
+    if (!await isLiveTeam(c.env.DB, toTeamId)) {
+      return c.json({ error: 'Team not found' }, HTTP_STATUS.NOT_FOUND);
     }
 
     // Admin 直接通過權限檢查

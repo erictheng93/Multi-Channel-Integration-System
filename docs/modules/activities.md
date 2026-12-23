@@ -34,7 +34,8 @@
 | 營業時間 | `auto_reply_schedule_update` | `changes`，每個有變動的星期一筆 |
 | 系統設定 | `settings_update` | `changes`，只列真正改變的設定 |
 | 客戶貼標 | `tag_assign` | `changes`、`previousTagIds` |
-| 刪除檔案 / 手動備份 | `file_delete` / `system_backup` | `filename` / `key`、`size` |
+| 刪除檔案 | `file_delete` | `filename` |
+| 手動備份 / 下載備份 | `system_backup` / `system_backup_download` | `key`、`size` |
 
 `changes` 是 `{ field, old?, new? }` 陣列，用 `utils/diff-changes.ts` 產生，詳細面板會顯示成「舊值 → 新值」。
 **絕對不要把憑證傳進 `diffChanges`**，它會原樣存下。操作者資訊用 `utils/activity-meta.ts` 的 `activityMeta(c)`。
@@ -122,6 +123,8 @@ Write sites that emit reversible logs today:
 | `settings.update` | `src/modules/system/handlers/system-settings.ts` |
 | `channel.update` | `src/modules/integrations/handlers/channel-handler.ts` |
 | `auto_reply.rule`, `auto_reply.schedule` | `src/modules/auto-reply/handlers/` |
+
+Deleting a team removes its members and returns its conversations to the shared pool (`teams/services/team-release.ts`); restoring it puts both back, except members deleted and conversations reassigned since. Undoing the creation of a team that is in use is refused (422 `TEAM_IN_USE`).
 
 Undoing a creation retires the record (soft delete, or deactivation for members and channels); it is never erased.
 

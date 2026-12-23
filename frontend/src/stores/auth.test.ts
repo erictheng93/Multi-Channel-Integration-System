@@ -191,6 +191,16 @@ describe('Auth Store', () => {
     expect(global.localStorage.removeItem).toHaveBeenCalledWith('token')
   })
 
+  it('clears the message search history on logout', async () => {
+    const { searchHistoryService } = await import('@/services/searchHistoryService')
+    const { useAuthStore } = await import('./auth')
+    searchHistoryService.addSearch('0912345678')
+
+    await useAuthStore().logout()
+
+    expect(searchHistoryService.hasHistory()).toBe(false)
+  })
+
   it('should validate session correctly', async () => {
     const { useAuthStore } = await import('./auth')
     const store = useAuthStore()

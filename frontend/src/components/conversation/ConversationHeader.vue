@@ -263,7 +263,7 @@ const emit = defineEmits<{
   'tags-change': [tags: Tag[]]
 }>()
 const frontendLogger = createLogger('ConversationHeader')
-import { computed, ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { computed, ref, toRaw, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { ArrowLeftIcon, InfoIcon, RefreshIcon, UserPlusIcon, ChevronDownIcon, SearchIcon, DownloadIcon, MailIcon, CheckIcon } from '@/components/icons'
 import { avatarToneOf } from '@/composables/conversation/useConversationRowMeta'
 import PlatformBadge from '../ui/PlatformBadge.vue'
@@ -366,6 +366,7 @@ const handleTagsChange = async (tags: Tag[]) => {
   const added = tags.filter(t => !previousTagIds.has(t.id))
   const removed = customerTags.value.filter(t => !newTagIds.has(t.id))
 
+  const previousTags = customerTags.value
   customerTags.value = tags
   emit('tags-change', tags)
 
@@ -389,6 +390,12 @@ const handleTagsChange = async (tags: Tag[]) => {
       }
     } catch (error) {
       console.error('Failed to update customer tags:', error)
+      // 還原為儲存前的標籤；若期間已換客戶或再次變更，保留較新的內容
+      if (toRaw(customerTags.value) === tags) {
+        customerTags.value = previousTags
+        selectedTagIds.value = previousTags.map(t => t.id)
+        emit('tags-change', previousTags)
+      }
       showError('客戶標籤更新失敗', '無法更新客戶標籤，請稍後再試')
     }
   }

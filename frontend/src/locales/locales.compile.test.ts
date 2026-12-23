@@ -1,5 +1,4 @@
 import { describe, it, expect } from 'vitest'
-import { createI18n } from 'vue-i18n'
 import en from './en'
 import zhCN from './zh-CN'
 import zhTW from './zh-TW'
@@ -43,10 +42,6 @@ const advancedSettingsFormKeys = [
   'systemSettings.advanced.title',
   'systemSettings.advanced.description',
   'systemSettings.advanced.messaging',
-  'systemSettings.advanced.messageQueueSize',
-  'systemSettings.advanced.messageQueueSizeHint',
-  'systemSettings.advanced.messageTimeout',
-  'systemSettings.advanced.messageTimeoutHint',
   'systemSettings.advanced.recallWindow.label',
   'systemSettings.advanced.recallWindow.hint',
   'systemSettings.advanced.recallWindow.off',
@@ -57,18 +52,6 @@ const advancedSettingsFormKeys = [
   'systemSettings.advanced.recallWindow.m1',
   'systemSettings.advanced.recallWindow.m2',
   'systemSettings.advanced.recallWindow.m5',
-  'systemSettings.advanced.caching',
-  'systemSettings.advanced.cacheExpiry',
-  'systemSettings.advanced.cacheExpiryHint',
-  'systemSettings.advanced.sessionExpiry',
-  'systemSettings.advanced.sessionExpiryHint',
-  'systemSettings.advanced.features',
-  'systemSettings.advanced.enableRateLimit',
-  'systemSettings.advanced.enableRateLimitHint',
-  'systemSettings.advanced.enableLogging',
-  'systemSettings.advanced.enableLoggingHint',
-  'systemSettings.advanced.enableMetrics',
-  'systemSettings.advanced.enableMetricsHint',
 ] as const
 
 describe('i18n locale message compilation', () => {
@@ -85,20 +68,6 @@ describe('i18n locale message compilation', () => {
       })
 
       expect(offenders).toEqual([])
-    }
-  )
-
-  it.each(Object.keys(locales) as Array<keyof typeof locales>)(
-    'renders systemSettings.general.contactEmailPlaceholder in %s to a literal email',
-    (locale) => {
-      const i18n = createI18n({
-        legacy: false,
-        locale: locale as string,
-        fallbackLocale: 'en',
-        messages: locales,
-      })
-      const t = i18n.global.t as (_key: string) => string
-      expect(t('systemSettings.general.contactEmailPlaceholder')).toBe('admin@example.com')
     }
   )
 

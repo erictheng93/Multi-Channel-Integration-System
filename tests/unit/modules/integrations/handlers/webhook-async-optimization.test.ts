@@ -268,6 +268,7 @@ describe('webhook inbound pipeline', () => {
     it('downloads an image attachment in a deferred task, then announces the processed media', async () => {
       const { defer, settle } = collectDeferred();
       const messaging = fbMessaging({ mid: 'mid-fb-img-1', attachments: [{ type: 'image', payload: { url: 'https://example.com/image.jpg' } }] });
+      mockProcessFacebookMedia.mockResolvedValue({ id: 'att-1' });
 
       await processFacebookMessage(createEnv() as never, messaging, defer);
       expect(defer).toHaveBeenCalledTimes(3); // broadcast + media + activity log
@@ -277,7 +278,7 @@ describe('webhook inbound pipeline', () => {
         expect.anything(), 'msg-1', 'https://example.com/image.jpg', 'image', 'mid-fb-img-1', undefined
       );
       expect(mockBroadcastMessageEvent).toHaveBeenCalledWith(expect.objectContaining({
-        type: 'message_updated', messageId: 'msg-1', data: { mediaProcessed: true },
+        type: 'message_updated', messageId: 'msg-1', data: { file_attachments: [{ id: 'att-1' }] },
       }));
     });
 

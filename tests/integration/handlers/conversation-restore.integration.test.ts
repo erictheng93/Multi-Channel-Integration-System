@@ -12,6 +12,8 @@ let currentUser = {
 
 let permissionCheckResult = true
 
+vi.mock('@/utils/live-team', () => ({ isLiveTeam: async () => true }));
+
 vi.mock('@/middleware/auth', () => ({
   jwtAuth: vi.fn(async (c: any, next: any) => {
     c.set('user', { ...currentUser })

@@ -228,21 +228,7 @@ export const TIMEOUT_CONFIG = {
 };
 ```
 
-### 4. Durable Objects 路由管理
-
-使用 `src/constants/durable-objects.ts`：
-
-```typescript
-import { MESSAGE_BROADCASTER_ROUTES } from '@/constants/durable-objects';
-
-// 清晰的路由常量
-await broadcaster.fetch(MESSAGE_BROADCASTER_ROUTES.BROADCAST, { ... });
-
-// 不要使用 localhost URL
-await broadcaster.fetch('http://localhost/broadcast', { ... });
-```
-
-### 5. 動態 URL 配置
+### 4. 動態 URL 配置
 
 ```typescript
 // 使用配置函數

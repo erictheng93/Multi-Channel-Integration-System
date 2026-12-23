@@ -224,7 +224,7 @@
                 class="notify-link"
                 :to="{ path: '/notifications', query: { settings: '1' } }"
               >
-                通知類型與提醒方式
+                桌面通知設定
                 <svg
                   class="ico"
                   viewBox="0 0 24 24"

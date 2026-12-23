@@ -3,7 +3,6 @@ import SQLite from 'better-sqlite3'
 import { ConversationRoom } from '@/durable-objects/ConversationRoom'
 import { UserConnection } from '@/durable-objects/UserConnection'
 import { AgentTeamsService } from '@/modules/teams/services/agent-teams-service'
-import { transferConversationToTeam } from '@/utils/team'
 import { MemberService } from '@/modules/teams/services/member-service'
 import { TeamService } from '@/modules/teams/services/team-service'
 import { ConversationEventBroadcaster } from '@/modules/websocket/services/conversation-events'
@@ -178,17 +177,6 @@ describe('WebSocket access revocation (#25)', () => {
     expect(ws.close).toHaveBeenCalledWith(4403, 'Access revoked')
     expect(global.close).toHaveBeenCalledWith(4403, 'Access revoked')
     expect(stored.get('subscriptions')).toEqual([])
-  })
-
-  it('the transfer utility notifies the room before returning', async () => {
-    const ws = socket('old')
-    const room = new ConversationRoom(state([ws]), env, { mode: 'simplified' })
-    env.CONVERSATION_ROOM = {
-      idFromName: (id: string) => id,
-      get: () => ({ fetch: (req: Request) => room.fetch(req) })
-    } as unknown as DurableObjectNamespace
-    await transferConversationToTeam(env.DB, 'conv', 1, 2, 'admin', undefined, env)
-    expect(ws.close).toHaveBeenCalledWith(4403, 'Access revoked')
   })
 
   it('tracks direct room connections durably without a global socket and untracks the last device', async () => {

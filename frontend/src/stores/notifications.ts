@@ -33,6 +33,8 @@ export const useNotificationsStore = defineStore('notifications', () => {
 
   // Error state
   const error = ref<string | null>(null)
+  // Unlike `error` (a 5 s message), stays set until a list load succeeds
+  const loadFailed = ref(false)
 
   // Pagination
   const pagination = ref({
@@ -115,6 +117,7 @@ export const useNotificationsStore = defineStore('notifications', () => {
       loadingMore.value = true
     } else {
       loading.value = true
+      loadFailed.value = false
     }
     error.value = null
 
@@ -145,9 +148,11 @@ export const useNotificationsStore = defineStore('notifications', () => {
 
         frontendLogger.debug(`[NotificationsStore] Loaded ${data.items.length} notifications`)
       } else {
+        loadFailed.value = !append
         handleError(response.error, '獲取通知列表失敗')
       }
     } catch (err) {
+      loadFailed.value = !append
       handleError(err, '網路錯誤，無法載入通知')
     } finally {
       loading.value = false
@@ -433,6 +438,7 @@ export const useNotificationsStore = defineStore('notifications', () => {
     refreshing.value = false
     loadingMore.value = false
     error.value = null
+    loadFailed.value = false
     pagination.value = {
       page: 1,
       pageSize: 20,
@@ -457,6 +463,7 @@ export const useNotificationsStore = defineStore('notifications', () => {
     refreshing,
     loadingMore,
     error,
+    loadFailed,
     pagination,
     filters,
     pollingEnabled,

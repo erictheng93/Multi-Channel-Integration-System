@@ -7,7 +7,7 @@
 
 ## 1. 這個模組是什麼？
 
-當系統發生事件（新訊息、對話被指派、新客戶加好友等），伺服器端的觸發器（`src/utils/notification-trigger.ts`）建立通知；通知模組提供讀取、標記已讀、刪除與個人通知設定的 API。它讓客服不需要一直盯著對話列表也能知道「該處理新事情了」。
+當系統發生事件（新訊息、對話被指派、新客戶加好友等），伺服器端的觸發器（`src/utils/notification-trigger.ts`）建立通知；通知模組提供讀取、標記已讀與刪除的 API。它讓客服不需要一直盯著對話列表也能知道「該處理新事情了」。
 
 ## 2. 解決什麼問題？
 
@@ -15,7 +15,6 @@
 |---|---|
 | 客戶傳新訊息給某客服 | 該客服收到 `new_message` 通知（WebSocket 即時） |
 | 主管把對話指派給小李 | 小李即刻收到 `conversation_assigned` |
-| 客服不想收某類通知 | `PUT /api/notifications/settings` 調整個人設定 |
 | 客服漏看通知 | 未讀紅點顯示在系統右上角，可一鍵全部標記已讀 |
 
 ## 3. 主要功能
@@ -26,7 +25,7 @@
 - **優先級**：`priority` 欄位隨通知儲存
 - **未讀計數**：`GET /unread-count`，紅點 badge 直接綁定
 - **全部已讀**：`PUT /mark-all-read`
-- **個人設定**：`GET` / `PUT /settings`
+- **提醒方式**：桌面通知與音效為每台裝置的前端設定（`useDesktopNotificationPrefs`），沒有伺服器端的個人通知設定
 
 ## 4. 操作介面入口
 
@@ -34,7 +33,7 @@
 |---|---|
 | `NotificationList.vue` | 完整通知列表，可篩選類型、已讀狀態 |
 | AppLayout 右上角鈴鐺 | 未讀計數紅點 + 下拉最近 N 筆 |
-| `composables/notification/useNotificationSettings.ts` | 個人通知設定 |
+| `components/notification/NotificationSettingsModal.vue` | 此裝置的桌面通知與音效設定 |
 
 ## 5. 主要 API 端點
 
@@ -46,8 +45,6 @@
 | GET | `/api/notifications/recent` | 最近 N 筆 |
 | GET | `/api/notifications/unread-count` | 未讀計數 |
 | GET | `/api/notifications/stats` | 未讀計數、類型分布 |
-| GET | `/api/notifications/settings` | 取個人通知設定 |
-| PUT | `/api/notifications/settings` | 更新個人通知設定 |
 | PUT | `/api/notifications/:id/read` | 標記已讀 |
 | PUT | `/api/notifications/mark-all-read` | 全部已讀 |
 | DELETE | `/api/notifications/:id` | 刪除 |

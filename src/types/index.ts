@@ -2,11 +2,8 @@
 /// <reference types="@cloudflare/workers-types" />
 
 // 匯出所有型別定義
-export * from './shared';
-export * from './converters';
 export * from './database';
 export * from './external-apis';
-export * from './handlers';
 export * from './api-standard';
 export * from './events';
 

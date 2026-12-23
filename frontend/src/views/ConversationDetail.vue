@@ -142,10 +142,7 @@
             :history-prepend-count="httpMessages.historyPrependCount?.value ?? 0"
             class="messages-layer"
             @message-copy="handleMessageCopy"
-            @message-reply="handleMessageReply"
-            @message-forward="handleMessageForward"
             @message-recall="handleMessageRecall"
-            @message-select="handleMessageSelect"
             @search-clear="searchPanel.handleSearchClear"
             @load-more="loadMoreMessages"
             @scroll="handleVirtualScroll"
@@ -338,7 +335,6 @@ interface VirtualMessageListInstance {
 
 interface MessageInputInstance {
   setMessageText?: (_text: string) => void
-  setReplyTo?: (_message: Message) => void
   handleFilesDropped?: (_files: File[]) => void
   focus?: () => void
 }
@@ -710,18 +706,6 @@ function handleMessageCopy(message: Message) {
   }
 }
 
-function handleMessageReply(message: Message) {
-  if (message && messageInputRef.value) {
-    messageInputRef.value.setReplyTo?.(message)
-    messageInputRef.value.focus?.()
-  }
-}
-
-function handleMessageForward(message: Message) {
-  frontendLogger.debug('Forward message:', message.id)
-  showSuccess('轉發功能開發中')
-}
-
 async function handleMessageRecall(message: Message) {
   const confirmed = await showConfirm({
     title: '確定要撤回這則訊息嗎？',
@@ -736,10 +720,6 @@ async function handleMessageRecall(message: Message) {
     // 顯示後端具體原因（如「已超過可撤回時間」「LINE 已送達的訊息無法撤回」）
     showError(result.error || '撤回失敗')
   }
-}
-
-function handleMessageSelect(message: Message) {
-  frontendLogger.debug('Select message:', message.id)
 }
 
 /**

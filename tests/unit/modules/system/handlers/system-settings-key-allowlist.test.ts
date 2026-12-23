@@ -47,7 +47,9 @@ describe('system settings key allowlist', () => {
 
   it('does not return stored credential-like rows', async () => {
     state.rows = [
-      { key: 'general.systemName', value: '"Acme"' },
+      { key: 'general.timezone', value: '"Acme/Zone"' },
+      { key: 'general.systemName', value: '"Retired"' },
+      { key: 'advanced.enableRateLimit', value: 'false' },
       { key: 'integrations.line.channelSecret', value: '"LEAKED-SECRET"' },
       { key: 'integrations.line.accessToken', value: '"LEAKED-TOKEN"' },
       { key: 'integrations.facebook.appSecret', value: '"LEAKED-APP"' },
@@ -56,8 +58,10 @@ describe('system settings key allowlist', () => {
     ];
     const res = await app().request('/settings', undefined, { DB: {} } as unknown as Bindings);
     const text = await res.text();
-    expect(text).toContain('Acme');
+    expect(text).toContain('Acme/Zone');
     expect(text).not.toMatch(/LEAKED|channelSecret|accessToken|appSecret|pageToken|something/);
+    // Rows of settings nothing reads any more stay in the database but are not reported as settings
+    expect(text).not.toMatch(/Retired|systemName|enableRateLimit/);
   });
 
   it.each([
@@ -65,6 +69,8 @@ describe('system settings key allowlist', () => {
     { integrations: { line: { accessToken: 'SECRET-2' } } },
     { integrations: { facebook: { appSecret: 'SECRET-3', pageToken: 'SECRET-4' } } },
     { general: { unknownKey: 'x' } },
+    { general: { systemName: 'Acme' } },
+    { advanced: { sessionExpiry: 3600 } },
   ])('rejects %j and writes nothing', async (body) => {
     const res = await put(body);
     const text = await res.text();
@@ -75,8 +81,8 @@ describe('system settings key allowlist', () => {
   });
 
   it('still accepts the non-secret settings the UI sends', async () => {
-    const res = await put({ integrations: { line: { status: 'connected' } }, advanced: { enableRateLimit: false } });
+    const res = await put({ integrations: { line: { status: 'connected' } }, advanced: { recallWindowSeconds: 30 } });
     expect(res.status).toBe(200);
-    expect(state.upserts.map((u) => u.key).sort()).toEqual(['advanced.enableRateLimit', 'integrations.line.status']);
+    expect(state.upserts.map((u) => u.key).sort()).toEqual(['advanced.recallWindowSeconds', 'integrations.line.status']);
   });
 });

@@ -20,10 +20,10 @@ describe('system API clients', () => {
   it('updates system settings', async () => {
     vi.mocked(apiClient.put).mockResolvedValueOnce({ success: true })
 
-    await systemApi.updateSettings({ general: { systemName: 'MCIS' } })
+    await systemApi.updateSettings({ general: { timezone: 'UTC' } })
 
     expect(apiClient.put).toHaveBeenCalledWith('/system/settings', {
-      general: { systemName: 'MCIS' }
+      general: { timezone: 'UTC' }
     })
   })
 })
