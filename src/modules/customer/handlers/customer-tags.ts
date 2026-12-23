@@ -21,6 +21,7 @@ import { diffChanges } from '@modules/activities/utils/diff-changes';
 import { reversibleDetails } from '@modules/activities/utils/reversible';
 import { createContextLogger } from '@/utils/logger';
 import { likeEscaped } from '@/utils/sql-like';
+import { chunkItems } from '@modules/broadcast/services/d1-chunks';
 
 const log = createContextLogger('CustomerTagsHandler');
 
@@ -287,33 +288,20 @@ export const customerTagsHandler = {
         .where(eq(customerTags.customerId, customerId))
         .orderBy(tags.id);
 
-      // 刪除所有現有標籤關聯
-      await drizzleDb
-        .delete(customerTags)
-        .where(eq(customerTags.customerId, customerId));
-
-      // 添加新的標籤關聯
-      if (tagIds.length > 0) {
-        // 確保有有效的用戶ID（JWT認證已確保payload.userId存在）
-        const assignedBy = payload?.userId;
-
-        if (!assignedBy) {
-          return errorResponse(c, 'Unauthorized: User ID not found in token', 401);
-        }
-
-        // 優化：使用 Drizzle 批量插入（單條 SQL 語句）
-        const tagInsertValues = tagIds.map(tagId => ({
-          customerId,
-          tagId,
-          assignedBy: typeof assignedBy === 'string' ? assignedBy : assignedBy.toString()
-        }));
-
-        await drizzleDb
-          .insert(customerTags)
-          .values(tagInsertValues);
-
-        log.info(`[Customer Tags] Set ${tagIds.length} tags using batch insert`);
+      // 確保有有效的用戶ID（JWT認證已確保payload.userId存在）
+      const assignedBy = payload?.userId;
+      if (tagIds.length > 0 && !assignedBy) {
+        return errorResponse(c, 'Unauthorized: User ID not found in token', 401);
       }
+
+      // 刪除與新增放在同一個 batch（單一交易）：新增失敗時保留原有標籤。
+      // 每列 3 個綁定參數，分批避免超過 D1 的 100 個上限。
+      await drizzleDb.batch([
+        drizzleDb.delete(customerTags).where(eq(customerTags.customerId, customerId)),
+        ...chunkItems(tagIds, 30).map(ids => drizzleDb
+          .insert(customerTags)
+          .values(ids.map(tagId => ({ customerId, tagId, assignedBy: String(assignedBy) }))))
+      ]);
 
       // Activity log
       const customerForLog = await drizzleDb.select({ displayName: customers.displayName }).from(customers).where(eq(customers.id, customerId)).limit(1);
