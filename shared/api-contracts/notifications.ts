@@ -1,4 +1,4 @@
-import { defineApiContract } from './core'
+import { defineApiContract, pathSegment } from './core'
 
 export type NotificationType =
   | 'new_message'
@@ -120,7 +120,7 @@ export const notificationContracts = {
 
   markAsRead: defineApiContract<{ id: string }, void, void>({
     method: 'PUT',
-    path: ({ id }) => `/notifications/${id}/read`
+    path: ({ id }) => `/notifications/${pathSegment(id)}/read`
   }),
 
   markAllAsRead: defineApiContract<Record<string, never>, { type?: NotificationType }, { updated: number }>({
@@ -130,7 +130,7 @@ export const notificationContracts = {
 
   delete: defineApiContract<{ id: string }, void, void>({
     method: 'DELETE',
-    path: ({ id }) => `/notifications/${id}`
+    path: ({ id }) => `/notifications/${pathSegment(id)}`
   }),
 
   stats: defineApiContract<Record<string, never>, void, NotificationStats>({

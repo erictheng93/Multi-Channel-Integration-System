@@ -514,7 +514,7 @@ const handleTeamsLoaded = (teams: AgentTeamMembership[]) => {
 }
 
 .field-hint {
-  color: #94a3b8;
+  color: var(--ui-muted);
   font-size: 13px;
   font-style: italic;
 }
@@ -616,7 +616,7 @@ const handleTeamsLoaded = (teams: AgentTeamMembership[]) => {
   background: none;
   border: none;
   font-size: 1rem;
-  color: #94a3b8;
+  color: var(--ui-muted);
   cursor: pointer;
   padding: 4px 8px;
   border-radius: 4px;

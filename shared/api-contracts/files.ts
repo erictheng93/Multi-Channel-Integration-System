@@ -1,4 +1,4 @@
-import { defineApiContract } from './core'
+import { defineApiContract, pathSegment } from './core'
 
 export interface FileUploadResponse {
   fileId: string
@@ -59,17 +59,17 @@ export const fileContracts = {
 
   delete: defineApiContract<{ fileId: string }, void, { success: boolean }>({
     method: 'DELETE',
-    path: ({ fileId }) => `/files/${fileId}`
+    path: ({ fileId }) => `/files/${pathSegment(fileId)}`
   }),
 
   byConversation: defineApiContract<{ conversationId: string; page: number; pageSize: number }, void, FileListResponse>({
     method: 'GET',
     path: ({ conversationId, page, pageSize }) =>
-      `/conversations/${conversationId}/files?page=${page}&pageSize=${pageSize}`
+      `/conversations/${pathSegment(conversationId)}/files?page=${page}&pageSize=${pageSize}`
   }),
 
   byMessage: defineApiContract<{ messageId: string }, void, MediaFileInfo[]>({
     method: 'GET',
-    path: ({ messageId }) => `/messages/${messageId}/files`
+    path: ({ messageId }) => `/messages/${pathSegment(messageId)}/files`
   })
 } as const

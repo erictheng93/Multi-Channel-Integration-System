@@ -130,10 +130,12 @@ export function useChannelManagement() {
     const next = !channel.isActive
     channel.isActive = next
     try {
-      await channelsApi.update(channel.id, { isActive: next })
+      const response = await channelsApi.update(channel.id, { isActive: next })
+      if (!response.success) { throw new Error(response.error) }
     } catch (error) {
       channel.isActive = !next
       console.error('Failed to toggle channel status:', error)
+      window.alert(`切換頻道狀態失敗：${error instanceof Error ? error.message : '未知錯誤'}`)
     }
   }
 
@@ -178,7 +180,8 @@ export function useChannelManagement() {
     }
 
     try {
-      await channelsApi.delete(channel.id)
+      const response = await channelsApi.delete(channel.id)
+      if (!response.success) { throw new Error(response.error) }
       channels.value = channels.value.filter(ch => ch.id !== channel.id)
     } catch (error) {
       console.error('Failed to delete channel:', error)

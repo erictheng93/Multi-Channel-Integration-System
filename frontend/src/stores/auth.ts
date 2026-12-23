@@ -6,6 +6,7 @@ import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import type { Agent, LoginRequest, LoginResponse } from '@/types';
 import { authApi } from '@/api/auth';
+import { searchHistoryService } from '@/services/searchHistoryService';
 import { apiClient } from '@/api/base';
 import { createLogger } from '@/utils/logger'
 import {
@@ -298,6 +299,8 @@ export const useAuthStore = defineStore('auth', () => {
         }
       }
       keysToRemove.forEach(key => localStorage.removeItem(key));
+      // Search terms (names, phone numbers) must not reach the next user of this computer
+      searchHistoryService.clearHistory();
     }
     
     // Remove auth headers

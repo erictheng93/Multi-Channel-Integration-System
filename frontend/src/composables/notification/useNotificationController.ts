@@ -33,6 +33,8 @@ export function useNotificationController() {
 
   // WebSocket subscription management
   let notificationSubscriptionId: SubscriptionId | null = null
+  // The page can be left while initialize() is still awaiting; nothing may be attached after cleanup
+  let disposed = false
 
   // ==================== Sub-composables ====================
 
@@ -60,6 +62,8 @@ export function useNotificationController() {
   const notifications = computed(() => store.notifications)
   const stats = computed(() => store.stats)
   const loading = computed(() => store.loading)
+  const loadFailed = computed(() => store.loadFailed)
+  const retryLoad = () => Promise.all([store.fetchNotifications(), store.fetchStats()])
   const loadingMore = computed(() => store.loadingMore)
   const pagination = computed(() => store.pagination)
   const canLoadMore = computed(() => store.canLoadMore)
@@ -101,11 +105,13 @@ export function useNotificationController() {
       store.fetchStats(),
       settings.loadSettings()
     ])
+    if (disposed) { return }
 
     // Ensure global WebSocket is connected
     if (!wsStore.isConnected) {
       frontendLogger.debug('[NotificationController] Connecting to global WebSocket...')
       await wsStore.connect()
+      if (disposed) { return }
     }
 
     // Subscribe to notifications channel for real-time updates
@@ -128,6 +134,7 @@ export function useNotificationController() {
   }
 
   const cleanup = () => {
+    disposed = true
     frontendLogger.debug('[NotificationController] Cleaning up...')
 
     // Unsubscribe from notifications channel
@@ -159,6 +166,8 @@ export function useNotificationController() {
     notifications,
     stats,
     loading,
+    loadFailed,
+    retryLoad,
     loadingMore,
     pagination,
     canLoadMore,

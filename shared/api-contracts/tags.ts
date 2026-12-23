@@ -1,4 +1,4 @@
-import { defineApiContract } from './core'
+import { defineApiContract, pathSegment } from './core'
 
 export interface Tag {
   id: number
@@ -187,32 +187,32 @@ export const tagContracts = {
 
   update: defineApiContract<{ id: number }, UpdateTagRequest, Tag>({
     method: 'PUT',
-    path: ({ id }) => `/tags/${id}`
+    path: ({ id }) => `/tags/${pathSegment(id)}`
   }),
 
   delete: defineApiContract<{ id: number }, void, void>({
     method: 'DELETE',
-    path: ({ id }) => `/tags/${id}`
+    path: ({ id }) => `/tags/${pathSegment(id)}`
   }),
 
   getUsageStats: defineApiContract<{ id: number }, void, TagUsageStats>({
     method: 'GET',
-    path: ({ id }) => `/tags/${id}/stats`
+    path: ({ id }) => `/tags/${pathSegment(id)}/stats`
   }),
 
   getCustomerTags: defineApiContract<{ customerId: number }, void, Tag[]>({
     method: 'GET',
-    path: ({ customerId }) => `/customers/${customerId}/tags`
+    path: ({ customerId }) => `/customers/${pathSegment(customerId)}/tags`
   }),
 
   setCustomerTags: defineApiContract<{ customerId: number }, CustomerTagsRequest, SetCustomerTagsResponse>({
     method: 'PUT',
-    path: ({ customerId }) => `/customers/${customerId}/tags`
+    path: ({ customerId }) => `/customers/${pathSegment(customerId)}/tags`
   }),
 
   getCustomers: defineApiContract<{ tagId: number; params?: TagPaginationParams }, void, TagCustomersResponse['data']>({
     method: 'GET',
-    path: ({ tagId, params }) => `/tags/${tagId}/customers${buildTagQuery(params)}`
+    path: ({ tagId, params }) => `/tags/${pathSegment(tagId)}/customers${buildTagQuery(params)}`
   }),
 
   getConversations: defineApiContract<
@@ -221,6 +221,6 @@ export const tagContracts = {
     TagConversationsResponse['data']
   >({
     method: 'GET',
-    path: ({ tagId, params }) => `/tags/${tagId}/conversations${buildTagQuery(params)}`
+    path: ({ tagId, params }) => `/tags/${pathSegment(tagId)}/conversations${buildTagQuery(params)}`
   })
 } as const

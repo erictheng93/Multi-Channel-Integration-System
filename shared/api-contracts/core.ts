@@ -35,3 +35,14 @@ export function defineApiContract<TParams, TBody, TData, TResponse = ApiResponse
 ): ApiContractEndpoint<TParams, TBody, TData, TResponse> {
   return contract
 }
+
+/**
+ * Encodes one URL path segment, so an id cannot add segments or a query to the request.
+ * Every `/${...}` in a contract path goes through this.
+ */
+export function pathSegment(value: string | number): string {
+  const segment = String(value)
+  // encodeURIComponent leaves dots alone, and the URL parser collapses these two
+  if (segment === '.' || segment === '..') { throw new Error('Invalid path parameter') }
+  return encodeURIComponent(segment)
+}
