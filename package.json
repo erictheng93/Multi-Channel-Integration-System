@@ -71,7 +71,6 @@
     "hash": "bun scripts/generate-hash.ts",
     "hash:batch": "bun scripts/generate-hash.ts batch",
     "sync:db:structure": "bun scripts/sync-database.ts --schema-only",
-    "monitor:start": "bun src/monitoring/performance-monitor.ts",
     "monitor:phase1.4": "bun scripts/monitoring/queue-monitor-phase1-4.ts",
     "monitor:phase1.4:status": "tail -f QUEUE_MONITORING_PHASE1_4_*.md",
     "dashboard": "echo 'Dashboard available at http://localhost:8787/dashboard'",
@@ -106,14 +105,10 @@
     }
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1194.0",
-    "@aws-sdk/s3-request-presigner": "^3.1194.0",
     "bcryptjs": "^3.0.3",
     "drizzle-orm": "^0.45.4",
     "hono": "^5.0.3",
-    "ipaddr.js": "^2.5.0",
-    "qrcode": "^1.5.4",
-    "zod": "^4.6.7"
+    "qrcode": "^1.5.4"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261210.1",

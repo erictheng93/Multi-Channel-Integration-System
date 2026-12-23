@@ -40,7 +40,7 @@
 
 ## LatestMessageCacheCoordinator 目前沒有寫入者
 
-- 唯一會呼叫它 `/schedule`、`/invalidate` 的程式是 `src/workers/latest-message-worker.ts`（`LatestMessageWorker`、`handleLatestMessageQueue`、`LatestMessageJobQueue`），而這個檔案沒有被任何檔案 import，`wrangler.toml` 也沒有對應的 queue。
+- 沒有任何程式呼叫它的 `/schedule`、`/invalidate`；唯一的呼叫者 `src/workers/latest-message-worker.ts` 從未被 import，已於 2026-12-23 刪除。
 - Worker 中其他提到 `LATEST_MESSAGE_COORDINATOR` 的地方只有 `src/modules/websocket/handlers/websocket-health.ts`，在 `GET /api/websocket/metrics`（admin）中回報綁定是否存在。
 - 因此這個 DO 不會收到請求，它的 alarm 也不會被設定。綁定與類別仍保留在 `wrangler.toml` 的綁定與遷移中；移除需要新增 `deleted_classes` 遷移，這是另一項工作。
 - 工作樹中這個檔案有另一個 session 未提交的修改（`alarm()` 內的重試處理），不影響上述結論。

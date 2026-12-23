@@ -9,7 +9,7 @@ import {
   verifyPassword,
   authenticateUser,
   generateSystemToken
-} from '@modules/auth/services/auth';
+} from '@/utils/auth';
 
 import type { JWTPayload } from '@/types';
 
