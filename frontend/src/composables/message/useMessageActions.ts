@@ -4,7 +4,7 @@
  * Handles all user interaction actions for message bubbles:
  * - Context menu (right-click) handling
  * - Copy message to clipboard (with fallback)
- * - Reply, forward, recall, select actions
+ * - Recall action
  * - Retry failed messages
  * - Actions menu visibility state
  *
@@ -23,10 +23,7 @@ const frontendLogger = createLogger('useMessageActions')
  */
 export interface MessageActionEmitters {
   copy: (_message: Message) => void
-  reply: (_message: Message) => void
-  forward: (_message: Message) => void
   recall: (_message: Message) => void
-  select: (_message: Message) => void
   retry: (_messageId: string) => void
 }
 
@@ -51,7 +48,6 @@ export interface MessageActionsProps {
  * const props = ref({ message })
  * const emit = {
  * copy: (msg) => logger.debug('Copied:', msg),
- * reply: (msg) => logger.debug('Replying to:', msg),
  * // ... other emitters
  * }
  *
@@ -59,8 +55,7 @@ export interface MessageActionsProps {
  * showActions,
  * showActionsMenu,
  * handleRightClick,
- * copyMessage,
- * replyToMessage
+ * copyMessage
  * } = useMessageActions(props, emit)
  * ```
  */
@@ -137,38 +132,11 @@ export function useMessageActions(
   }
 
   /**
-   * Reply to message
-   * Emits reply event and closes actions menu
-   */
-  const replyToMessage = () => {
-    emit.reply(props.value.message)
-    showActionsMenu.value = false
-  }
-
-  /**
-   * Forward message to other conversations
-   * Emits forward event and closes actions menu
-   */
-  const forwardMessage = () => {
-    emit.forward(props.value.message)
-    showActionsMenu.value = false
-  }
-
-  /**
    * Recall/delete message
    * Emits recall event and closes actions menu
    */
   const recallMessage = () => {
     emit.recall(props.value.message)
-    showActionsMenu.value = false
-  }
-
-  /**
-   * Select message for batch operations
-   * Emits select event and closes actions menu
-   */
-  const selectMessage = () => {
-    emit.select(props.value.message)
     showActionsMenu.value = false
   }
 
@@ -238,10 +206,7 @@ export function useMessageActions(
     handleRightClick,
     toggleActionsMenu,
     copyMessage,
-    replyToMessage,
-    forwardMessage,
     recallMessage,
-    selectMessage,
     handleRetry,
     handleTouchStart,
     handleTouchEnd,

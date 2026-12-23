@@ -812,7 +812,7 @@ describe('useMessageHandlers', () => {
       expect(state.httpMessages.sendMessageWithAttachments).toHaveBeenCalledWith(
         'With file',
         ['uploaded-1'],
-        { messageType: 'file', platform: 'line', correlationId: expect.any(String) }
+        { messageType: 'file', platform: 'line', correlationId: expect.any(String), replacesMessageId: 'retry-att' }
       )
       expect(mockShowSuccess).toHaveBeenCalled()
     })

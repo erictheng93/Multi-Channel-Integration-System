@@ -294,14 +294,20 @@ export class CustomerMessageDO extends DurableObject<Bindings> {
         const agentId = authenticatedUserId;
         const agentDisplayName = authenticatedDisplayName || null;
 
-        const { content, assets, attachmentIds, messageType, correlationId } = await c.req.json<{
+        const { content, assets, attachmentIds, messageType, correlationId, replacesMessageId } = await c.req.json<{
           content?: string
           assets?: string[]
           attachmentIds?: string[]
           messageType?: string
           platform?: string
           correlationId?: string
+          replacesMessageId?: string
         }>();
+
+        // A retry names the failed message it replaces; only used to match that row.
+        if (replacesMessageId !== undefined && (typeof replacesMessageId !== 'string' || !replacesMessageId)) {
+          return c.json({ success: false, error: 'Invalid replacesMessageId' }, 400);
+        }
 
         // Allow empty content if there are attachments
         const hasAttachments = attachmentIds && attachmentIds.length > 0;
@@ -389,7 +395,7 @@ export class CustomerMessageDO extends DurableObject<Bindings> {
         };
 
         // Store message in D1 database
-        const storedType = await insertMessageWithAttachments(this.env.DB, db, messageData, attachmentIds, agentId);
+        const storedType = await insertMessageWithAttachments(this.env.DB, db, messageData, attachmentIds, agentId, replacesMessageId);
         if (storedType) {
           messageData.messageType = storedType as MessageInsert['messageType'];
         }
@@ -598,6 +604,9 @@ export class CustomerMessageDO extends DurableObject<Bindings> {
         console.error('[CustomerMessageDO] Error creating message:', error);
         if ((error as { status?: number }).status === 400) {
           return c.json({ success: false, error: (error as Error).message }, 400);
+        }
+        if ((error as { status?: number }).status === 409) {
+          return c.json({ success: false, error: (error as Error).message, code: 'MESSAGE_NOT_RETRYABLE' }, 409);
         }
         return c.json({
           success: false,

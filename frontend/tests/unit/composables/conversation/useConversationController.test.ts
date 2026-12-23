@@ -290,8 +290,8 @@ describe('useConversationController', () => {
 
       await controller.refreshMessages()
 
-      // Not connected (WebSocket mock is idle) -> falls back to the HTTP refresh
-      expect(mockHttpRefreshMessages).toHaveBeenCalledTimes(1)
+      // Always fetches over HTTP, whatever the socket state
+      expect(mockHttpFetchMessages).toHaveBeenCalledTimes(1)
     })
 
     it('should load more messages', async () => {
