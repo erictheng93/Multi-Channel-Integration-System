@@ -11,6 +11,27 @@ import { DAY_MS, isoOf } from '@/utils/taipei-time';
 
 export const MARKER_HEAL_WINDOW_DAYS = 2;
 
+/**
+ * Metadata key on broadcast rows that do not count as an answer for unread (migration 0080). Broadcasts
+ * sent before it carry only "broadcastId" and keep counting, so old questions stay read.
+ */
+export const BROADCAST_KEEPS_UNREAD_KEY = 'broadcastKeepsUnread';
+
+/** True when the agent / system message `alias` ends the unread state of earlier customer messages. */
+export function endsUnreadSql(alias: string): string {
+  return `(${alias}.metadata IS NULL OR ${alias}.metadata NOT LIKE '%"${BROADCAST_KEEPS_UNREAD_KEY}"%')`;
+}
+
+/**
+ * The definition of conversations.last_agent_message_at, used by the heal; the triggers of migration 0080
+ * carry the same SQL. Live unread queries read the column instead of repeating it.
+ */
+export function lastAgentMessageExpression(convIdRef: string): string {
+  return `(SELECT MAX(m.created_at) FROM messages m
+    WHERE m.conversation_id = ${convIdRef} AND m.sender_type IN ('agent', 'system') AND m.deleted_at IS NULL
+      AND ${endsUnreadSql('m')})`;
+}
+
 export async function healMessageMarkers(
   db: D1Database,
   nowMs: number,
@@ -19,8 +40,7 @@ export async function healMessageMarkers(
   const since = isoOf(nowMs - MARKER_HEAL_WINDOW_DAYS * DAY_MS);
   const customer = `(SELECT MAX(m.created_at) FROM messages m
     WHERE m.conversation_id = conversations.id AND m.sender_type = 'customer' AND m.deleted_at IS NULL)`;
-  const agent = `(SELECT MAX(m.created_at) FROM messages m
-    WHERE m.conversation_id = conversations.id AND m.sender_type IN ('agent', 'system') AND m.deleted_at IS NULL)`;
+  const agent = lastAgentMessageExpression('conversations.id');
   const result = await db.prepare(`
     UPDATE conversations
     SET last_customer_message_at = ${customer}, last_agent_message_at = ${agent}

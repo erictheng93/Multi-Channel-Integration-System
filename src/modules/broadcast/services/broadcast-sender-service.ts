@@ -21,6 +21,7 @@ import {
 } from '@/utils/line';
 import { getSignedFileUrl, PERSISTENT_ATTACHMENT_URL_TTL_SECONDS } from '@/utils/file-url';
 import { createContextLogger } from '@/utils/logger';
+import { BROADCAST_KEEPS_UNREAD_KEY } from '@modules/conversations/services/message-markers-service';
 import { resolveQuotaReserveRatio, hashToken } from '@modules/broadcast/services/line-quota-monitor-service';
 import { ChannelCredentialService } from '@modules/integrations/services/channel-credential-service';
 import {
@@ -504,7 +505,9 @@ export class BroadcastSenderService {
         sentAt: timestamp,
         deliveryStatus: 'delivered',
         senderName: actor.displayName,
-        metadata: JSON.stringify({ broadcastId }),
+        // Both keys are matched as text by SQL: broadcastId means "not a reply" (待回覆), the second keeps
+        // the customer's unread messages unread (migration 0080).
+        metadata: JSON.stringify({ broadcastId, [BROADCAST_KEEPS_UNREAD_KEY]: true }),
         createdAt: timestamp,
       } satisfies typeof messages.$inferInsert];
     });

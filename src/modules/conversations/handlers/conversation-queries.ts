@@ -129,7 +129,7 @@ export function createConversationUnreadCountQuery(conversationIds: string[]): s
             -- 已結案的對話對所有客服都算 0 未讀（新訊息會自動重新開啟，不會漏看）
             CASE WHEN c.status <> 'closed' AND rs.marked_unread_at IS NOT NULL THEN 1 ELSE 0 END as manuallyUnread,
             CASE WHEN c.status = 'closed' THEN '9999-12-31' ELSE MAX(
-              COALESCE(la.last_agent_at, '1970-01-01'),
+              COALESCE(c.last_agent_message_at, '1970-01-01'),
               COALESCE(rs.last_read_at, '1970-01-01'),
               COALESCE(c.unread_floor_at, '1970-01-01')
             ) END as unread_threshold
@@ -137,14 +137,6 @@ export function createConversationUnreadCountQuery(conversationIds: string[]): s
           LEFT JOIN conversation_read_states rs
             ON rs.conversation_id = c.id
             AND rs.agent_id = ?
-          LEFT JOIN (
-            SELECT conversation_id, MAX(created_at) as last_agent_at
-            FROM messages
-            WHERE conversation_id IN (SELECT id FROM ids)
-              AND sender_type IN ('agent', 'system')
-              AND deleted_at IS NULL
-            GROUP BY conversation_id
-          ) la ON la.conversation_id = c.id
           WHERE c.id IN (SELECT id FROM ids)
         ) AS threshold
         LEFT JOIN messages AS customer_message
@@ -410,10 +402,7 @@ conversationQueriesHandler.get('/:id', jwtAuth, async (c) => {
           AND m.deleted_at IS NULL
           AND m.created_at > MAX(
             COALESCE(
-              (SELECT MAX(m2.created_at) FROM messages m2
-               WHERE m2.conversation_id = ?
-               AND m2.sender_type IN ('agent', 'system')
-               AND m2.deleted_at IS NULL),
+              (SELECT c1.last_agent_message_at FROM conversations c1 WHERE c1.id = ?),
               '1970-01-01'
             ),
             COALESCE(

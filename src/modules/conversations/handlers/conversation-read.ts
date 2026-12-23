@@ -126,10 +126,7 @@ conversationReadHandler.put('/:id/unread', jwtAuth, async (c) => {
         AND m.deleted_at IS NULL
         AND m.created_at > MAX(
           COALESCE(
-            (SELECT MAX(m2.created_at) FROM messages m2
-             WHERE m2.conversation_id = ?
-             AND m2.sender_type IN ('agent', 'system')
-             AND m2.deleted_at IS NULL),
+            (SELECT c1.last_agent_message_at FROM conversations c1 WHERE c1.id = ?),
             '1970-01-01'
           ),
           COALESCE(

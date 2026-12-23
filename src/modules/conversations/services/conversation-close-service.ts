@@ -29,7 +29,16 @@ export function reopenedStatus(assignedTeamId: number | null): 'assigned' | 'act
  * Returns the new status of every conversation this call actually changed
  * (targets that lost a race with a concurrent update are omitted).
  */
-const IDLE_GUARD_SQL = ' AND last_customer_message_at <= ? AND (last_agent_message_at IS NULL OR last_agent_message_at <= ?)';
+/**
+ * Nothing was sent to the conversation after the bound time. Needed beside last_agent_message_at because
+ * that marker ignores broadcasts (migration 0080) while a broadcast still counts as activity here.
+ * Answered from idx_messages_conv_sender_deleted_created alone.
+ */
+export const NOTHING_SENT_SINCE_SQL = `NOT EXISTS (
+  SELECT 1 FROM messages s
+  WHERE s.conversation_id = conversations.id AND s.sender_type IN ('agent', 'system') AND s.deleted_at IS NULL
+    AND s.created_at > ?)`;
+const IDLE_GUARD_SQL = ` AND last_customer_message_at <= ? AND (last_agent_message_at IS NULL OR last_agent_message_at <= ?) AND ${NOTHING_SENT_SINCE_SQL}`;
 const NOT_WAITING_GUARD_SQL = ' AND awaiting_since IS NULL';
 /**
  * A manual reopen undoes the close (restores the wait and unread it settled) only this soon after it: the
@@ -88,7 +97,7 @@ export async function setConversationsClosed(
       closed
         ? env.DB
           .prepare(`UPDATE conversations SET status = ?, closed_at = ?, unread_floor_before_close = unread_floor_at, unread_floor_at = ?, awaiting_since = NULL, updated_at = ? WHERE id = ? AND status <> 'closed'${guard}`)
-          .bind(status, timestamp, timestamp, timestamp, target.id, ...(options.onlyIfIdleSince ? [options.onlyIfIdleSince, options.onlyIfIdleSince] : []))
+          .bind(status, timestamp, timestamp, timestamp, target.id, ...(options.onlyIfIdleSince ? Array<string>(3).fill(options.onlyIfIdleSince) : []))
         : env.DB
           .prepare("UPDATE conversations SET status = ?, closed_at = NULL, unread_floor_at = CASE WHEN closed_at >= ? THEN unread_floor_before_close ELSE unread_floor_at END, unread_floor_before_close = NULL, updated_at = ? WHERE id = ? AND status = 'closed'")
           .bind(status, undoCutoff, timestamp, target.id),
