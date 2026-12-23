@@ -75,14 +75,14 @@ export function useMessageActions(
 
   /**
    * Handle right-click context menu
-   * Prevents default context menu and toggles actions menu
+   * Prevents default context menu and opens the actions menu. Always opens, never toggles: on Android a
+   * long-press also fires contextmenu, which would close the menu the touch timer just opened.
    *
    * @param event - Mouse event from right-click
    */
   const handleRightClick = (event: MouseEvent) => {
     event.preventDefault()
-    showActionsMenu.value = !showActionsMenu.value
-    showActions.value = true
+    showActionsMenu.value = true
   }
 
   /**
@@ -172,6 +172,7 @@ export function useMessageActions(
    */
   const LONG_PRESS_DURATION = 500
   const longPressTimer = ref<ReturnType<typeof setTimeout> | null>(null)
+  let longPressed = false
 
   const clearLongPress = () => {
     if (longPressTimer.value !== null) {
@@ -182,15 +183,20 @@ export function useMessageActions(
 
   const handleTouchStart = () => {
     clearLongPress()
+    longPressed = false
     longPressTimer.value = setTimeout(() => {
-      showActions.value = true
+      longPressed = true
+      // Not showActions: touch has no mouseleave to clear it. The open menu keeps the toolbar visible.
       showActionsMenu.value = true
       longPressTimer.value = null
     }, LONG_PRESS_DURATION)
   }
 
-  const handleTouchEnd = () => {
+  const handleTouchEnd = (event: Event) => {
     clearLongPress()
+    // Lifting the finger would click: that closes the menu, or opens the image under it
+    if (longPressed && event.cancelable) { event.preventDefault() }
+    longPressed = false
   }
 
   const handleTouchMove = () => {

@@ -16,6 +16,7 @@
     @mouseleave="showActions = false"
     @touchstart.passive="handleTouchStart"
     @touchend="handleTouchEnd"
+    @touchcancel="clearLongPress"
     @touchmove.passive="handleTouchMove"
   >
     <!-- Agent signature: once, above the first bubble of a run, left-aligned to the bubble -->
@@ -666,6 +667,7 @@
     handleTouchStart,
     handleTouchEnd,
     handleTouchMove,
+    clearLongPress,
   } = useMessageActions(actionsProps, actionsEmit)
 
   // 撤回窗口倒數（全域共用 ticker，見 useRecallCountdown）
