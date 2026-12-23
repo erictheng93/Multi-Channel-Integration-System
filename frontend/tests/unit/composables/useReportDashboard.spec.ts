@@ -13,6 +13,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { useReportDashboard } from '@/composables/useReportDashboard'
 import ReportsAPI from '@/api/reports'
+import { createPinia, setActivePinia } from 'pinia'
+import { useAuthStore } from '@/stores/auth'
 import type { ReportBase } from '@/types/reports'
 
 // Mock ReportsAPI
@@ -45,6 +47,14 @@ vi.mock('@/api/reports', () => ({
 describe('useReportDashboard', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    setActivePinia(createPinia())
+    useAuthStore().currentAgent = { role: 'admin' } as never
+  })
+
+  it('客服不會請求僅限管理員的全公司統計', async () => {
+    useAuthStore().currentAgent = { role: 'agent' } as never
+    await useReportDashboard({ autoLoad: false }).loadStatistics()
+    expect(ReportsAPI.getReportStatistics).not.toHaveBeenCalled()
   })
 
   describe('初始化', () => {

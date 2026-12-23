@@ -29,6 +29,7 @@
           :view-mode="viewMode"
           :sort-order="sortOrder"
           :total="pagination.total"
+          :can-export-all="isAdmin"
           :get-report-type-label="getReportTypeLabel"
           :get-type-badge-class="getTypeBadgeClass"
           :get-report-type-icon="getReportTypeIcon"
@@ -76,8 +77,11 @@
       <!-- 右側：統計圖表和活動 -->
       <div class="content-right">
         <SidebarWidgets>
-          <!-- 熱門報表類型小部件 -->
-          <template #popular-types>
+          <!-- 熱門報表類型小部件 (company-wide statistics: admin only) -->
+          <template
+            v-if="isAdmin"
+            #popular-types
+          >
             <PopularTypesWidget
               :popular-types="popularTypes"
               :get-report-type-icon="getReportTypeIcon"
@@ -117,6 +121,7 @@
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useReportDashboard } from '@/composables/useReportDashboard'
+import { useAuthStore } from '@/stores/auth'
 import type { ReportBase, ReportType, ReportStatus } from '@/types/reports'
 import type { PopularType } from './dashboard/PopularTypesWidget.vue'
 
@@ -133,6 +138,8 @@ import AttentionList from './dashboard/AttentionList.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 
 const router = useRouter()
+const authStore = useAuthStore()
+const isAdmin = computed(() => authStore.currentAgent?.role === 'admin')
 
 // ========================================
 // 使用 Composable 管理所有状态和逻辑

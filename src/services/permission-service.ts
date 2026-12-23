@@ -59,7 +59,13 @@ export class PermissionService {
         // 只能在指派給自己的對話中發送訊息
         { resource: 'message', action: 'send', conditions: { assigned: true } },
         { resource: 'message', action: 'recall', conditions: { own: true } },
-        { resource: 'tag', action: 'add', conditions: { teamScope: true } }
+        { resource: 'tag', action: 'add', conditions: { teamScope: true } },
+        // Which reports and which data is enforced by the reports module: agents list and download their own and
+        // their teams' reports, delete only their own, and generate over their own teams (scopeReportToTeams).
+        { resource: 'report', action: 'read' },
+        { resource: 'report', action: 'export' },
+        { resource: 'report', action: 'create' },
+        { resource: 'report', action: 'delete' }
       ]
     }
   };

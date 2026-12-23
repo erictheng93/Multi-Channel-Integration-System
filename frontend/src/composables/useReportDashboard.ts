@@ -22,6 +22,7 @@
 import { ref, reactive, computed, watch } from 'vue'
 import { taipeiDayEndIso, taipeiDayStartIso } from '@/utils/taipei-date'
 import ReportsAPI from '@/api/reports'
+import { useAuthStore } from '@/stores/auth'
 import { createLogger } from '@/utils/logger'
 import type {
   ReportBase,
@@ -92,6 +93,7 @@ export function useReportDashboard(options: UseReportDashboardOptions = {}) {
   // State
   // ========================================
 
+  const authStore = useAuthStore()
   const loading = ref(true)
   const error = ref<string | null>(null)
   const reports = ref<ReportBase[]>([])
@@ -299,6 +301,8 @@ export function useReportDashboard(options: UseReportDashboardOptions = {}) {
    * 加载统计数据
    */
   async function loadStatistics() {
+    // Company-wide numbers: the endpoint is admin only
+    if (authStore.currentAgent?.role !== 'admin') { return }
     try {
       const statistics = await ReportsAPI.getReportStatistics('last_30_days')
 
