@@ -25,7 +25,7 @@
 - **全量 SQL dump**:`dumpStatements()` 走 `sqlite_master` 抓所有 table 的 schema + 資料,逐表分頁(每頁 1000 列)避免超過 D1 回應限制
 - **手動備份**:`POST /run` 產生 dump 並上傳至 R2 `manual/` 前綴,記錄觸發者(`triggeredBy`)與時間戳
 - **備份列表**:`GET /` 依前綴(`daily`/`monthly`/`manual`/`members`/`tags`/`assignments`,定義於 `services/backup-policy.ts`)列出 R2 物件,依上傳時間新到舊排序,並抓出最近一次自動(`daily`)備份
-- **下載**:`GET /download?key=...` 直接串流 R2 物件內容,設定 `Content-Disposition` 觸發瀏覽器下載
+- **下載**:`GET /download?key=...` 直接串流 R2 物件內容,設定 `Content-Disposition` 觸發瀏覽器下載,並在活動記錄留下 `system_backup_download`(誰、哪一份、大小)
 - **自動化備份**(不在本模組內,由 GitHub Actions 執行):`.github/workflows/backup.yml` 排程 cron `17 15 * * *`(23:17 Asia/Taipei,GitHub 實際常延後數小時才啟動)跑 `wrangler d1 export`;保留天數以 R2 lifecycle 規則為準,`services/backup-policy.ts` 的 `BACKUP_POLICY` 是其鏡像常數
 
 ## 4. 操作介面入口

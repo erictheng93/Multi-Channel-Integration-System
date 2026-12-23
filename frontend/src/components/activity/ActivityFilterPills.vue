@@ -201,6 +201,9 @@
           <option value="system_backup">
             系統備份
           </option>
+          <option value="system_backup_download">
+            下載備份
+          </option>
           <option value="file_delete">
             刪除檔案
           </option>

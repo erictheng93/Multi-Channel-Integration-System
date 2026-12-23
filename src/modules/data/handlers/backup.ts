@@ -382,6 +382,13 @@ backupHandler.get('/download', async (c) => {
   if (!object) {
     return c.json({ success: false, error: 'Backup not found' }, 404);
   }
+  await new ActivityService(c.env.DB).logActivity({
+    ...activityMeta(c),
+    action: ACTIVITY_ACTIONS.SYSTEM_BACKUP_DOWNLOAD,
+    resourceType: RESOURCE_TYPES.SYSTEM,
+    details: { key, size: object.size }
+  });
+
   // isBackupKey guarantees a plain [A-Za-z0-9._-] filename, so it is safe in the header.
   const filename = key.slice(key.indexOf('/') + 1);
   c.header('Content-Type', filename.endsWith('.gz') ? 'application/gzip' : 'application/sql');
