@@ -8,8 +8,8 @@ Ad-hoc DB assets that are **not** part of the migration pipeline. The migration 
 | File | Used by |
 |------|---------|
 | `migrate-file-attachments.ts` | `bun run db:migrate:attachments` / `:verify` |
-| `file-attachments-schema.sql` | `scripts/deploy-file-upload.ts`, `scripts/file-upload-status-check.ts` |
-| `schema.sql` | `scripts/file-upload-status-check.ts` |
+| `file-attachments-schema.sql` | none (no script reads it) |
+| `schema.sql` | none (no script reads it) |
 | `apply-enhancements.sql` | `scripts/` one-off |
 | `init-database.ps1` | first-time local bootstrap |
 

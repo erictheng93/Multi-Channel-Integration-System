@@ -78,21 +78,8 @@ function createTestRouter(_initialRoute = '/settings/general') {
 
 describe('SystemSettings Integration Tests', () => {
   const mockSettings: SystemSettingsType = {
-    general: {
-      systemName: 'Test System',
-      contactEmail: 'test@example.com',
-      timezone: 'Asia/Taipei',
-      language: 'zh-TW'
-    },
-    advanced: {
-      messageQueueSize: 100,
-      messageTimeout: 5000,
-      cacheExpiry: 3600,
-      sessionExpiry: 7200,
-      enableRateLimit: true,
-      enableLogging: true,
-      enableMetrics: true
-    }
+    general: { timezone: 'Asia/Taipei' },
+    advanced: { recallWindowSeconds: 30 }
   }
 
   beforeEach(async () => {
@@ -131,7 +118,8 @@ describe('SystemSettings Integration Tests', () => {
     await flushPromises()
 
     // Initial route should show general page
-    expect(wrapper.findComponent({ name: 'GeneralSettingsForm' }).exists()).toBe(true)
+    expect(wrapper.find('#timezone').exists()).toBe(true)
+    expect(wrapper.find('#systemName').exists()).toBe(false)
 
     await router.push('/settings/advanced')
     await flushPromises()
@@ -150,13 +138,13 @@ describe('SystemSettings Integration Tests', () => {
     })
     await flushPromises()
 
-    const generalForm = wrapper.findComponent({ name: 'GeneralSettingsForm' })
-    await generalForm.vm.$emit('save')
+    await wrapper.find('#timezone').setValue('UTC')
+    await wrapper.find('form#settings-form').trigger('submit')
     await flushPromises()
 
     expect(systemApi.updateSettings).toHaveBeenCalledTimes(1)
     expect(systemApi.updateSettings).toHaveBeenCalledWith({
-      general: { ...mockSettings.general, language: 'zh-TW' }
+      general: { timezone: 'UTC' }
     })
   })
 
@@ -188,7 +176,7 @@ describe('SystemSettings Integration Tests', () => {
     const wrapper = mount(SystemSettings, { global: { plugins: [router] } })
     await flushPromises()
 
-    await wrapper.find('#systemName').setValue('Edited, not saved')
+    await wrapper.find('#timezone').setValue('UTC')
     await flushPromises()
     expect(wrapper.find('.settings-actions').exists()).toBe(true)
 

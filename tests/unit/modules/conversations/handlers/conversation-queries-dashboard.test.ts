@@ -2,6 +2,7 @@ import Database from 'better-sqlite3';
 import { Hono, type Context, type Next } from 'hono';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Bindings } from '@/types';
+import { MIGRATION_BROADCAST_UNREAD, readMigration } from '../../../../helpers/sqlite-d1';
 
 const handlerMocks = vi.hoisted(() => ({
   createDbClient: vi.fn(),
@@ -49,6 +50,7 @@ function createDb() {
       id TEXT PRIMARY KEY,
       status TEXT NOT NULL DEFAULT 'active',
       unread_floor_at TEXT,
+      last_agent_message_at TEXT,
       assigned_team_id INTEGER
     );
     CREATE TABLE conversation_read_states (
@@ -58,9 +60,10 @@ function createDb() {
     );
     CREATE TABLE messages (
       id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, sender_type TEXT NOT NULL,
-      deleted_at TEXT, created_at TEXT NOT NULL
+      metadata TEXT, deleted_at TEXT, created_at TEXT NOT NULL
     );
   `);
+  db.exec(readMigration(MIGRATION_BROADCAST_UNREAD)); // maintains last_agent_message_at
   return db;
 }
 

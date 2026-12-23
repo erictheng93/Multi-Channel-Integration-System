@@ -332,6 +332,7 @@
         :html="processedMessageContent"
         class="message-text"
       />
+      <!-- Always rendered so Tab reaches it; CSS keeps it invisible until hover or keyboard focus -->
       <!--
         Message Actions: a minimal hover toolbar (one-click 複製 + a single
         ⋯ entry) plus a popover menu. The menu opens via the ⋯ button, a
@@ -339,10 +340,9 @@
         toolbar no longer needs to crowd the bubble with every action.
       -->
       <div
-        v-if="showActions || showActionsMenu"
         ref="actionsEl"
         class="message-actions"
-        :class="{ 'actions-outgoing': isOutgoing }"
+        :class="{ 'actions-outgoing': isOutgoing, 'is-visible': showActions || showActionsMenu }"
       >
         <!-- Quick action: one-click copy (kept for frequency) -->
         <button
@@ -355,9 +355,10 @@
 
         <!-- Entry point: open the full actions menu -->
         <button
+          ref="menuTriggerEl"
           class="action-btn"
           title="更多操作"
-          @click.stop="toggleActionsMenu"
+          @click.stop="handleMenuTrigger"
         >
           <MoreVerticalIcon />
         </button>
@@ -380,6 +381,8 @@
               visibility: menuPositioned ? 'visible' : 'hidden',
             }"
             @click.stop
+            @keydown.esc.stop.prevent="showActionsMenu = false"
+            @keydown.tab="showActionsMenu = false"
           >
             <button
               class="dropdown-item"
@@ -390,37 +393,12 @@
             </button>
 
             <button
-              v-if="!isOutgoing"
-              class="dropdown-item"
-              @click="replyToMessage"
-            >
-              <ReplyIcon />
-              <span>回覆</span>
-            </button>
-
-            <button
-              class="dropdown-item"
-              @click="forwardMessage"
-            >
-              <ForwardIcon />
-              <span>轉發</span>
-            </button>
-
-            <button
               v-if="isOutgoing && canRecall"
               class="dropdown-item danger"
               @click="recallMessage"
             >
               <TrashIcon />
               <span>撤回</span>
-            </button>
-
-            <button
-              class="dropdown-item"
-              @click="selectMessage"
-            >
-              <CheckIcon />
-              <span>選擇</span>
             </button>
           </div>
         </Teleport>
@@ -490,10 +468,15 @@
             title="发送失败"
           />
           <span
-            v-if="failedReason"
+            v-if="wasRetried"
+            class="failed-reason"
+          >已重新傳送</span>
+          <span
+            v-else-if="failedReason"
             class="failed-reason"
           >{{ failedReason }}</span>
           <button
+            v-if="!wasRetried"
             type="button"
             class="retry-btn"
             title="重新傳送這則訊息"
@@ -585,9 +568,7 @@
     SearchIcon,
     DownloadIcon,
     CopyIcon,
-    ReplyIcon,
     MoreVerticalIcon,
-    ForwardIcon,
     TrashIcon,
   } from '@/components/icons'
 
@@ -616,10 +597,7 @@
     preview: [message: Message]
     'image-error': [message: Message]
     copy: [message: Message]
-    reply: [message: Message]
-    forward: [message: Message]
     recall: [message: Message]
-    select: [message: Message]
     retry: [messageId: string] //  New: Retry failed message
   }>()
 
@@ -673,10 +651,7 @@
 
   const actionsEmit = {
     copy: (message: Message) => emit('copy', message),
-    reply: (message: Message) => emit('reply', message),
-    forward: (message: Message) => emit('forward', message),
     recall: (message: Message) => emit('recall', message),
-    select: (message: Message) => emit('select', message),
     retry: (messageId: string) => emit('retry', messageId),
   }
 
@@ -686,10 +661,7 @@
     handleRightClick,
     toggleActionsMenu,
     copyMessage,
-    replyToMessage,
-    forwardMessage,
     recallMessage,
-    selectMessage,
     handleRetry,
     handleTouchStart,
     handleTouchEnd,
@@ -734,6 +706,15 @@
   const menuTop = ref(0)
   const menuLeft = ref(0)
   const menuPositioned = ref(false)
+  const menuTriggerEl = ref<HTMLButtonElement | null>(null)
+  let focusMenuOnOpen = false
+
+  // The menu sits at the end of <body>, out of Tab order: a keyboard activation
+  // (click without a pointer, detail 0) takes focus into it.
+  const handleMenuTrigger = (event: MouseEvent) => {
+    focusMenuOnOpen = event.detail === 0
+    toggleActionsMenu()
+  }
 
   // Place the floating menu next to its toolbar anchor: aligned to the inner
   // side of the column, flipping above when there is no room below. Computed
@@ -771,7 +752,14 @@
   watch(showActionsMenu, (open) => {
     if (open) {
       menuPositioned.value = false
-      nextTick(positionMenu)
+      nextTick(async () => {
+        positionMenu()
+        if (focusMenuOnOpen) {
+          focusMenuOnOpen = false
+          await nextTick()
+          menuEl.value?.querySelector('button')?.focus()
+        }
+      })
 
       const close = () => {
         showActionsMenu.value = false
@@ -788,6 +776,10 @@
         window.removeEventListener('resize', close)
       }
     } else {
+      // Runs before the menu is removed, so focus can still be handed back to its trigger
+      if (menuEl.value?.contains(document.activeElement)) {
+        menuTriggerEl.value?.focus()
+      }
       menuPositioned.value = false
       teardownMenu?.()
       teardownMenu = null
@@ -940,18 +932,23 @@
 
   // Refactored: All action methods moved to useMessageActions composable
   // - handleRightClick(), toggleActionsMenu(), copyMessage()
-  // - replyToMessage(), forwardMessage(), recallMessage(), selectMessage()
+  // - copyMessage(), recallMessage()
   // - handleRetry()
   // - showActions, showActionsMenu state
 
 // Server-provided send error (stored in metadata.error by handleMessageFailed), e.g. Shopee's 「尚未開通…發訊權限」
 // The conversation-room endpoint returns metadata as a JSON string; the REST list returns an object.
-const failedReason = computed(() => {
+const parsedMetadata = computed((): Record<string, unknown> => {
   const raw = props.message.metadata as unknown
   const meta = typeof raw === 'string' ? (() => { try { return JSON.parse(raw) as unknown } catch { return null } })() : raw
-  const err = meta && typeof meta === 'object' ? (meta as Record<string, unknown>).error : undefined
+  return meta && typeof meta === 'object' ? meta as Record<string, unknown> : {}
+})
+const failedReason = computed(() => {
+  const err = parsedMetadata.value.error
   return typeof err === 'string' ? err : ''
 })
+// Set by the server once a failed message has been resent; it cannot be retried again
+const wasRetried = computed(() => !!parsedMetadata.value.retriedBy)
 </script>
 
 <style scoped>

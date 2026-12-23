@@ -3,8 +3,8 @@
  * Pixel VRT — Pinia seeding
  * ============================================================================
  *
- * Some covered components read Pinia state during setup (`QuickAssignActions`
- * via `useAuth()`, `TeamCard` via `useAuthStore()`), so a real store instance
+ * Some covered components read Pinia state during setup (`TeamCard`
+ * via `useAuthStore()`), so a real store instance
  * has to exist and hold a signed-in agent.
  *
  * IMPORTANT: this writes store state directly. It never calls `login()` and

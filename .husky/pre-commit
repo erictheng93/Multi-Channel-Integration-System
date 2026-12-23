@@ -5,75 +5,85 @@ echo "🔍 Running pre-commit checks (fast, parallel)..."
 echo "   (full TS/ESLint runs on git push)"
 
 # Temp files for parallel job output
-TMPDIR="${TMPDIR:-/tmp}"
-LOG_IMPORT="$TMPDIR/mcis-precommit-import.log"
-LOG_ROUTES="$TMPDIR/mcis-precommit-routes.log"
-LOG_SQL="$TMPDIR/mcis-precommit-sql.log"
-EXIT_IMPORT="$TMPDIR/mcis-precommit-import.exit"
-EXIT_ROUTES="$TMPDIR/mcis-precommit-routes.exit"
-EXIT_SQL="$TMPDIR/mcis-precommit-sql.exit"
-LOG_SECRETS="$TMPDIR/mcis-precommit-secrets.log"
-EXIT_SECRETS="$TMPDIR/mcis-precommit-secrets.exit"
-LOG_BP="$TMPDIR/mcis-precommit-breakpoints.log"
-EXIT_BP="$TMPDIR/mcis-precommit-breakpoints.exit"
-LOG_BTN="$TMPDIR/mcis-precommit-scoped-btn.log"
-EXIT_BTN="$TMPDIR/mcis-precommit-scoped-btn.exit"
-LOG_ROOTS="$TMPDIR/mcis-precommit-page-roots.log"
-EXIT_ROOTS="$TMPDIR/mcis-precommit-page-roots.exit"
+# A private directory per run: other worktrees and sessions must not see these results
+LOGDIR=$(mktemp -d) || exit 1
+trap 'rm -rf "$LOGDIR"' EXIT
+trap 'exit 1' INT TERM
+LOG_IMPORT="$LOGDIR/import.log"
+LOG_ROUTES="$LOGDIR/routes.log"
+LOG_SQL="$LOGDIR/sql.log"
+EXIT_IMPORT="$LOGDIR/import.exit"
+EXIT_ROUTES="$LOGDIR/routes.exit"
+EXIT_SQL="$LOGDIR/sql.exit"
+LOG_SECRETS="$LOGDIR/secrets.log"
+EXIT_SECRETS="$LOGDIR/secrets.exit"
+LOG_BP="$LOGDIR/breakpoints.log"
+EXIT_BP="$LOGDIR/breakpoints.exit"
+LOG_BTN="$LOGDIR/scoped-btn.log"
+EXIT_BTN="$LOGDIR/scoped-btn.exit"
+LOG_ROOTS="$LOGDIR/page-roots.log"
+EXIT_ROOTS="$LOGDIR/page-roots.exit"
 
 START=$(date +%s)
 
 # Job 1: Import path check (prevent deep relative paths)
 (
-  bun scripts/check-import-paths.ts > "$LOG_IMPORT" 2>&1
-  echo $? > "$EXIT_IMPORT"
+  rc=0
+  bun scripts/check-import-paths.ts > "$LOG_IMPORT" 2>&1 || rc=$?
+  echo "$rc" > "$EXIT_IMPORT"
 ) &
 PID_IMPORT=$!
 
 # Job 2: Route conflict check (prevent route ordering issues)
 (
-  bun run check:routes:ci > "$LOG_ROUTES" 2>&1
-  echo $? > "$EXIT_ROUTES"
+  rc=0
+  bun run check:routes:ci > "$LOG_ROUTES" 2>&1 || rc=$?
+  echo "$rc" > "$EXIT_ROUTES"
 ) &
 PID_ROUTES=$!
 
 # Job 3: Unsafe sql.raw() check (prevent SQL injection regressions)
 (
-  bun run check:sql-raw:ci > "$LOG_SQL" 2>&1
-  echo $? > "$EXIT_SQL"
+  rc=0
+  bun run check:sql-raw:ci > "$LOG_SQL" 2>&1 || rc=$?
+  echo "$rc" > "$EXIT_SQL"
 ) &
 PID_SQL=$!
 
 # Job 4: Secret scan of staged changes (rules in .gitleaks.toml)
 (
+  rc=0
   if command -v gitleaks > /dev/null 2>&1; then
     gitleaks git --pre-commit --staged --redact --no-banner -c .gitleaks.toml > "$LOG_SECRETS" 2>&1
   else
     echo "gitleaks is not installed: winget install Gitleaks.Gitleaks (Windows) / brew install gitleaks (macOS)" > "$LOG_SECRETS"
     false
-  fi
-  echo $? > "$EXIT_SECRETS"
+  fi || rc=$?
+  echo "$rc" > "$EXIT_SECRETS"
 ) &
 PID_SECRETS=$!
 
 # Job 5: Responsive breakpoint scale (frontend/src/config/breakpoints.ts)
 (
-  (cd frontend && bun run lint:breakpoints) > "$LOG_BP" 2>&1
-  echo $? > "$EXIT_BP"
+  rc=0
+  (cd frontend && bun run lint:breakpoints) > "$LOG_BP" 2>&1 || rc=$?
+  echo "$rc" > "$EXIT_BP"
 ) &
 PID_BP=$!
 
 # Job 6: Global .btn system guard (no scoped redefinitions, no modifier without base)
 (
-  (cd frontend && bun run lint:scoped-btn) > "$LOG_BTN" 2>&1
-  echo $? > "$EXIT_BTN"
+  rc=0
+  (cd frontend && bun run lint:scoped-btn) > "$LOG_BTN" 2>&1 || rc=$?
+  echo "$rc" > "$EXIT_BTN"
 ) &
 PID_BTN=$!
 
 # Job 7: Page roots must not shrink-wrap inside the flex-column page container
 (
-  (cd frontend && bun run lint:page-roots) > "$LOG_ROOTS" 2>&1
-  echo $? > "$EXIT_ROOTS"
+  rc=0
+  (cd frontend && bun run lint:page-roots) > "$LOG_ROOTS" 2>&1 || rc=$?
+  echo "$rc" > "$EXIT_ROOTS"
 ) &
 PID_ROOTS=$!
 

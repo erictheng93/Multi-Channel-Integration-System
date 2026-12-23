@@ -9,7 +9,6 @@
 
 ```bash
 bun run check:routes         # one-off report
-bun run check:routes:watch   # re-run on changes under src/modules and src/handlers (nodemon)
 bun run check:routes:ci      # same scan, prints a hint on failure (used by pre-commit and CI)
 ```
 

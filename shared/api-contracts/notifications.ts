@@ -1,4 +1,4 @@
-import { defineApiContract } from './core'
+import { defineApiContract, pathSegment } from './core'
 
 export type NotificationType =
   | 'new_message'
@@ -62,17 +62,6 @@ export interface NotificationStats {
   }
 }
 
-export interface NotificationSettings {
-  userId: string | number
-  emailEnabled: boolean
-  pushEnabled: boolean
-  soundEnabled: boolean
-  mentionEnabled: boolean
-  assignmentEnabled: boolean
-  messageEnabled: boolean
-  systemEnabled: boolean
-}
-
 export interface NotificationListParams {
   page?: number
   pageSize?: number
@@ -120,7 +109,7 @@ export const notificationContracts = {
 
   markAsRead: defineApiContract<{ id: string }, void, void>({
     method: 'PUT',
-    path: ({ id }) => `/notifications/${id}/read`
+    path: ({ id }) => `/notifications/${pathSegment(id)}/read`
   }),
 
   markAllAsRead: defineApiContract<Record<string, never>, { type?: NotificationType }, { updated: number }>({
@@ -130,7 +119,7 @@ export const notificationContracts = {
 
   delete: defineApiContract<{ id: string }, void, void>({
     method: 'DELETE',
-    path: ({ id }) => `/notifications/${id}`
+    path: ({ id }) => `/notifications/${pathSegment(id)}`
   }),
 
   stats: defineApiContract<Record<string, never>, void, NotificationStats>({
@@ -146,19 +135,5 @@ export const notificationContracts = {
   recent: defineApiContract<{ limit: number }, void, { notifications: Notification[]; count: number; limit: number }>({
     method: 'GET',
     path: ({ limit }) => `/notifications/recent?limit=${limit}`
-  }),
-
-  settings: defineApiContract<Record<string, never>, void, NotificationSettings>({
-    method: 'GET',
-    path: () => '/notifications/settings'
-  }),
-
-  updateSettings: defineApiContract<
-    Record<string, never>,
-    Partial<Omit<NotificationSettings, 'userId'>>,
-    void
-  >({
-    method: 'PUT',
-    path: () => '/notifications/settings'
   })
 } as const

@@ -162,121 +162,6 @@
       </template>
     </div>
 
-    <!-- Settings Groups -->
-    <div class="settings-group">
-      <h3 class="settings-group-title">
-        通知偏好
-      </h3>
-
-      <label class="settings-toggle">
-        <span class="toggle-label">
-          <BellIcon class="toggle-icon" />
-          <span>
-            <strong>推送通知</strong>
-            <small>在瀏覽器接收即時通知</small>
-          </span>
-        </span>
-        <input
-          v-model="localSettings.pushEnabled"
-          type="checkbox"
-          class="toggle-input"
-          @change="$emit('save')"
-        >
-        <span class="toggle-switch" />
-      </label>
-
-      <label class="settings-toggle">
-        <span class="toggle-label">
-          <VolumeIcon class="toggle-icon" />
-          <span>
-            <strong>通知音效</strong>
-            <small>收到通知時播放提示音</small>
-          </span>
-        </span>
-        <input
-          v-model="localSettings.soundEnabled"
-          type="checkbox"
-          class="toggle-input"
-          @change="$emit('save')"
-        >
-        <span class="toggle-switch" />
-      </label>
-
-      <label class="settings-toggle">
-        <span class="toggle-label">
-          <MailIcon class="toggle-icon" />
-          <span>
-            <strong>郵件通知</strong>
-            <small>重要通知發送至郵箱</small>
-          </span>
-        </span>
-        <input
-          v-model="localSettings.emailEnabled"
-          type="checkbox"
-          class="toggle-input"
-          @change="$emit('save')"
-        >
-        <span class="toggle-switch" />
-      </label>
-    </div>
-
-    <div class="settings-group">
-      <h3 class="settings-group-title">
-        通知類型
-      </h3>
-
-      <label class="settings-toggle">
-        <span class="toggle-label">
-          <MessageIcon class="toggle-icon" />
-          <span>
-            <strong>新訊息通知</strong>
-            <small>收到新客戶訊息時通知</small>
-          </span>
-        </span>
-        <input
-          v-model="localSettings.messageEnabled"
-          type="checkbox"
-          class="toggle-input"
-          @change="$emit('save')"
-        >
-        <span class="toggle-switch" />
-      </label>
-
-      <label class="settings-toggle">
-        <span class="toggle-label">
-          <UserPlusIcon class="toggle-icon" />
-          <span>
-            <strong>指派通知</strong>
-            <small>對話指派給您時通知</small>
-          </span>
-        </span>
-        <input
-          v-model="localSettings.assignmentEnabled"
-          type="checkbox"
-          class="toggle-input"
-          @change="$emit('save')"
-        >
-        <span class="toggle-switch" />
-      </label>
-
-      <label class="settings-toggle">
-        <span class="toggle-label">
-          <AtSignIcon class="toggle-icon" />
-          <span>
-            <strong>提及通知</strong>
-            <small>被同事提及時通知</small>
-          </span>
-        </span>
-        <input
-          v-model="localSettings.mentionEnabled"
-          type="checkbox"
-          class="toggle-input"
-          @change="$emit('save')"
-        >
-        <span class="toggle-switch" />
-      </label>
-    </div>
-
     <!-- Footer Actions -->
     <template #footer>
       <button
@@ -290,16 +175,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import Modal from '@/components/ui/Modal.vue'
 import {
   BellIcon,
   BellOffIcon,
-  VolumeIcon,
-  MailIcon,
-  MessageIcon,
-  UserPlusIcon,
-  AtSignIcon
+  VolumeIcon
 } from '@/components/icons'
 // MonitorIcon is not exported from the '@/components/icons' barrel (only as a standalone SFC);
 // import it directly, matching the existing pattern in SidebarNav.vue.
@@ -309,22 +190,11 @@ import { nextNineAm } from '@/composables/notification/desktopNotificationLogic'
 
 const props = defineProps<{
   visible: boolean
-  settings: {
-    pushEnabled: boolean
-    soundEnabled: boolean
-    emailEnabled: boolean
-    messageEnabled: boolean
-    assignmentEnabled: boolean
-    mentionEnabled: boolean
-  }
 }>()
 
 defineEmits<{
   'update:visible': [value: boolean]
-  save: []
 }>()
-
-const localSettings = computed(() => props.settings)
 
 const {
   prefs: desktopPrefs,

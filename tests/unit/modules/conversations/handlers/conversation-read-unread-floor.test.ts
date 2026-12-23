@@ -65,7 +65,7 @@ describe('PUT /:id/unread recount honours conversations.unread_floor_at', () => 
   beforeEach(() => {
     sqlite = new Sqlite(':memory:');
     sqlite.exec(`
-      CREATE TABLE conversations (id TEXT PRIMARY KEY, unread_floor_at TEXT);
+      CREATE TABLE conversations (id TEXT PRIMARY KEY, unread_floor_at TEXT, last_agent_message_at TEXT);
       CREATE TABLE messages (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         conversation_id TEXT, sender_type TEXT, created_at TEXT, deleted_at TEXT
@@ -90,6 +90,8 @@ describe('PUT /:id/unread recount honours conversations.unread_floor_at', () => 
   it('without a floor, all customer messages after the last agent reply count', async () => {
     sqlite.prepare('INSERT INTO conversations (id, unread_floor_at) VALUES (?, NULL)').run('conv-1');
     addMessages('agent', ['2026-07-01T00:00:00Z']);
+    // Maintained by the message triggers (migrations 0071 / 0080) in production.
+    sqlite.prepare("UPDATE conversations SET last_agent_message_at = '2026-07-01T00:00:00Z'").run();
     addMessages('customer', ['2026-07-02T00:00:00Z', '2026-07-03T00:00:00Z']);
 
     expect(await markUnread()).toBe(2);

@@ -59,14 +59,6 @@ vi.mock('@/components/ui/PaginationControls.vue', () => ({
   },
 }))
 
-vi.mock('@/components/ui/PrimaryActionButton.vue', () => ({
-  default: {
-    name: 'PrimaryActionButton',
-    props: ['text', 'icon', 'loading'],
-    template: '<button class="primary-action-button-stub"><slot /></button>',
-  },
-}))
-
 vi.mock('@/components/ui/SortDropdown.vue', () => ({
   default: {
     name: 'SortDropdown',
@@ -78,10 +70,6 @@ vi.mock('@/components/ui/SortDropdown.vue', () => ({
 
 vi.mock('@/components/icons/TeamsIcon.vue', () => ({
   default: { template: '<span class="teams-icon" />' },
-}))
-
-vi.mock('@/components/icons/PlusIcon.vue', () => ({
-  default: { template: '<span class="plus-icon" />' },
 }))
 
 vi.mock('@/components/icons', () => ({

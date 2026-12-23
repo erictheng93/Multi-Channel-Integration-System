@@ -174,37 +174,18 @@ export function useWebSocketIntegration(
    * 處理統一連接接收的消息
    * 方案 C: 使用小寫事件類型（customerWebSocketManager 已正規化）
    * Phase 2: 支援 Correlation ID 匹配
-   * 重連同步: 支援 connection_established 和 sync_response 事件
    */
   function handleUnifiedMessage(message: unknown) {
     const msg = message as {
       type?: string
       message?: Message & { correlationId?: string }  //  Phase 2/3: 後端可能包含 correlationId
       messageId?: string  // recall / status events carry the id at the top level
-      data?: {
-        type?: string
-        serverLastMessageAt?: string | null
-        missedMessages?: Message[]
-        missedCount?: number
-        syncedAt?: string
-      }
+      data?: unknown
     }
 
     // 防禦性編程：再次正規化以防萬一（defense-in-depth）
     const eventType = normalizeEventType(msg.type || '')
     log.debug('Received message:', eventType, message)
-
-    // 重連同步: 處理連接建立事件（含 serverLastMessageAt）
-    if (msg.data?.type === 'connection_established') {
-      handleConnectionEstablished(msg.data.serverLastMessageAt)
-      return
-    }
-
-    // 重連同步: 處理同步回應
-    if (msg.data?.type === 'sync_response' && msg.data.missedMessages) {
-      handleSyncResponse(msg.data.missedMessages)
-      return
-    }
 
     // Handle new_message events (小寫，由 customerWebSocketManager 正規化)
     if (eventType === WS_EVENTS.NEW_MESSAGE && msg.message) {
@@ -289,91 +270,6 @@ export function useWebSocketIntegration(
     // Handle TYPING events (Phase 2)
     // if (eventType === WS_EVENTS.TYPING_START) { ... }
     // if (eventType === WS_EVENTS.TYPING_STOP) { ... }
-  }
-
-  // ===================  重連同步機制 ===================
-
-  /**
-   * 重連同步: 處理連接建立事件
-   * 比較 serverLastMessageAt 和 clientLastTs，決定是否需要同步
-   */
-  function handleConnectionEstablished(serverLastMessageAt?: string | null) {
-    log.info('Connection established', { serverLastMessageAt })
-
-    const clientLastTs = state.lastMessageTimestamp.value
-
-    // 比較時間戳
-    if (serverLastMessageAt && clientLastTs) {
-      const serverTime = new Date(serverLastMessageAt).getTime()
-      const clientTime = new Date(clientLastTs).getTime()
-
-      if (serverTime > clientTime) {
-        log.info('Server has newer messages, requesting sync...', {
-          serverTime: new Date(serverTime).toISOString(),
-          clientTime: new Date(clientTime).toISOString(),
-          diff: `${(serverTime - clientTime) / 1000}s`
-        })
-        requestMessageSync(clientLastTs)
-      } else {
-        log.debug('Client is up to date')
-      }
-    } else if (serverLastMessageAt && !clientLastTs) {
-      // 客戶端沒有訊息但伺服器有，請求同步所有訊息
-      log.info('Client has no messages, requesting full sync...')
-      requestMessageSync(null)
-    } else {
-      log.debug('No sync needed (server has no messages)')
-    }
-  }
-
-  /**
-   * 重連同步: 發送同步請求
-   * @param since - 客戶端最後訊息時間戳，null 表示請求所有訊息
-   */
-  function requestMessageSync(since: string | null) {
-    const conn = unifiedConnection.value
-    if (!conn) {
-      log.warn('Cannot request sync - no connection')
-      return
-    }
-
-    log.debug('Sending sync_request...', { since, conversationId })
-
-    conn.send({
-      type: 'sync_request',
-      data: {
-        since,
-        conversationId
-      }
-    })
-  }
-
-  /**
-   * 重連同步: 處理同步回應
-   * 將遺漏的訊息加入狀態
-   */
-  function handleSyncResponse(missedMessages: Message[]) {
-    log.info(`Received sync_response with ${missedMessages.length} missed messages`)
-
-    if (missedMessages.length === 0) {
-      log.debug('No missed messages')
-      return
-    }
-
-    let addedCount = 0
-    missedMessages.forEach(msg => {
-      // 使用現有的去重邏輯
-      // 注意：這裡使用 handlers.isSentMessage 檢查是否是本標籤發送的訊息
-      const messageId = msg.id
-      const correlationId = (msg.metadata as Record<string, unknown> | undefined)?.correlationId as string | undefined
-
-      if (!handlers.isSentMessage(messageId, correlationId)) {
-        state.addMessage(msg)
-        addedCount++
-      }
-    })
-
-    log.info(`Sync complete: added ${addedCount}/${missedMessages.length} messages`)
   }
 
   /**

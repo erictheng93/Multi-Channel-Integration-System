@@ -1,4 +1,4 @@
-import { defineApiContract } from './core'
+import { defineApiContract, pathSegment } from './core'
 import type { ApiResponse } from '../types/api'
 
 export type ReportType =
@@ -253,18 +253,18 @@ export const reportContracts = {
 
   details: defineApiContract<{ reportId: string }, void, ReportDetails>({
     method: 'GET',
-    path: ({ reportId }) => `/reports/${encodeURIComponent(reportId)}`
+    path: ({ reportId }) => `/reports/${pathSegment(reportId)}`
   }),
 
   download: defineApiContract<{ reportId: string }, void, never, ReportDownloadResponse>({
     method: 'GET',
     transport: 'download',
-    path: ({ reportId }) => `/reports/${encodeURIComponent(reportId)}/download`
+    path: ({ reportId }) => `/reports/${pathSegment(reportId)}/download`
   }),
 
   delete: defineApiContract<{ reportId: string }, void, void, ReportDeleteResponse>({
     method: 'DELETE',
-    path: ({ reportId }) => `/reports/${encodeURIComponent(reportId)}`
+    path: ({ reportId }) => `/reports/${pathSegment(reportId)}`
   }),
 
   stats: defineApiContract<{ timeRange: ReportTimeRange }, void, ReportStatistics>({

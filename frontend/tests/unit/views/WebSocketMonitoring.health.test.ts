@@ -11,7 +11,6 @@ import { apiClient } from '@/api'
 
 vi.mock('@/components/ui/AppLayout.vue', () => ({ default: { name: 'AppLayout', template: '<div><slot /></div>' } }))
 vi.mock('@/components/ui/UiPageHead.vue', () => ({ default: { name: 'UiPageHead', template: '<div><slot name="actions" /></div>' } }))
-vi.mock('@/components/lead/RingLead.vue', () => ({ default: { name: 'RingLead', template: '<div />' } }))
 vi.mock('@/api', () => ({ apiClient: { get: vi.fn() } }))
 vi.mock('@/api/presence', () => ({
   presenceApi: { getWsMetricsHistory: vi.fn().mockResolvedValue({ success: true, data: { points: [] } }) }

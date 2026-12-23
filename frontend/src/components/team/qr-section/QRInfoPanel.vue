@@ -253,7 +253,7 @@ const formatDate = (dateString: string | Date | undefined): string => {
 }
 
 .url-label {
-  color: #94a3b8;
+  color: var(--ui-muted);
   font-size: 13px;
   font-weight: 600;
   text-transform: uppercase;
@@ -321,7 +321,7 @@ const formatDate = (dateString: string | Date | undefined): string => {
 }
 
 .qr-stat-label {
-  color: #94a3b8;
+  color: var(--ui-muted);
   font-size: 13px;
   font-weight: 600;
   text-transform: uppercase;
@@ -338,7 +338,7 @@ const formatDate = (dateString: string | Date | undefined): string => {
 }
 
 .qr-stat-max {
-  color: #94a3b8;
+  color: var(--ui-muted);
   font-weight: 500;
 }
 

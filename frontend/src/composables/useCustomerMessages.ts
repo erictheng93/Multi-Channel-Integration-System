@@ -365,8 +365,9 @@ export function useCustomerMessages(conversationId: string, options?: CustomerMe
       messageType?: 'text' | 'file'
       platform?: string
       correlationId?: string  //  Phase 3: For WebSocket deduplication
+      replacesMessageId?: string  // failed message this send retries; the server accepts it once
     }
-  ): Promise<{ success: boolean; message?: unknown; error?: string }> => {
+  ): Promise<{ success: boolean; message?: unknown; error?: string; code?: string }> => {
     // 允許純附件訊息（沒有文字內容）
     if (!content?.trim() && (!attachmentIds || attachmentIds.length === 0)) {
       return { success: false, error: '訊息內容或附件不能為空' }
@@ -385,7 +386,8 @@ export function useCustomerMessages(conversationId: string, options?: CustomerMe
             attachmentIds,
             messageType: options?.messageType || (attachmentIds.length > 0 ? 'file' : 'text'),
             platform: options?.platform || 'system',
-            correlationId: options?.correlationId || null  //  Phase 3: For WebSocket deduplication
+            correlationId: options?.correlationId || null,  //  Phase 3: For WebSocket deduplication
+            replacesMessageId: options?.replacesMessageId
           })
         }
       )
@@ -398,7 +400,7 @@ export function useCustomerMessages(conversationId: string, options?: CustomerMe
         return { success: true, message: data.message }
       } else {
         console.error('[useCustomerMessages] Failed to send message with attachments:', data.error)
-        return { success: false, error: data.error }
+        return { success: false, error: data.error, code: data.code }
       }
     } catch (error) {
       console.error('[useCustomerMessages] Error sending message with attachments:', error)

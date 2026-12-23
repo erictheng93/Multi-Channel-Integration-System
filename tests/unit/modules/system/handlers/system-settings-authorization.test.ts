@@ -41,7 +41,7 @@ function createContext(role: 'admin' | 'agent') {
   return {
     env: { DB: {} } as Bindings,
     req: {
-      json: vi.fn(async () => ({ advanced: { enableRateLimit: false } })),
+      json: vi.fn(async () => ({ advanced: { recallWindowSeconds: 30 } })),
       header: vi.fn(() => undefined)
     },
     get: vi.fn((key: string) => {
@@ -94,16 +94,12 @@ describe('system settings authorization', () => {
     expect(logActivityMock).toHaveBeenCalledTimes(1);
   });
 
-  it('returns canonical backend units for advanced defaults', async () => {
+  it('returns only the advanced settings that something reads', async () => {
     const response = await getSettings(createContext('admin') as any);
     const body = (await response.json()) as any;
 
     expect(response.status).toBe(200);
     expect(body.success).toBe(true);
-    expect(body.data.advanced).toMatchObject({
-      messageTimeout: 30000,
-      cacheExpiry: 3600,
-      sessionExpiry: 86400
-    });
+    expect(body.data.advanced).toEqual({ recallWindowSeconds: 0 });
   });
 });

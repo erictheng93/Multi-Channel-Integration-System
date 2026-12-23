@@ -164,6 +164,9 @@ bunx wrangler r2 object put "mcis-backups/daily/mcis-db-$(date +%F)-manual-$(dat
      backfill markers and `CREATE INDEX IF NOT EXISTS`, so they are safe to repeat);
    - from 0071 re-run only its `CREATE TRIGGER IF NOT EXISTS ...` statements (do NOT re-run 0070 or
      0071 whole: their `ALTER TABLE ... ADD COLUMN` fails when the column already exists);
+   - then re-run 0080 whole (also when nothing from 0071 was missing but its agent statements were re-run):
+     it replaces the two `trg_messages_marker_agent_*` triggers with the current rule, under which a
+     broadcast does not clear unread;
 
    then let the nightly heal (daily cron) re-converge `awaiting_since` and the unread markers.
    The admin page 系統設定 › 健康檢查 shows a `schema_integrity` row, and the daily cron logs an

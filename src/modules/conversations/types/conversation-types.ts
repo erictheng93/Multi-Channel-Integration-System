@@ -170,4 +170,3 @@ export interface ConversationEvent {
 
 // Re-export shared types
 export type { Bindings } from '@/types';
-export type { ApiResponse, PaginatedResponse } from '@/types';

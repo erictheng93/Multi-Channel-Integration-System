@@ -224,38 +224,4 @@ describe('notification-main shared contract routes', () => {
     expect((await recentRes.json() as any).data.count).toBe(1);
   });
 
-  test('gets and updates notification settings at contract paths', async () => {
-    mockKvGet.mockResolvedValueOnce(JSON.stringify({
-      userId: 42,
-      emailEnabled: true,
-      pushEnabled: true,
-      soundEnabled: false,
-      mentionEnabled: true,
-      assignmentEnabled: true,
-      messageEnabled: true,
-      systemEnabled: true
-    }));
-
-    const getRes = await createTestApp().request('/api/notifications/settings');
-    const getBody = (await getRes.json()) as any;
-
-    expect(getRes.status).toBe(200);
-    expect(getBody.success).toBe(true);
-    expect(getBody.data.userId).toBe(42);
-    expect(getBody.data.soundEnabled).toBe(false);
-
-    const updateRes = await createTestApp().request('/api/notifications/settings', {
-      method: 'PUT',
-      body: JSON.stringify({ soundEnabled: true, emailEnabled: false }),
-      headers: { 'content-type': 'application/json' }
-    });
-    const updateBody = (await updateRes.json()) as any;
-
-    expect(updateRes.status).toBe(200);
-    expect(updateBody.success).toBe(true);
-    expect(mockKvPut).toHaveBeenCalledWith(
-      'notification_settings:42',
-      expect.stringContaining('"soundEnabled":true')
-    );
-  });
 });

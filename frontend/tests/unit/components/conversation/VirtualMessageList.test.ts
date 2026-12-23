@@ -93,7 +93,7 @@ const MessageBubbleStub = {
   name: 'MessageBubble',
   template: '<div class="message-bubble-stub" :data-message-id="message.id">{{ message.content }}</div>',
   props: ['message', 'delivered'],
-  emits: ['copy', 'reply', 'forward', 'recall', 'select', 'retry'],
+  emits: ['copy', 'recall', 'retry'],
 }
 
 const DateSeparatorStub = {
@@ -534,23 +534,6 @@ describe('VirtualMessageList.vue', () => {
       await wrapper.vm.$nextTick()
 
       expect(wrapper.emitted('messageCopy')).toBeTruthy()
-    })
-
-    it('emits messageReply when MessageBubble emits reply', async () => {
-      const msg = createMessage({ id: 'msg-reply-1' })
-      const vitems: VirtualItem[] = [{ type: 'message', data: msg, id: `message-${msg.id}` }]
-
-      const wrapper = mountComponent({
-        messages: [msg],
-        virtualItemsOverride: vitems,
-        virtualRenderedItems: [{ key: '0', index: 0, size: 80, start: 0 }],
-      })
-
-      const bubble = wrapper.findComponent(MessageBubbleStub)
-      bubble.vm.$emit('reply', msg)
-      await wrapper.vm.$nextTick()
-
-      expect(wrapper.emitted('messageReply')).toBeTruthy()
     })
   })
 

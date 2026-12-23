@@ -168,6 +168,15 @@ export const SIZE_LIMITS = {
   /** 10 MB - 文件上傳絕對最大大小 */
   FILE_UPLOAD_ABSOLUTE_MAX: 10 * 1024 * 1024,
 
+  /**
+   * Largest customer file archived from LINE / Facebook (streamed to R2, never buffered).
+   * 200 MB is LINE's own cap for video messages; Messenger attachments are far smaller.
+   */
+  INBOUND_MEDIA_MAX: 200 * 1024 * 1024,
+
+  /** Cap for inbound media with no declared length, which has to be buffered (Worker memory: 128 MB) */
+  INBOUND_MEDIA_BUFFER_MAX: 25 * 1024 * 1024,
+
   /** Webhook payload 最大大小 */
   WEBHOOK_PAYLOAD_MAX: 5 * 1024 * 1024,
 

@@ -44,7 +44,6 @@ function createMockState(overrides: Partial<ConversationState> = {}): Conversati
     isSearchActive: ref(false),
     setSearchResults: vi.fn(),
     clearSearch: vi.fn(),
-    lastMessageTimestamp: ref(null),
     unifiedMessages: ref([]),
     unifiedIsConnected: ref(false),
     setUnifiedMessages: vi.fn(),
@@ -179,31 +178,19 @@ describe('useConversationActions', () => {
       expect(mockWebSocket.reconnect).toHaveBeenCalled()
     })
 
-    it('should use HTTP refresh when not connected', async () => {
+    it.each([['connecting', false], ['connected', true]])('should fetch over HTTP when the socket is %s', async (socketState, connected) => {
       mockWebSocket = createMockWebSocket({
-        unifiedConnectionState: ref('connecting'),
-        unifiedIsConnected: ref(false)
+        unifiedConnectionState: ref(socketState) as WebSocketIntegration['unifiedConnectionState'],
+        unifiedIsConnected: ref(connected)
       })
       const actions = useConversationActions('conv-1', mockState, mockWebSocket)
 
       await actions.refreshMessages()
 
-      expect(mockState.refreshMessages).toHaveBeenCalled()
+      expect(mockState.refreshMessagesAfterReconnection).toHaveBeenCalled()
     })
 
-    it('should not use HTTP refresh when WebSocket is connected', async () => {
-      mockWebSocket = createMockWebSocket({
-        unifiedConnectionState: ref('connected'),
-        unifiedIsConnected: ref(true)
-      })
-      const actions = useConversationActions('conv-1', mockState, mockWebSocket)
-
-      await actions.refreshMessages()
-
-      expect(mockState.refreshMessages).not.toHaveBeenCalled()
-    })
-
-    it('should throw when reconnect fails', async () => {
+    it('should still fetch when reconnect fails', async () => {
       mockWebSocket = createMockWebSocket({
         unifiedConnectionState: ref('error'),
         unifiedIsConnected: ref(false),
@@ -211,7 +198,18 @@ describe('useConversationActions', () => {
       })
       const actions = useConversationActions('conv-1', mockState, mockWebSocket)
 
-      await expect(actions.refreshMessages()).rejects.toThrow('reconnect failed')
+      await actions.refreshMessages()
+
+      expect(mockState.refreshMessagesAfterReconnection).toHaveBeenCalled()
+    })
+
+    it('should throw when the fetch fails', async () => {
+      mockState = createMockState({
+        refreshMessagesAfterReconnection: vi.fn().mockRejectedValue(new Error('load failed'))
+      })
+      const actions = useConversationActions('conv-1', mockState, mockWebSocket)
+
+      await expect(actions.refreshMessages()).rejects.toThrow('load failed')
     })
   })
 

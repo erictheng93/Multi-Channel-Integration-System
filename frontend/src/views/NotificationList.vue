@@ -72,6 +72,24 @@
               <p>載入通知中...</p>
             </div>
 
+            <!-- A failed load is not an empty inbox -->
+            <UiEmptyState
+              v-else-if="loadFailed && notifications.length === 0"
+              tone="red"
+              title="無法載入通知"
+              description="請檢查網路連線後再試一次。"
+            >
+              <template #action>
+                <button
+                  class="btn btn-secondary"
+                  type="button"
+                  @click="retryLoad"
+                >
+                  重試
+                </button>
+              </template>
+            </UiEmptyState>
+
             <!-- Empty State -->
             <NotificationEmptyState
               v-else-if="notifications.length === 0"
@@ -136,8 +154,6 @@
       <!-- Settings Modal -->
       <NotificationSettingsModal
         v-model:visible="showSettings"
-        :settings="settings.settings.value"
-        @save="settings.saveSettings"
       />
     </div>
   </AppLayout>
@@ -149,6 +165,7 @@ import { useRoute } from 'vue-router'
 import { useNotificationController } from '@/composables/notification/useNotificationController'
 import AppLayout from '@/components/ui/AppLayout.vue'
 import { LoadingSpinner } from '@/components/ui'
+import UiEmptyState from '@/components/ui/UiEmptyState.vue'
 import {
   NotificationHeader,
   NotificationFilters,
@@ -170,13 +187,14 @@ const {
   notifications,
   stats,
   loading,
+  loadFailed,
+  retryLoad,
   loadingMore,
   pagination,
   canLoadMore,
   hasUnread,
   filters,
   actions,
-  settings,
   keyboard
 } = controller
 

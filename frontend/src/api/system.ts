@@ -6,10 +6,7 @@ import type { ApiResponse } from '@/types'
 
 interface SystemSettings {
   general?: {
-    systemName: string;
-    contactEmail: string;
     timezone: string;
-    language: string;
   };
   integrations?: {
     line?: {
@@ -27,13 +24,6 @@ interface SystemSettings {
     };
   };
   advanced?: {
-    messageQueueSize: number;
-    messageTimeout: number;
-    cacheExpiry: number;
-    sessionExpiry: number;
-    enableRateLimit: boolean;
-    enableLogging: boolean;
-    enableMetrics: boolean;
     recallWindowSeconds: number;
   };
 }

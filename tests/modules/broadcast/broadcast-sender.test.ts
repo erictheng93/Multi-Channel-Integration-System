@@ -76,6 +76,7 @@ describe('BroadcastSenderService send flow', () => {
     const written = await fixture.db.select().from(messages);
     expect(written).toEqual([expect.objectContaining({ content, messageType: 'image', conversationId: 'c-1' })]);
     expect(getDisplayContent(written[0].content, written[0].messageType)).toBe(content || '[圖片]');
+    expect(JSON.parse(written[0].metadata ?? '{}')).toEqual({ broadcastId: 'b-1', broadcastKeepsUnread: true });
     const attachments = await fixture.db.select().from(fileAttachments);
     expect(attachments).toContainEqual(expect.objectContaining({ messageId: written[0].id, r2Key: 'original' }));
   });

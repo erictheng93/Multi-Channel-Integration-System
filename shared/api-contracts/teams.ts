@@ -1,4 +1,4 @@
-import { defineApiContract } from './core'
+import { defineApiContract, pathSegment } from './core'
 import type { TeamRoleInTeam } from './team-membership'
 
 export type TeamMemberRole = 'admin' | 'agent'
@@ -200,7 +200,7 @@ export const teamContracts = {
 
   removeMember: defineApiContract<{ memberId: string }, void, { deletedMemberId: string }>({
     method: 'DELETE',
-    path: ({ memberId }) => `/teams/members/${memberId}`
+    path: ({ memberId }) => `/teams/members/${pathSegment(memberId)}`
   }),
 
   bulkDeleteMembers: defineApiContract<
@@ -237,12 +237,12 @@ export const teamContracts = {
 
   updateMemberRole: defineApiContract<{ memberId: string }, { role: TeamMemberRole }, void>({
     method: 'PUT',
-    path: ({ memberId }) => `/teams/members/${memberId}/role`
+    path: ({ memberId }) => `/teams/members/${pathSegment(memberId)}/role`
   }),
 
   updateMemberStatus: defineApiContract<{ memberId: string }, { isActive: boolean }, void>({
     method: 'PUT',
-    path: ({ memberId }) => `/teams/members/${memberId}/status`
+    path: ({ memberId }) => `/teams/members/${pathSegment(memberId)}/status`
   }),
 
   resetPasswordWithPolicy: defineApiContract<
@@ -251,12 +251,12 @@ export const teamContracts = {
     void
   >({
     method: 'POST',
-    path: ({ memberId }) => `/teams/members/${memberId}/reset`
+    path: ({ memberId }) => `/teams/members/${pathSegment(memberId)}/reset`
   }),
 
   updateMember: defineApiContract<{ memberId: string }, Partial<TeamMemberApiDto>, TeamMemberApiDto>({
     method: 'PUT',
-    path: ({ memberId }) => `/teams/members/${memberId}`
+    path: ({ memberId }) => `/teams/members/${pathSegment(memberId)}`
   }),
 
   getTeams: defineApiContract<{ includeInactive?: boolean }, void, TeamApiDto[]>({
@@ -275,37 +275,37 @@ export const teamContracts = {
     TeamApiDto
   >({
     method: 'PUT',
-    path: ({ teamId }) => `/teams/${teamId}`
+    path: ({ teamId }) => `/teams/${pathSegment(teamId)}`
   }),
 
   deleteTeam: defineApiContract<{ teamId: number }, void, void>({
     method: 'DELETE',
-    path: ({ teamId }) => `/teams/${teamId}`
+    path: ({ teamId }) => `/teams/${pathSegment(teamId)}`
   }),
 
   getTeamMembersByTeam: defineApiContract<{ teamId: number }, void, TeamMemberApiDto[]>({
     method: 'GET',
-    path: ({ teamId }) => `/teams/${teamId}/members`
+    path: ({ teamId }) => `/teams/${pathSegment(teamId)}/members`
   }),
 
   generateLiffQR: defineApiContract<{ teamId: number }, void, LiffQRCodeCreatedDto>({
     method: 'POST',
-    path: ({ teamId }) => `/teams/${teamId}/qr-code/liff`
+    path: ({ teamId }) => `/teams/${pathSegment(teamId)}/qr-code/liff`
   }),
 
   getLiffQRCode: defineApiContract<{ teamId: number }, void, LiffQRCodeDto>({
     method: 'GET',
-    path: ({ teamId }) => `/teams/${teamId}/qr-code/liff`
+    path: ({ teamId }) => `/teams/${pathSegment(teamId)}/qr-code/liff`
   }),
 
   getLiffQRStats: defineApiContract<{ teamId: number }, void, LiffQRCodeStatsDto>({
     method: 'GET',
-    path: ({ teamId }) => `/teams/${teamId}/qr-code/liff/stats`
+    path: ({ teamId }) => `/teams/${pathSegment(teamId)}/qr-code/liff/stats`
   }),
 
   getTeamMembers: defineApiContract<{ teamId?: number }, void, TeamMemberApiDto[]>({
     method: 'GET',
-    path: ({ teamId }) => (teamId ? `/teams/${teamId}/members` : '/teams/members')
+    path: ({ teamId }) => (teamId ? `/teams/${pathSegment(teamId)}/members` : '/teams/members')
   }),
 
   bulkRemoveMembersFromTeam: defineApiContract<
@@ -314,7 +314,7 @@ export const teamContracts = {
     BulkRemoveTeamMembersResponse
   >({
     method: 'POST',
-    path: ({ teamId }) => `/teams/${teamId}/members/bulk-remove`
+    path: ({ teamId }) => `/teams/${pathSegment(teamId)}/members/bulk-remove`
   }),
 
   batchAddMembersToTeam: defineApiContract<
@@ -323,6 +323,6 @@ export const teamContracts = {
     BatchAddTeamMembersResponse
   >({
     method: 'POST',
-    path: ({ teamId }) => `/teams/${teamId}/members/batch`
+    path: ({ teamId }) => `/teams/${pathSegment(teamId)}/members/batch`
   })
 } as const

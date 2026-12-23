@@ -1,8 +1,8 @@
 import type Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { fastUnreadAggregate, getUnreadAggregate, legacyUnreadAggregate } from '@/modules/conversations/services/unread-stats-service';
-import { healMessageMarkers } from '@/modules/conversations/services/message-markers-service';
-import { createDashboardDb, d1Of, readMigration, MIGRATION_MARKERS, addCustomer, addConv, addMsg } from '../../../helpers/sqlite-d1';
+import { healMessageMarkers, lastAgentMessageExpression } from '@/modules/conversations/services/message-markers-service';
+import { createDashboardDb, d1Of, readMigration, MIGRATION_MARKERS, MIGRATION_BROADCAST_UNREAD, addCustomer, addConv, addMsg } from '../../../helpers/sqlite-d1';
 
 const NOW = Date.parse('2026-10-29T10:00:00.000Z');
 const DAY = 24 * 3600_000;
@@ -27,6 +27,7 @@ function seed(db: Database.Database, rnd: () => number): void {
     const r = rnd();
     const sender = r < 0.6 ? 'customer' : r < 0.9 ? 'agent' : 'system';
     addMsg(db, `c${1 + Math.floor(rnd() * 428)}`, sender, iso(NOW - Math.floor(rnd() * 200 * DAY)), {
+      metadata: sender === 'agent' && rnd() < 0.2 ? '{"broadcastId":"b","broadcastKeepsUnread":true}' : null,
       deleted: rnd() < 0.03 ? iso(NOW) : null,
     });
   }
@@ -51,6 +52,7 @@ function mutate(db: Database.Database, rnd: () => number): void {
     const r = rnd();
     if (r < 0.4) { addMsg(db, conv, 'customer', at); }
     else if (r < 0.6) { addMsg(db, conv, 'agent', at, { sent: rnd() < 0.8 ? 1 : 0 }); }
+    else if (r < 0.65) { addMsg(db, conv, 'agent', at, { metadata: '{"broadcastId":"b","broadcastKeepsUnread":true}' }); }
     else if (r < 0.7) { addMsg(db, conv, 'system', at); }
     else if (r < 0.85) {
       const row = db.prepare('SELECT id FROM messages WHERE conversation_id = ? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1').get(conv) as { id: string } | undefined;
@@ -87,6 +89,9 @@ describe('GET /conversations/stats unread aggregate: fast path equals the full q
     const db = createDashboardDb(); // history exists before migration 0071
     seed(db, rnd);
     db.exec(readMigration(MIGRATION_MARKERS));
+    db.exec(readMigration(MIGRATION_BROADCAST_UNREAD));
+    // 0071 backfilled with the old rule; production has no flagged rows yet at that point, the seed does.
+    db.exec(`UPDATE conversations SET last_agent_message_at = ${lastAgentMessageExpression('conversations.id')}`);
 
     const sample = await legacyUnreadAggregate(d1Of(db), users[1]!);
     expect(Number(sample?.unreadCount)).toBeGreaterThan(0); // the comparison is not vacuous

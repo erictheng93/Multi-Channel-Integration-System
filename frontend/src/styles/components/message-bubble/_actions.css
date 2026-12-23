@@ -38,7 +38,9 @@
 }
 
 .message-bubble:hover .message-actions,
-.message-actions:hover {
+.message-actions:hover,
+.message-actions.is-visible,
+.message-actions:has(:focus-visible) {
   opacity: 1;
   pointer-events: auto;
   /* Hover-intent: wait 150ms before revealing so merely passing the
@@ -180,4 +182,12 @@
     min-width: 32px;
     min-height: 32px;
   }
+}
+
+/* Hidden toolbar: still focusable and announced, takes no space and no clicks.
+ Last, so it also wins over the inline mobile and always-on touch rules. */
+.message-actions:not(.is-visible):not(:has(:focus-visible)) {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
 }

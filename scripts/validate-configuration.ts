@@ -56,8 +56,6 @@ function checkPackageJson(): void {
       'deploy': 'bun scripts/guard-production-command.ts deploy -- bun scripts/deploy-worker.ts',
       'db:migrate':
         'bun scripts/guard-production-command.ts d1:migrate -- wrangler d1 migrations apply DB --remote',
-      'db:seed':
-        'bun scripts/guard-production-command.ts d1:seed -- wrangler d1 execute mcis-db --remote --file=./seed.sql',
       'db:push': 'bun scripts/guard-production-command.ts drizzle:push -- drizzle-kit push',
       'db:studio': 'bun scripts/guard-production-command.ts drizzle:studio -- drizzle-kit studio',
       'db:introspect':
@@ -206,7 +204,6 @@ function main(): void {
   requireFile('wrangler.toml', 'Wrangler config file');
   requireFile('src/index.ts', 'Worker entry file');
   requireFile('src/config/security.ts', 'Security config module');
-  requireFile('src/utils/environment.ts', 'Environment utility module');
   requireFile('frontend/vite.config.ts', 'Frontend Vite config');
 
   checkPackageJson();
