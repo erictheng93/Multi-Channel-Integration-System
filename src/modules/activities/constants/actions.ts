@@ -91,6 +91,7 @@ export const ACTIVITY_ACTIONS = {
   // 系統監控 (System Monitoring)
   SYSTEM_HEALTH_CHECK: 'system_health_check',
   SYSTEM_BACKUP: 'system_backup',
+  SYSTEM_BACKUP_DOWNLOAD: 'system_backup_download',
   SYSTEM_RESTORE: 'system_restore',
 
   // Restore actions (added by activity-restore design 2026-05-26)

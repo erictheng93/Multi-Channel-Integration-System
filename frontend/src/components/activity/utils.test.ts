@@ -433,6 +433,7 @@ describe('admin operations', () => {
     ['auto_reply_rule_delete', { ruleName: 'Hours' }, '刪除自動回覆規則 Hours'],
     ['auto_reply_schedule_update', { teamId: 1 }, '更新營業時間'],
     ['file_delete', { filename: 'quote.pdf' }, '刪除檔案 quote.pdf'],
+    ['system_backup_download', { key: 'daily/db.sql.gz' }, '下載備份 daily/db.sql.gz'],
   ])('%s reads as a sentence', (action, details, expected) => {
     expect(getActivityDescription(makeActivity({ action, details }))).toBe(expected)
     expect(getActionLabel(action)).not.toBe(action)

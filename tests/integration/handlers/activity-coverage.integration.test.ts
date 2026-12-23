@@ -111,6 +111,7 @@ describe('activity log coverage', () => {
       CACHE: { get: async () => null, put: async () => undefined, delete: async () => undefined },
       R2_BUCKET: { delete: async () => undefined },
       R2_BACKUP: {
+        get: async (key: string) => key === 'daily/db.sql.gz' ? { size: 42, body: 'dump' } : null,
         createMultipartUpload: async () => ({
           uploadPart: async (partNumber: number) => ({ partNumber, etag: 'e' }),
           complete: async () => undefined, abort: async () => undefined
@@ -242,5 +243,21 @@ describe('activity log coverage', () => {
     expect(res.status).toBe(200)
     const { data } = await res.json() as { data: { key: string; size: number } }
     expect(logged()).toMatchObject([{ action: 'system_backup', resource_type: 'system', details: { key: data.key, size: data.size } }])
+  })
+
+  it('a backup download logs which file and who took it', async () => {
+    const res = await send('GET', '/backup/download?key=daily/db.sql.gz')
+    expect(res.status).toBe(200)
+    expect(await res.text()).toBe('dump')
+    expect(logged()).toMatchObject([{
+      user_id: 'admin-1', action: 'system_backup_download', resource_type: 'system', ip_address: '203.0.113.9',
+      details: { key: 'daily/db.sql.gz', size: 42 }
+    }])
+  })
+
+  it('a download that finds no backup logs nothing', async () => {
+    expect((await send('GET', '/backup/download?key=daily/gone.sql.gz')).status).toBe(404)
+    expect((await send('GET', '/backup/download?key=secrets/x.sql')).status).toBe(400)
+    expect(logged()).toEqual([])
   })
 })
