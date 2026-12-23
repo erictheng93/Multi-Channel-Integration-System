@@ -1,5 +1,5 @@
 import { handleLineMessageQueue } from '@modules/queue/handlers/line-message-queue';
-import { handleLineDeadLetters, LINE_DLQ_NAME } from '@modules/queue/handlers/line-message-dlq';
+import { handleLineDeadLetters, LINE_DLQ_NAME, notifyDeadLetters } from '@modules/queue/handlers/line-message-dlq';
 import { handleScheduledEvent } from '@modules/system/handlers/task-reminder-main';
 import { ReportSchedulerService } from '@modules/reports/services/report-scheduler-service';
 import {
@@ -47,6 +47,8 @@ export async function scheduled(
 
   // The quota and heal crons must not also run the 5-minute reminder/report work (it would run twice).
   if (event.cron === LINE_QUOTA_CRON) {
+    // Failed messages the DLQ consumer could not announce itself; never throws
+    await notifyDeadLetters(env);
     try {
       const snapshot = await new LineQuotaMonitorService(createDbClient(env.DB), env).refresh('cron');
       log.info('LINE quota snapshot refreshed', { channels: snapshot.items.length });

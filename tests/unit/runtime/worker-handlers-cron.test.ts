@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   healMarkers: vi.fn(),
   autoClose: vi.fn(),
   purge: vi.fn(),
+  notifyDeadLetters: vi.fn(),
 }));
 
 vi.mock('@modules/dashboard/services/message-rollup-service', () => ({
@@ -20,6 +21,7 @@ vi.mock('@modules/dashboard/services/message-rollup-service', () => ({
 vi.mock('@modules/conversations/services/message-markers-service', () => ({ healMessageMarkers: mocks.healMarkers }));
 vi.mock('@modules/conversations/services/auto-close-service', () => ({ autoCloseIdleConversations: mocks.autoClose }));
 vi.mock('@modules/dashboard/services/awaiting-service', () => ({ healAwaitingSince: mocks.healAwaiting }));
+vi.mock('@modules/queue/handlers/line-message-dlq', () => ({ LINE_DLQ_NAME: 'line-message-dlq', handleLineDeadLetters: vi.fn(), notifyDeadLetters: mocks.notifyDeadLetters }));
 vi.mock('@modules/queue/handlers/line-message-queue', () => ({ handleLineMessageQueue: vi.fn() }));
 vi.mock('@/db/drizzle-factory', () => ({ createDbClient: vi.fn(() => ({})) }));
 vi.mock('@modules/system/handlers/task-reminder-main', () => ({
@@ -66,6 +68,7 @@ describe('scheduled() cron dispatch', () => {
     await scheduled(event(QUOTA), env, ctx);
 
     expect(mocks.refresh).toHaveBeenCalledWith('cron');
+    expect(mocks.notifyDeadLetters).toHaveBeenCalledOnce();
     expect(mocks.handleScheduledEvent).not.toHaveBeenCalled();
     expect(mocks.processScheduledReports).not.toHaveBeenCalled();
     expect(mocks.aggregate).not.toHaveBeenCalled();
