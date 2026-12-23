@@ -760,6 +760,8 @@ describe('processLineFollowEvent', () => {
           details: expect.objectContaining({
             platform: 'line',
             platformUserId: 'U1234567890abcdef',
+            customerName: expect.any(String),
+            teamName: 'Sales Team',
             assignedTeamId: 5
           })
         })

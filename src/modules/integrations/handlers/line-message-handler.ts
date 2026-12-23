@@ -5,7 +5,6 @@ import { eq, desc } from 'drizzle-orm';
 import { createDbClient } from '@/db/drizzle-factory';
 import { conversations, customerTeamAssignments } from '@/db/schema';
 import type { Bindings, LineEvent, LineMediaData } from '@/types';
-import { ActivityService } from '@modules/activities';
 import { WebSocketBroadcastService } from '@/services/websocket-broadcast-service';
 import { createContextLogger } from '@/utils/logger';
 
@@ -353,30 +352,7 @@ export async function processLineMessage(env: Bindings, event: LineEvent, defer:
       }
     }
 
-    // E. Activity logging
-    defer((async () => {
-      try {
-        const activityService = new ActivityService(env.DB);
-        await activityService.logActivity({
-          userId: 'system',
-          userName: 'Webhook Handler',
-          userRole: 'system',
-          action: 'message_received',
-          resourceType: 'conversation',
-          resourceId: String(convId),
-          details: {
-            conversationId: convId,
-            customerId,
-            platform: 'line',
-            messageType: messageType,
-            messageId: messageId,
-            content: messageContent.substring(0, 100)
-          }
-        });
-      } catch (err) {
-        log.warn('LINE Webhook: Deferred activity logging failed', { error: err instanceof Error ? err.message : String(err) });
-      }
-    })());
+    // E. No activity entry per message: the messages table already has it
 
     // F. Notifications: the "new conversation" notification is raised once, right after the first
     // message of a newly created conversation is saved (notifyNewConversation). Firing it here as well made every inbound message
