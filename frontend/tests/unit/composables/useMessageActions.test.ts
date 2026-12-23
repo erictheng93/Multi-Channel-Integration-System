@@ -4,7 +4,7 @@
  * @module tests/unit/composables/useMessageActions
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { ref } from 'vue'
 import { useMessageActions } from '@/composables/message/useMessageActions'
 import type { Message } from '@/types'
@@ -54,9 +54,9 @@ describe('useMessageActions', () => {
   })
 
   describe('handleRightClick', () => {
-    it('should prevent default and toggle menu', () => {
+    it('should prevent default and open the menu', () => {
       const props = ref({ message: createMessage() })
-      const { handleRightClick, showActionsMenu, showActions } = useMessageActions(props, mockEmit)
+      const { handleRightClick, showActionsMenu } = useMessageActions(props, mockEmit)
 
       const mockEvent = {
         preventDefault: vi.fn()
@@ -66,10 +66,9 @@ describe('useMessageActions', () => {
 
       expect(mockEvent.preventDefault).toHaveBeenCalled()
       expect(showActionsMenu.value).toBe(true)
-      expect(showActions.value).toBe(true)
     })
 
-    it('should toggle menu off when called again', () => {
+    it('keeps the menu open when called again (Android fires contextmenu during a long-press)', () => {
       const props = ref({ message: createMessage() })
       const { handleRightClick, showActionsMenu } = useMessageActions(props, mockEmit)
 
@@ -79,7 +78,37 @@ describe('useMessageActions', () => {
       expect(showActionsMenu.value).toBe(true)
 
       handleRightClick(mockEvent)
+      expect(showActionsMenu.value).toBe(true)
+    })
+  })
+
+  describe('long-press', () => {
+    beforeEach(() => { vi.useFakeTimers() })
+    afterEach(() => { vi.useRealTimers() })
+
+    it('opens the menu and swallows the click that lifting the finger would cause', () => {
+      const { handleTouchStart, handleTouchEnd, showActionsMenu } = useMessageActions(ref({ message: createMessage() }), mockEmit)
+      const end = { cancelable: true, preventDefault: vi.fn() } as any
+
+      handleTouchStart()
+      vi.advanceTimersByTime(600)
+      handleTouchEnd(end)
+
+      expect(showActionsMenu.value).toBe(true)
+      expect(end.preventDefault).toHaveBeenCalledOnce()
+    })
+
+    it('leaves a normal tap alone', () => {
+      const { handleTouchStart, handleTouchEnd, showActionsMenu } = useMessageActions(ref({ message: createMessage() }), mockEmit)
+      const end = { cancelable: true, preventDefault: vi.fn() } as any
+
+      handleTouchStart()
+      vi.advanceTimersByTime(100)
+      handleTouchEnd(end)
+      vi.advanceTimersByTime(600)
+
       expect(showActionsMenu.value).toBe(false)
+      expect(end.preventDefault).not.toHaveBeenCalled()
     })
   })
 

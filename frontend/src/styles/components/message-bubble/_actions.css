@@ -137,24 +137,8 @@
 
 /* Mobile optimizations for actions */
 @media (max-width: 768px) {
-  .message-actions {
-    position: static;
-    transform: none;
-    margin-top: var(--space-2);
-    align-self: flex-end;
-    opacity: 1;
-    /* Inline on mobile: always interactive. */
-    pointer-events: auto;
-    background: rgba(0, 0, 0, 0.1);
-    backdrop-filter: blur(2px);
-  }
-
-  .message-actions.actions-outgoing,
-  .message-actions:not(.actions-outgoing) {
-    right: auto;
-    left: auto;
-  }
-
+  /* The toolbar floats over the bubble here too. In the flow it resized the row when it appeared, and the
+     scroll that caused closed the menu it had just opened. */
   .action-btn {
     width: 32px;
     height: 32px;
@@ -173,21 +157,14 @@
 
 /* Touch devices */
 @media (pointer: coarse) {
-  .message-actions {
-    opacity: 1;
-    pointer-events: auto;
-  }
-
   .action-btn {
     min-width: 32px;
     min-height: 32px;
   }
 }
 
-/* Hidden toolbar: still focusable and announced, takes no space and no clicks.
- Last, so it also wins over the inline mobile and always-on touch rules. */
+/* Hidden toolbar: still focusable and announced, takes no clicks. */
 .message-actions:not(.is-visible):not(:has(:focus-visible)) {
-  position: absolute;
   opacity: 0;
   pointer-events: none;
 }
