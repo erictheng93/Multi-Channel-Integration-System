@@ -30,29 +30,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 // channelId, appId, pageId) live in the encrypted credential store and never here: an allowlist on both
 // read and write keeps a stray row or request from exposing them (or copying them into the activity log).
 export const ALLOWED_SETTING_KEYS: ReadonlySet<string> = new Set([
-  'general.systemName',
-  'general.contactEmail',
   'general.timezone',
-  'general.language',
   'integrations.line.status',
   'integrations.facebook.status',
-  'advanced.messageQueueSize',
-  'advanced.messageTimeout',
-  'advanced.cacheExpiry',
-  'advanced.sessionExpiry',
-  'advanced.enableRateLimit',
-  'advanced.enableLogging',
-  'advanced.enableMetrics',
   'advanced.recallWindowSeconds'
 ])
 
 // Interface for partial settings update - all properties optional
 interface SystemSettingsUpdate extends Record<string, unknown> {
   general?: Partial<{
-    systemName: string;
-    contactEmail: string;
     timezone: string;
-    language: string;
   }>;
   integrations?: {
     line?: Partial<{
@@ -70,13 +57,6 @@ interface SystemSettingsUpdate extends Record<string, unknown> {
     }>;
   };
   advanced?: Partial<{
-    messageQueueSize: number;
-    messageTimeout: number;
-    cacheExpiry: number;
-    sessionExpiry: number;
-    enableRateLimit: boolean;
-    enableLogging: boolean;
-    enableMetrics: boolean;
     recallWindowSeconds: number;
   }>;
 }
@@ -84,10 +64,7 @@ interface SystemSettingsUpdate extends Record<string, unknown> {
 // Interface for getSettings response - excludes sensitive credentials
 interface SystemSettingsResponse extends Record<string, unknown> {
   general?: {
-    systemName: string;
-    contactEmail: string;
     timezone: string;
-    language: string;
   };
   integrations?: {
     line?: {
@@ -98,13 +75,6 @@ interface SystemSettingsResponse extends Record<string, unknown> {
     };
   };
   advanced?: {
-    messageQueueSize: number;
-    messageTimeout: number;
-    cacheExpiry: number;
-    sessionExpiry: number;
-    enableRateLimit: boolean;
-    enableLogging: boolean;
-    enableMetrics: boolean;
     recallWindowSeconds: number;
   };
 }
@@ -123,10 +93,7 @@ export const getSettings = async (c: Context<{ Bindings: Bindings }>) => {
 
     const settings: SystemSettingsResponse = {
       general: {
-        systemName: 'Multi-Channel Support',
-        contactEmail: 'admin@example.com',
-        timezone: 'Asia/Taipei',
-        language: 'zh-TW'
+        timezone: 'Asia/Taipei'
       },
       integrations: {
         line: {
@@ -137,13 +104,6 @@ export const getSettings = async (c: Context<{ Bindings: Bindings }>) => {
         }
       },
       advanced: {
-        messageQueueSize: 1000,
-        messageTimeout: 30000,
-        cacheExpiry: 3600,
-        sessionExpiry: 86400,
-        enableRateLimit: true,
-        enableLogging: true,
-        enableMetrics: true,
         recallWindowSeconds: 0
       }
     }

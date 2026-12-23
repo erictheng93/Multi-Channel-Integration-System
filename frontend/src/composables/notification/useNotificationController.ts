@@ -5,7 +5,6 @@
  * - Notification data fetching and management
  * - Filtering and pagination
  * - Actions (mark as read, delete, etc.)
- * - Settings management
  * - WebSocket real-time updates
  * - Keyboard navigation
  */
@@ -13,13 +12,11 @@
 import { ref, computed, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useNotificationsStore, type Notification } from '@/stores/notifications'
-import { notificationApi } from '@/api/notifications'
 import { useToast } from '@/composables/useToast'
 import { useWebSocketStore, type SubscriptionId } from '@/stores/websocket'
 import type { WebSocketMessage } from '@/services/websocketClient'
 import { useNotificationFilters } from './useNotificationFilters'
 import { useNotificationActions } from './useNotificationActions'
-import { useNotificationSettings } from './useNotificationSettings'
 import { useNotificationKeyboard } from './useNotificationKeyboard'
 import { createLogger } from '@/utils/logger'
 
@@ -43,9 +40,6 @@ export function useNotificationController() {
 
   // Actions (mark as read, delete, etc.)
   const actions = useNotificationActions(store, showSuccess, router)
-
-  // Settings management
-  const settings = useNotificationSettings(notificationApi, showSuccess)
 
   // Keyboard navigation
   const keyboard = useNotificationKeyboard(
@@ -102,8 +96,7 @@ export function useNotificationController() {
     // Load initial data
     await Promise.all([
       store.fetchNotifications(),
-      store.fetchStats(),
-      settings.loadSettings()
+      store.fetchStats()
     ])
     if (disposed) { return }
 
@@ -178,9 +171,6 @@ export function useNotificationController() {
 
     // Actions
     actions,
-
-    // Settings
-    settings,
 
     // Keyboard
     keyboard,

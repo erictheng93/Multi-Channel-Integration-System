@@ -23,17 +23,7 @@ it('updates the open settings modal at midnight', async () => {
   vi.stubGlobal('Notification', { permission: 'granted' })
   useDesktopNotificationPrefs().pauseUntil(new Date(2026, 9, 14, 9).getTime())
   const wrapper = mount(NotificationSettingsModal, {
-    props: {
-      visible: true,
-      settings: {
-        pushEnabled: true,
-        soundEnabled: true,
-        emailEnabled: false,
-        messageEnabled: true,
-        assignmentEnabled: true,
-        mentionEnabled: true,
-      },
-    },
+    props: { visible: true },
     global: { stubs: { Modal: { template: '<div><slot /></div>' } } },
   })
   try {

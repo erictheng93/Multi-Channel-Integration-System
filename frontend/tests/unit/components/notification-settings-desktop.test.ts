@@ -3,18 +3,9 @@ import { mount, flushPromises } from '@vue/test-utils'
 import NotificationSettingsModal from '@/components/notification/NotificationSettingsModal.vue'
 import { __resetDesktopNotificationPrefsForTest, useDesktopNotificationPrefs } from '@/composables/notification/useDesktopNotificationPrefs'
 
-const baseSettings = {
-  pushEnabled: true,
-  soundEnabled: true,
-  emailEnabled: false,
-  messageEnabled: true,
-  assignmentEnabled: true,
-  mentionEnabled: true
-}
-
 function mountModal() {
   return mount(NotificationSettingsModal, {
-    props: { visible: true, settings: baseSettings },
+    props: { visible: true },
     global: {
       stubs: {
         Modal: { template: '<div><slot /><slot name="footer" /></div>' }
@@ -24,6 +15,14 @@ function mountModal() {
 }
 
 describe('NotificationSettingsModal desktop section', () => {
+  it('only offers settings that have an effect: none of the removed server preferences', () => {
+    vi.stubGlobal('Notification', { permission: 'granted', requestPermission: vi.fn() })
+    const text = mountModal().text()
+    for (const removed of ['推送通知', '郵件通知', '新訊息通知', '指派通知', '提及通知']) {
+      expect(text).not.toContain(removed)
+    }
+  })
+
   beforeEach(() => {
     localStorage.clear()
     __resetDesktopNotificationPrefsForTest()
@@ -130,7 +129,7 @@ describe('NotificationSettingsModal desktop section', () => {
     const notifStub = { permission: 'denied', requestPermission: vi.fn() }
     vi.stubGlobal('Notification', notifStub)
     const wrapper = mount(NotificationSettingsModal, {
-      props: { visible: false, settings: baseSettings },
+      props: { visible: false },
       global: {
         stubs: {
           Modal: { template: '<div><slot /><slot name="footer" /></div>' }

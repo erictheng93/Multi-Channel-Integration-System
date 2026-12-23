@@ -122,7 +122,7 @@ Write-Host ""
 Write-Host "🔧 如果發現問題，請執行以下步驟:" -ForegroundColor Yellow
 Write-Host "1. 重新登入 Cloudflare: wrangler login" -ForegroundColor White
 Write-Host "2. 檢查帳戶權限: wrangler whoami" -ForegroundColor White
-Write-Host "3. 創建缺失的資源: npm run setup:production" -ForegroundColor White
+Write-Host "3. 創建缺失的資源: wrangler r2 bucket create mcis-files" -ForegroundColor White
 Write-Host "4. 重新部署 Worker: wrangler deploy" -ForegroundColor White
 Write-Host ""
 

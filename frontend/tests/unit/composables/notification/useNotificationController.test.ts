@@ -28,20 +28,7 @@ vi.mock('@/composables/useWebSocket', () => ({
 }))
 
 vi.mock('@/api/notifications', () => ({
-  notificationApi: {
-    getSettings: vi.fn().mockResolvedValue({
-      success: true,
-      data: {
-        pushEnabled: true,
-        soundEnabled: true,
-        emailEnabled: false,
-        messageEnabled: true,
-        assignmentEnabled: true,
-        mentionEnabled: true
-      }
-    }),
-    updateSettings: vi.fn().mockResolvedValue({ success: true })
-  }
+  notificationApi: {}
 }))
 
 describe('useNotificationController', () => {

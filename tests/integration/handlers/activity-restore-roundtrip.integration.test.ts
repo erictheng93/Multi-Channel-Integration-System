@@ -186,7 +186,7 @@ describe('restore round trip', () => {
       INSERT INTO customers (id, platform, platform_user_id, display_name, custom_name, created_at, updated_at) VALUES (7, 'line', 'U7', 'Carol', 'CC', '${T0}', '${T0}');
       INSERT INTO tags (id, name, color, is_active, created_by, created_at, updated_at) VALUES (1, 'VIP', '#3B82F6', 1, 'admin-1', '${T0}', '${T0}'), (2, 'New', '#3B82F6', 1, 'admin-1', '${T0}', '${T0}');
       INSERT INTO customer_tags (customer_id, tag_id, assigned_by, assigned_at) VALUES (7, 1, 'a1', '${T0}');
-      INSERT INTO system_settings (key, value, created_at) VALUES ('general.systemName', 'Old name', '${T0}'), ('advanced.recallWindowSeconds', '0', '${T0}');
+      INSERT INTO system_settings (key, value, created_at) VALUES ('general.timezone', 'Asia/Tokyo', '${T0}'), ('advanced.recallWindowSeconds', '0', '${T0}');
       INSERT INTO conversations (id, customer_id, status, assigned_team_id, unread_floor_at, awaiting_since, created_at, updated_at) VALUES
         ('c1', 7, 'assigned', 1, '2026-01-02T00:00:00.000Z', '2026-01-03T00:00:00.000Z', '${T0}', '${T0}'), ('c2', 7, 'active', NULL, NULL, NULL, '${T0}', '${T0}');
       INSERT INTO messages (id, conversation_id, sender_type, customer_sender_id, content, message_type, is_recalled, is_sent, created_at) VALUES
@@ -220,7 +220,7 @@ describe('restore round trip', () => {
     { name: 'customer nickname', op: ['PATCH', '/customers/7', { customName: 'Nick' }] },
     { name: 'customer tags', op: ['PUT', '/customer-tags/7', { tagIds: [2] }] },
     { name: 'clearing customer tags', op: ['PUT', '/customer-tags/7', { tagIds: [] }] },
-    { name: 'settings, including one never stored before', op: ['PUT', '/settings', { general: { systemName: 'New' }, advanced: { recallWindowSeconds: 30, enableLogging: false } }] },
+    { name: 'settings, including one never stored before', op: ['PUT', '/settings', { general: { timezone: 'UTC' }, advanced: { recallWindowSeconds: 30 }, integrations: { line: { status: 'connected' } } }] },
     { name: 'conversation assignment', op: ['POST', '/conversations/c2/assign', { teamId: 2 }] },
     { name: 'conversation unassignment', op: ['POST', '/conversations/c1/unassign', {}] },
     { name: 'conversation transfer', op: ['POST', '/conversations/c1/transfer', { toTeamId: 2 }] },
@@ -331,6 +331,25 @@ describe('restore round trip', () => {
     expect(await cleared(() => send('DELETE', '/rules/1'))).toContainEqual(expect.stringContaining('auto-reply:rules'))
     expect(await cleared(() => send('POST', '/schedules?teamId=1', { schedules: [{ dayOfWeek: 3, startTime: '10:00', endTime: '12:00' }] }))).toContain('auto-reply:schedule:global')
     expect(await cleared(() => send('PUT', '/settings', { advanced: { recallWindowSeconds: 30 } }))).toHaveLength(1)
+  })
+
+  it('still restores an old settings change that names retired settings', async () => {
+    await send('PUT', '/settings', { advanced: { recallWindowSeconds: 30 } })
+    const activity = lastActivity()
+    db.prepare("INSERT INTO system_settings (key, value, created_at) VALUES ('advanced.sessionExpiry', '7200', ?)").run(T0)
+    const details = {
+      ...activity.details,
+      previousState: { 'general.systemName': 'Old name', 'advanced.sessionExpiry': null },
+      newState: { 'general.systemName': 'New name', 'advanced.sessionExpiry': '7200' }
+    }
+    db.prepare("INSERT INTO system_settings (key, value, created_at) VALUES ('general.systemName', 'New name', ?)").run(T0)
+    db.prepare('UPDATE activities SET details = ? WHERE id = ?').run(JSON.stringify(details), activity.id)
+
+    const res = await restore(activity.id)
+
+    expect(res.status, await res.clone().text()).toBe(200)
+    expect(db.prepare("SELECT value FROM system_settings WHERE key = 'general.systemName'").pluck().get()).toBe('Old name')
+    expect(db.prepare("SELECT count(*) FROM system_settings WHERE key = 'advanced.sessionExpiry'").pluck().get()).toBe(0)
   })
 
   it('reports what changed since, and restores anyway only when forced', async () => {
@@ -499,7 +518,7 @@ describe('restore round trip', () => {
   })
 
   it('a save that changes nothing logs nothing', async () => {
-    await send('PUT', '/settings', { general: { systemName: 'Old name' } })
+    await send('PUT', '/settings', { general: { timezone: 'Asia/Tokyo' } })
     await send('PUT', '/customer-tags/7', { tagIds: [1] })
     await send('PUT', '/rules/1', { name: 'Hours' })
     await send('PUT', '/channels/5', { isActive: true })

@@ -41,19 +41,10 @@ describe('System Settings Controller', () => {
       success: true,
       data: {
         general: {
-          systemName: 'Test System',
-          contactEmail: 'test@example.com',
-          timezone: 'Asia/Taipei',
-          language: 'zh-TW'
+          timezone: 'Asia/Taipei'
         },
         advanced: {
-          messageQueueSize: 100,
-          messageTimeout: 5000,
-          cacheExpiry: 3600,
-          sessionExpiry: 7200,
-          enableRateLimit: true,
-          enableLogging: true,
-          enableMetrics: true
+          recallWindowSeconds: 30
         }
       } as SystemSettings
     })
@@ -143,19 +134,10 @@ describe('System Settings Controller', () => {
       const { systemApi } = await import('@/api/system')
       const mockSettings: SystemSettings = {
         general: {
-          systemName: 'Test System',
-          contactEmail: 'test@example.com',
-          timezone: 'Asia/Taipei',
-          language: 'zh-TW'
+          timezone: 'Asia/Taipei'
         },
         advanced: {
-          messageQueueSize: 100,
-          messageTimeout: 5000,
-          cacheExpiry: 3600,
-          sessionExpiry: 7200,
-          enableRateLimit: true,
-          enableLogging: true,
-          enableMetrics: true
+          recallWindowSeconds: 30
         }
       }
 
@@ -166,7 +148,7 @@ describe('System Settings Controller', () => {
 
       await controller.loadSettings()
 
-      expect(controller.settings.general.systemName).toBe('Test System')
+      expect(controller.settings.advanced.recallWindowSeconds).toBe(30)
     })
 
     it('should handle loadSettings error', async () => {
@@ -186,9 +168,11 @@ describe('System Settings Controller', () => {
       const { systemApi } = await import('@/api/system')
       vi.mocked(systemApi.updateSettings).mockResolvedValue({ success: true })
 
+      // A server that still returns retired keys must not get them back: it rejects unknown keys
+      Object.assign(controller.settings.general, { systemName: 'stale' })
       await controller.saveGeneralSettings()
 
-      expect(systemApi.updateSettings).toHaveBeenCalled()
+      expect(systemApi.updateSettings).toHaveBeenCalledWith({ general: { timezone: 'Asia/Taipei' } })
       expect(controller.message.value).toBeTruthy()
       expect(controller.messageType.value).toBe('success')
     })

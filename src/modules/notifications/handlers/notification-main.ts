@@ -9,7 +9,7 @@ import {
   notFoundResponse,
   handleApiError
 } from '@/utils/api-response';
-import { notificationContracts, type NotificationSettings as SharedNotificationSettings } from '@shared/api-contracts';
+import { notificationContracts } from '@shared/api-contracts';
 import { contractJson } from '@/utils/api-contract-response';
 
 // 導入通知模組服務
@@ -23,58 +23,6 @@ import {
 } from '../types';
 import { nowISO } from '@/utils/timestamp'
 
-type NotificationSettingsPatch = Partial<Omit<SharedNotificationSettings, 'userId'>>;
-
-function notificationSettingsKey(userId: string | number): string {
-  return `notification_settings:${userId}`;
-}
-
-function normalizeSettingsUserId(userId: string | number): string | number {
-  if (typeof userId === 'number') {
-    return userId;
-  }
-
-  const parsed = Number(userId);
-  return Number.isFinite(parsed) && String(parsed) === userId ? parsed : userId;
-}
-
-function defaultNotificationSettings(userId: string | number): SharedNotificationSettings {
-  return {
-    userId: normalizeSettingsUserId(userId),
-    emailEnabled: false,
-    pushEnabled: true,
-    soundEnabled: true,
-    mentionEnabled: true,
-    assignmentEnabled: true,
-    messageEnabled: true,
-    systemEnabled: true
-  };
-}
-
-function toNotificationSettingsPatch(value: unknown): NotificationSettingsPatch {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return {};
-  }
-
-  const input = value as Record<string, unknown>;
-  const patch: NotificationSettingsPatch = {};
-  for (const key of [
-    'emailEnabled',
-    'pushEnabled',
-    'soundEnabled',
-    'mentionEnabled',
-    'assignmentEnabled',
-    'messageEnabled',
-    'systemEnabled'
-  ] as const) {
-    if (typeof input[key] === 'boolean') {
-      patch[key] = input[key];
-    }
-  }
-
-  return patch;
-}
-
 export class NotificationHandler {
   private notificationService: NotificationService;
   private channelService: NotificationChannelService;
@@ -84,27 +32,6 @@ export class NotificationHandler {
     this.channelService = new NotificationChannelService();
     this.notificationService = new NotificationService(database, this.channelService);
     this.validator = new NotificationValidator();
-  }
-
-  private async loadSettings(
-    kvNamespace: KVNamespace,
-    userId: string | number
-  ): Promise<SharedNotificationSettings> {
-    const stored = await kvNamespace.get(notificationSettingsKey(userId));
-    if (!stored) {
-      return defaultNotificationSettings(userId);
-    }
-
-    try {
-      const parsed = JSON.parse(stored) as Partial<SharedNotificationSettings>;
-      return {
-        ...defaultNotificationSettings(userId),
-        ...parsed,
-        userId: parsed.userId ?? normalizeSettingsUserId(userId)
-      };
-    } catch {
-      return defaultNotificationSettings(userId);
-    }
   }
 
   // 獲取通知列表
@@ -329,55 +256,6 @@ export class NotificationHandler {
     }
   };
 
-  getSettings = async (c: Context<{ Bindings: Bindings }>) => {
-    try {
-      const payload = c.get('jwtPayload');
-
-      if (!payload?.userId) {
-        return unauthorizedResponse(c, 'Authentication required');
-      }
-
-      const settings = await this.loadSettings(c.env.CACHE, payload.userId);
-
-      return contractJson(c, notificationContracts.settings, {
-        success: true,
-        data: settings,
-        message: 'Notification settings retrieved successfully',
-        timestamp: nowISO()
-      });
-    } catch (error) {
-      return handleApiError(error, c);
-    }
-  };
-
-  updateSettings = async (c: Context<{ Bindings: Bindings }>) => {
-    try {
-      const payload = c.get('jwtPayload');
-
-      if (!payload?.userId) {
-        return unauthorizedResponse(c, 'Authentication required');
-      }
-
-      const requestBody = await c.req.json().catch(() => ({}));
-      const currentSettings = await this.loadSettings(c.env.CACHE, payload.userId);
-      const nextSettings = {
-        ...currentSettings,
-        ...toNotificationSettingsPatch(requestBody),
-        userId: currentSettings.userId
-      };
-
-      await c.env.CACHE.put(notificationSettingsKey(payload.userId), JSON.stringify(nextSettings));
-
-      return contractJson(c, notificationContracts.updateSettings, {
-        success: true,
-        message: 'Notification settings updated successfully',
-        timestamp: nowISO()
-      });
-    } catch (error) {
-      return handleApiError(error, c);
-    }
-  };
-
 }
 
 // 工廠函數：創建通知處理器實例
@@ -396,8 +274,6 @@ export function createNotificationHandlerMethods(database: D1Database) {
     delete: handler.delete,
     getStats: handler.getStats,
     getUnreadCount: handler.getUnreadCount,
-    getRecent: handler.getRecent,
-    getSettings: handler.getSettings,
-    updateSettings: handler.updateSettings
+    getRecent: handler.getRecent
   };
 }

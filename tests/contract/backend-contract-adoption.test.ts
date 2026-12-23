@@ -132,15 +132,13 @@ describe('backend shared/api-contracts adoption', () => {
       'delete',
       'stats',
       'unreadCount',
-      'recent',
-      'settings',
-      'updateSettings'
+      'recent'
     ]) {
       expect(source).toContain(`notificationContracts.${contractKey}`)
     }
 
-    expect(routerSource).toContain("app.get('/settings'")
-    expect(routerSource).toContain("app.put('/settings'")
+    // The preference toggles had no effect and were removed
+    expect(routerSource).not.toContain("'/settings'")
   })
 
   it('wires system-main dashboard stats through systemContracts', () => {

@@ -53,26 +53,6 @@ export interface BulkCreateNotificationRequest {
   batchId?: string;
 }
 
-export interface NotificationSettings {
-  userId: string | number;  // 支援字串和數字格式的 userId
-  emailEnabled: boolean;
-  pushEnabled: boolean;
-  sseEnabled: boolean;
-  websocketEnabled: boolean;
-  soundEnabled: boolean;
-  mentionEnabled: boolean;
-  assignmentEnabled: boolean;
-  messageEnabled: boolean;
-  systemEnabled: boolean;
-  quietHours?: {
-    enabled: boolean;
-    startTime: string; // HH:mm format
-    endTime: string; // HH:mm format
-    timezone: string;
-  };
-  channelPreferences: Record<NotificationType, NotificationChannel[]>;
-}
-
 export interface NotificationStats {
   total: number;
   /** Every unread notification (matches the isRead filter) */

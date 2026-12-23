@@ -98,7 +98,7 @@ describe('activity log coverage', () => {
       INSERT INTO customers (id, display_name) VALUES (7, 'Carol');
       INSERT INTO tags (id, name, is_active) VALUES (1, 'VIP', 1), (2, 'New', 1);
       INSERT INTO customer_tags (customer_id, tag_id) VALUES (7, 1);
-      INSERT INTO system_settings (key, value) VALUES ('general.systemName', 'Old name'), ('advanced.enableLogging', 'true');
+      INSERT INTO system_settings (key, value) VALUES ('general.timezone', 'Asia/Tokyo');
       INSERT INTO file_attachments (id, filename, r2_key) VALUES ('f1', 'quote.pdf', 'k/quote.pdf');
     `)
     channel.updateFails = false
@@ -216,12 +216,12 @@ describe('activity log coverage', () => {
 
   it('settings record the previous value of what actually changed', async () => {
     const res = await send('PUT', '/settings', {
-      general: { systemName: 'New name' }, advanced: { enableLogging: true, messageQueueSize: 50 }
+      general: { timezone: 'UTC' }, advanced: { recallWindowSeconds: 30 }
     })
     expect(res.status).toBe(200)
     expect(logged()[0].details.changes).toEqual([
-      { field: 'general.systemName', old: 'Old name', new: 'New name' },
-      { field: 'advanced.messageQueueSize', new: '50' }
+      { field: 'general.timezone', old: 'Asia/Tokyo', new: 'UTC' },
+      { field: 'advanced.recallWindowSeconds', new: '30' }
     ])
   })
 

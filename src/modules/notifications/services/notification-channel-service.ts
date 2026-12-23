@@ -9,7 +9,6 @@ import {
   DeliveryResult,
   ChannelRoutingRule,
   ChannelRouterConfig,
-  NotificationSettings,
   RoutingCondition
 } from '../types';
 
@@ -27,7 +26,6 @@ type ManageableChannelAdapter = ChannelAdapter & {
 export class NotificationChannelService {
   private adapters = new Map<ChannelType, ChannelAdapter>();
   private routerConfig: ChannelRouterConfig;
-  private userSettings = new Map<string | number, NotificationSettings>();  // 支援字串和數字格式的 userId
 
   constructor() {
     this.initializeAdapters();
@@ -288,18 +286,8 @@ export class NotificationChannelService {
     };
   }
 
-  // 根據用戶設定和路由規則決定通道
+  // 根據路由規則決定通道
   private async determineChannels(notification: NotificationBase): Promise<ChannelType[]> {
-    const userSettings = this.userSettings.get(notification.userId);
-
-    // 檢查用戶設定
-    if (userSettings) {
-      const allowedChannels = this.getEnabledChannelsFromSettings(userSettings, notification.type);
-      if (allowedChannels.length > 0) {
-        return allowedChannels;
-      }
-    }
-
     // 檢查路由規則
     for (const rule of this.routerConfig.rules) {
       if (rule.enabled && this.matchesRule(notification, rule)) {
@@ -311,26 +299,6 @@ export class NotificationChannelService {
     return this.routerConfig.defaultChannels.filter(channel =>
       this.adapters.get(channel)?.isEnabled()
     );
-  }
-
-  private getEnabledChannelsFromSettings(
-    settings: NotificationSettings,
-    notificationType: string
-  ): ChannelType[] {
-    const channels: ChannelType[] = [];
-
-    // 檢查通道偏好
-    const channelPreferences = settings.channelPreferences[notificationType as keyof typeof settings.channelPreferences];
-    if (channelPreferences && channelPreferences.length > 0) {
-      return channelPreferences.filter(channel => this.adapters.get(channel)?.isEnabled());
-    }
-
-    // 檢查全域設定
-    if (settings.websocketEnabled) channels.push('websocket');
-    if (settings.emailEnabled) channels.push('email');
-    if (settings.pushEnabled) channels.push('push');
-
-    return channels.filter(channel => this.adapters.get(channel)?.isEnabled());
   }
 
   private matchesRule(notification: NotificationBase, rule: ChannelRoutingRule): boolean {
@@ -407,15 +375,6 @@ export class NotificationChannelService {
     if (manageableAdapter?.disable) {
       manageableAdapter.disable();
     }
-  }
-
-  // 用戶設定管理
-  setUserSettings(userId: number, settings: NotificationSettings): void {
-    this.userSettings.set(userId, settings);
-  }
-
-  getUserSettings(userId: number): NotificationSettings | undefined {
-    return this.userSettings.get(userId);
   }
 
   // 路由配置
