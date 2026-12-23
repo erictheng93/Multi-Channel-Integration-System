@@ -438,7 +438,7 @@ onMounted(() => {
 
   // If there's an initial type, auto-select it
   // A type is always preselected (the first generatable one) so the form starts out ready to generate
-  const first = ReportsAPI.getGeneratableOptions().types[0]?.value;
+  const first = ReportsAPI.getGeneratableOptions(isAdmin.value).types[0]?.value;
   const initial = props.initialType ?? first;
   if (initial) {
     selectReportType(initial);

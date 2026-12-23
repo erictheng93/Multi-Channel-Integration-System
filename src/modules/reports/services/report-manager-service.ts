@@ -1,6 +1,7 @@
 // Report Manager Service
 // Handles report CRUD, listing, statistics and batch operations
 
+import { ADMIN_ONLY_REPORT_TYPES } from '@shared/api-contracts';
 import type { Bindings } from '@/types';
 import { createContextLogger } from '@/utils/logger'
 
@@ -57,7 +58,7 @@ export class ReportManagerService {
     try {
       const { drizzle } = await import('drizzle-orm/d1');
       const { reports } = await import('../../../db/schema');
-      const { eq, and, or, gte, lte, lt, isNull, inArray, desc, asc, count, sql } = await import('drizzle-orm');
+      const { eq, and, or, gte, lte, lt, isNull, inArray, notInArray, desc, asc, count, sql } = await import('drizzle-orm');
       const { likeEscaped } = await import('@/utils/sql-like');
 
       const db = drizzle(this.db);
@@ -71,7 +72,8 @@ export class ReportManagerService {
       if (viewer && viewer.role !== 'admin') {
         const own = eq(reports.createdBy, viewer.userId);
         scopeConditions.push(
-          viewer.teamIds.length > 0 ? or(own, inArray(reports.teamId, viewer.teamIds))! : own
+          viewer.teamIds.length > 0 ? or(own, inArray(reports.teamId, viewer.teamIds))! : own,
+          notInArray(reports.type, [...ADMIN_ONLY_REPORT_TYPES])
         );
       }
 
@@ -177,7 +179,7 @@ export class ReportManagerService {
       if (viewer && viewer.role !== 'admin') {
         const visible = report.createdBy === viewer.userId
           || (report.teamId !== undefined && viewer.teamIds.includes(report.teamId));
-        if (!visible) return null;
+        if (!visible || ADMIN_ONLY_REPORT_TYPES.includes(report.type)) return null;
       }
 
       const { drizzle } = await import('drizzle-orm/d1');

@@ -51,14 +51,17 @@ function viewerFromPayload(payload: { userId: number | string; role: 'admin' | '
 }
 
 /**
- * Limit a report to the viewer's teams. Returns null when nothing is left: an empty team filter means
+ * Limit a report to the viewer's teams, and an agent filter to the viewer: filtering by a colleague would
+ * give their individual numbers, which only admins may see (ADMIN_ONLY_REPORT_TYPES). Returns null when nothing is left: an empty team filter means
  * "every team" to the generator, so it must never be passed on for an agent.
  */
 export function scopeReportToTeams(params: ReportGenerationParams, viewer: ReportViewer): ReportGenerationParams | null {
   if (viewer.role === 'admin') return params;
   const requested = params.filters?.teamIds?.map(Number);
   const teamIds = requested?.length ? viewer.teamIds.filter((id) => requested.includes(id)) : viewer.teamIds;
-  return teamIds.length > 0 ? { ...params, filters: { ...params.filters, teamIds: teamIds.map(String) } } : null;
+  if (teamIds.length === 0) return null;
+  const agentIds = params.filters?.agentIds?.length ? [viewer.userId] : undefined;
+  return { ...params, filters: { ...params.filters, teamIds: teamIds.map(String), agentIds } };
 }
 
 // 創建報告路由實例

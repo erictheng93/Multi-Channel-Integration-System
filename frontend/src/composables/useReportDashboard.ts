@@ -162,7 +162,7 @@ export function useReportDashboard(options: UseReportDashboardOptions = {}) {
    * 报表类型分组
    */
   const groupedReportTypes = computed(() => {
-    const types = ReportsAPI.getAvailableReportTypes() || []
+    const types = ReportsAPI.getGeneratableOptions(authStore.currentAgent?.role === 'admin').types
 
     return [
       {

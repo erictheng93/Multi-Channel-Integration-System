@@ -164,6 +164,7 @@ import { ref, computed, onMounted, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import type { ReportTemplate } from '@/types/reports';
 import ReportsAPI from '@/api/reports';
+import { useAuthStore } from '@/stores/auth';
 import TemplateCard from './templates/TemplateCard.vue';
 import ReportSheet from './templates/ReportSheet.vue';
 import { useLatestByType, relativeTime } from './templates/latestReport';
@@ -190,7 +191,7 @@ const loadTemplates = async () => {
 };
 
 // Only report types the backend can generate are offered; the roadmap templates stay in the data model, not in the UI
-const generatable = ReportsAPI.getGeneratableOptions();
+const generatable = ReportsAPI.getGeneratableOptions(useAuthStore().currentAgent?.role === 'admin');
 const generatableTypes = generatable.types.map(option => option.value);
 const isSupported = (template: ReportTemplate) => generatableTypes.includes(template.type);
 const usableTemplates = computed(() => templates.value.filter(isSupported));

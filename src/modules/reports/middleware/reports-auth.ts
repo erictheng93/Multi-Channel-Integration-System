@@ -1,6 +1,7 @@
 // Reports 模組權限控制中間件
 // Reports module authentication and permission middleware
 
+import { ADMIN_ONLY_REPORT_TYPES } from '@shared/api-contracts';
 import type { Context, Next } from 'hono';
 import type { Bindings } from '@/types';
 import { jwtAuth } from '@/middleware/auth';
@@ -324,11 +325,8 @@ export async function checkSpecialReportTypePermission(c: Context<{ Bindings: Bi
     // 檢查報告類型
     const reportType = c.get('reportParams')?.type || c.req.param('type');
 
-    // 某些報告類型需要特殊權限
-    const restrictedReportTypes = ['system_health', 'custom', 'team_analytics'];
-
     // SECURITY: Admin-only access for restricted report types (2-tier role system)
-    if (restrictedReportTypes.includes(reportType)) {
+    if ((ADMIN_ONLY_REPORT_TYPES as readonly string[]).includes(reportType)) {
       if (payload.role !== 'admin') {
         return c.json({
           success: false,

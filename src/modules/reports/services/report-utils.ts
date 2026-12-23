@@ -1,5 +1,6 @@
 // Report Utilities — validation, permission checks
 
+import { ADMIN_ONLY_REPORT_TYPES } from '@shared/api-contracts';
 import type { ReportBase, ReportGenerationParams, ReportType } from '../types/report-types';
 import {
   ReportAccessDeniedError,
@@ -42,8 +43,7 @@ export class ReportUtils {
     if (!config) throw new ReportAccessDeniedError(`Unknown report type: ${type}`);
     const role = await this.getUserRole(userId);
     if (role === 'admin') return;
-    const adminOnly = ['reports.system.view', 'reports.custom.create'];
-    if (config.requiredPermissions.some(p => adminOnly.includes(p)))
+    if (ADMIN_ONLY_REPORT_TYPES.includes(type))
       throw new ReportAccessDeniedError(`Report type '${type}' requires admin permissions (action: ${action})`);
   }
 
@@ -63,9 +63,10 @@ export class ReportUtils {
   }
 
   async checkDownloadPermission(report: ReportBase, userId: string): Promise<void> {
-    if (report.createdBy === userId) return;
+    const adminOnly = ADMIN_ONLY_REPORT_TYPES.includes(report.type);
+    if (report.createdBy === userId && !adminOnly) return;
     if ((await this.getUserRole(userId)) === 'admin') return;
-    if (this.db && report.teamId) {
+    if (this.db && report.teamId && !adminOnly) {
       try {
         const { drizzle } = await import('drizzle-orm/d1');
         const { agentTeams } = await import('../../../db/schema');
