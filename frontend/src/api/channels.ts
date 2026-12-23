@@ -20,6 +20,8 @@ import type {
   CreateChannelRequest,
   CreateChannelResponse,
   ListChannelsResponse,
+  ListDeadLettersData,
+  ReplayDeadLettersData,
   UpdateChannelRequest
 } from '@shared/api-contracts'
 
@@ -35,6 +37,7 @@ export type {
   ChannelWebhookConfig,
   CreateChannelRequest,
   CreateChannelResponse,
+  DeadLetterItem,
   FacebookChannelConfig,
   LineChannelConfig,
   ListChannelsResponse,
@@ -109,6 +112,20 @@ export const channelsApi = {
   checkHealth: async (channelId: number): Promise<ApiResponse<ChannelHealthStatus>> => {
     return callApiContract(channelContracts.checkHealth, { channelId })
   }
+}
+
+/** Inbound events that failed every retry (admin only) */
+export async function getDeadLetters(): Promise<ListDeadLettersData> {
+  const response = await callApiContract(channelContracts.listDeadLetters, {})
+  if (!response.data) { throw new Error(response.error || '無法載入處理失敗的訊息') }
+  return response.data
+}
+
+/** Put kept events back on the queue; resolves once they are queued, not processed */
+export async function replayDeadLetters(ids: string[]): Promise<ReplayDeadLettersData> {
+  const response = await callApiContract(channelContracts.replayDeadLetters, {}, { ids })
+  if (!response.data) { throw new Error(response.error || '補回失敗') }
+  return response.data
 }
 
 /** Shopee shop authorization: the backend builds the signed Shopee URL; the admin opens it to authorize the shop. */

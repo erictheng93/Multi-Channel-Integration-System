@@ -169,7 +169,39 @@ export interface CreateChannelResponse {
   message?: string
 }
 
+/** An inbound event that failed every retry; its payload is kept for 30 days. */
+export interface DeadLetterItem {
+  id: string
+  storedAt: string | null
+  platform: 'line' | 'shopee'
+  customerName: string | null
+  preview: string
+  replayable: boolean
+}
+
+export interface ListDeadLettersData {
+  /** Newest first, at most 50 */
+  items: DeadLetterItem[]
+  total: number
+}
+
+export interface ReplayDeadLettersData {
+  /** Accepted by the queue; processing happens afterwards */
+  replayed: string[]
+  failed: string[]
+}
+
 export const channelContracts = {
+  listDeadLetters: defineApiContract<Record<string, never>, void, ListDeadLettersData>({
+    method: 'GET',
+    path: () => '/channels/dead-letters'
+  }),
+
+  replayDeadLetters: defineApiContract<Record<string, never>, { ids: string[] }, ReplayDeadLettersData>({
+    method: 'POST',
+    path: () => '/channels/dead-letters/replay'
+  }),
+
   list: defineApiContract<
     { platform?: ChannelPlatform },
     void,

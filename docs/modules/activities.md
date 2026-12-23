@@ -38,6 +38,7 @@
 | 登入失敗 | `user_login_failed` | `targetName`、`reason`、`failureCount`、`lastAttemptAt` |
 | 客戶加入 / 封鎖 LINE | `customer_followed` / `customer_unfollowed` | `customerName`、`teamName`、`source` |
 | 手動備份 / 下載備份 | `system_backup` / `system_backup_download` | `key`、`size` |
+| 補回處理失敗的客戶訊息 | `inbound_messages_replay` | `count` |
 
 `changes` 是 `{ field, old?, new? }` 陣列，用 `utils/diff-changes.ts` 產生，詳細面板會顯示成「舊值 → 新值」。
 **絕對不要把憑證傳進 `diffChanges`**，它會原樣存下。操作者資訊用 `utils/activity-meta.ts` 的 `activityMeta(c)`。
