@@ -235,6 +235,9 @@ export function buildReportQuery(query: ReportListQuery = {}): string {
   return params.toString()
 }
 
+/** Agents can neither generate, list, open nor download these. agent_performance shows each colleague's numbers. */
+export const ADMIN_ONLY_REPORT_TYPES: readonly ReportType[] = ['system_health', 'custom', 'team_analytics', 'agent_performance']
+
 export const reportContracts = {
   generate: defineApiContract<
     Record<string, never>,

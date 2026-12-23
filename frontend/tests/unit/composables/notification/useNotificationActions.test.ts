@@ -128,6 +128,14 @@ describe('useNotificationActions', () => {
     })
   })
 
+  it('opens the channels page from a failed-messages notice', () => {
+    const push = vi.fn()
+    const store = useNotificationsStore()
+    useNotificationActions(store, showSuccess, { push } as never)
+      .handleNotificationClick({ id: '1', type: 'system', isRead: true, data: { kind: 'dead_letters' } } as never)
+    expect(push).toHaveBeenCalledWith('/channels')
+  })
+
   describe('handleDelete', () => {
     it('should delete notification and show success message', async () => {
       const store = useNotificationsStore()

@@ -119,7 +119,7 @@ export class LineMessageQueueConsumer {
     const defer = (p: Promise<unknown>) => { deferred.push(p); };
 
     if (event.type === 'message' && event.message) {
-      await processLineMessage(this.env, event, defer);
+      await processLineMessage(this.env, event, defer, payload.replayed);
     } else if (event.type === 'follow') {
       await processLineFollowEvent(this.env, event);
     } else if (event.type === 'unfollow') {

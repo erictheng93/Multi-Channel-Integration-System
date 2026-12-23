@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { flushPromises, shallowMount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import type * as VueRouter from 'vue-router'
 
 const push = vi.fn()
@@ -12,7 +13,8 @@ vi.mock('@/api/base', () => ({
     get: vi.fn().mockResolvedValue({ success: false, status: 404, error: 'Report not found' }),
     post: vi.fn(),
     delete: vi.fn(),
-    downloadFile: vi.fn()
+    downloadFile: vi.fn(),
+    removeAuthHeader: vi.fn()
   }
 }))
 
@@ -26,7 +28,10 @@ import { summariseReport } from './reportViewerUtils'
 const uuid = '123e4567-e89b-42d3-a456-426614174000'
 
 describe('report routing', () => {
-  beforeEach(() => push.mockClear())
+  beforeEach(() => {
+    push.mockClear()
+    setActivePinia(createPinia())
+  })
 
   it('passes the URL id to the viewer as reportId', () => {
     const record = router.resolve(`/reports/${uuid}`).matched.at(-1)!

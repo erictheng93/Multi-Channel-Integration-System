@@ -50,6 +50,20 @@ function viewerFromPayload(payload: { userId: number | string; role: 'admin' | '
   };
 }
 
+/**
+ * Limit a report to the viewer's teams, and an agent filter to the viewer: filtering by a colleague would
+ * give their individual numbers, which only admins may see (ADMIN_ONLY_REPORT_TYPES). Returns null when nothing is left: an empty team filter means
+ * "every team" to the generator, so it must never be passed on for an agent.
+ */
+export function scopeReportToTeams(params: ReportGenerationParams, viewer: ReportViewer): ReportGenerationParams | null {
+  if (viewer.role === 'admin') return params;
+  const requested = params.filters?.teamIds?.map(Number);
+  const teamIds = requested?.length ? viewer.teamIds.filter((id) => requested.includes(id)) : viewer.teamIds;
+  if (teamIds.length === 0) return null;
+  const agentIds = params.filters?.agentIds?.length ? [viewer.userId] : undefined;
+  return { ...params, filters: { ...params.filters, teamIds: teamIds.map(String), agentIds } };
+}
+
 // 創建報告路由實例
 const reportsHandler = new Hono<{ Bindings: Bindings }>();
 
@@ -70,17 +84,20 @@ reportsHandler.post(
   logReportsOperation,
   async (c) => {
     try {
-      const reportParams = c.get('reportParams');
       const payload = c.get('jwtPayload');
+      const reportParams = scopeReportToTeams(c.get('reportParams') as unknown as ReportGenerationParams, viewerFromPayload(payload));
+      if (!reportParams) {
+        return c.json({ success: false, error: '您尚未加入可產生報表的團隊', timestamp: nowISO() }, HTTP_STATUS.FORBIDDEN);
+      }
       const reportsService = new ReportsService(c.env);
 
-      const report = await reportsService.generateReport(reportParams as unknown as ReportGenerationParams, String(String(payload.userId)));
+      const report = await reportsService.generateReport(reportParams, String(payload.userId));
 
       return contractJson(c, reportContracts.generate, {
         success: true,
         data: report,
         message: 'Report generation started successfully',
-        estimatedTime: `${(reportParams as unknown as ReportGenerationParams).type ? REPORT_TYPE_CONFIG[(reportParams as unknown as ReportGenerationParams).type]?.estimatedGenerationTime || 60 : 60} seconds`,
+        estimatedTime: `${REPORT_TYPE_CONFIG[reportParams.type]?.estimatedGenerationTime || 60} seconds`,
         timestamp: nowISO()
       }, HTTP_STATUS.CREATED);
     } catch (error) {

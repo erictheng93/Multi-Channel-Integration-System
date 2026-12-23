@@ -28,6 +28,8 @@ import {
 } from '@shared/api-contracts';
 import { contractJson } from '@/utils/api-contract-response';
 import { getChannelOverviews } from '../services/channel-overview-stats-service';
+import { DEAD_LETTER_PAGE_SIZE, listDeadLetters, replayDeadLetters } from '@modules/queue/services/dead-letter-service';
+import { requireAdmin } from '@/middleware/auth';
 
 /**
  * Sanitize channel data for API responses — strip encrypted credentials JSON
@@ -121,6 +123,48 @@ function toContractChannelHealth(health: ChannelHealthStatus): ContractChannelHe
 }
 
 const channelHandler = new Hono<{ Bindings: Bindings }>();
+
+/**
+ * GET /api/channels/dead-letters
+ * Inbound events that failed every retry (admin only: they are not scoped to a team)
+ */
+channelHandler.get('/dead-letters', requireAdmin(), async (c) => {
+  try {
+    return contractJson(c, channelContracts.listDeadLetters, { success: true, data: await listDeadLetters(c.env) });
+  } catch (error) {
+    return globalErrorHandler.handleError(c, error);
+  }
+});
+
+/** Cloudflare queue message ids; also keeps anything else out of the KV key */
+const DEAD_LETTER_ID = /^[A-Za-z0-9-]{1,64}$/;
+
+/**
+ * POST /api/channels/dead-letters/replay
+ * Put kept events back on the queue
+ */
+channelHandler.post('/dead-letters/replay', requireAdmin(), async (c) => {
+  try {
+    const body = await c.req.json<{ ids?: unknown } | null>().catch(() => null);
+    const ids = body?.ids;
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > DEAD_LETTER_PAGE_SIZE
+      || !ids.every((id): id is string => typeof id === 'string' && DEAD_LETTER_ID.test(id))) {
+      return c.json({ success: false, error: `ids must be 1 to ${DEAD_LETTER_PAGE_SIZE} message ids` }, HTTP_STATUS.BAD_REQUEST);
+    }
+    const data = await replayDeadLetters(c.env, ids);
+    if (data.replayed.length > 0) {
+      await new ActivityService(c.env.DB).logActivity({
+        ...activityMeta(c),
+        action: ACTIVITY_ACTIONS.INBOUND_MESSAGES_REPLAY,
+        resourceType: RESOURCE_TYPES.SYSTEM,
+        details: { count: data.replayed.length }
+      });
+    }
+    return contractJson(c, channelContracts.replayDeadLetters, { success: true, data });
+  } catch (error) {
+    return globalErrorHandler.handleError(c, error);
+  }
+});
 
 /**
  * GET /api/channels/:id/stats

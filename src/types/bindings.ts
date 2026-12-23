@@ -302,6 +302,8 @@ export interface LineWebhookEventPayload {
   type: 'line_webhook_event';
   event: LineEvent;
   enqueuedAt: number;
+  /** Replayed by an admin, possibly days later: store the message but send no auto-reply. */
+  replayed?: boolean;
 }
 
 /**

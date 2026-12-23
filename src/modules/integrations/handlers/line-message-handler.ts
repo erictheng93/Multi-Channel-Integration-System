@@ -42,7 +42,8 @@ async function storeLineReplyToken(env: Bindings, conversationId: string, replyT
 }
 
 // Process LINE message events
-export async function processLineMessage(env: Bindings, event: LineEvent, defer: DeferFn = () => {}) {
+/** `replayed`: an admin put an old event back on the queue, so no auto-reply may reach the customer. */
+export async function processLineMessage(env: Bindings, event: LineEvent, defer: DeferFn = () => {}, replayed = false) {
   const userId = event.source.userId;
   const message = event.message;
 
@@ -69,6 +70,7 @@ export async function processLineMessage(env: Bindings, event: LineEvent, defer:
         platformMessageId: message.id,
         userIdPrefix: userId.substring(0, 10),
       });
+      if (replayed) return;
       try {
         const retryResult = await retryAutoReplyForPlatformMessage(env, {
           platform: 'line',
@@ -257,7 +259,7 @@ export async function processLineMessage(env: Bindings, event: LineEvent, defer:
     }
 
     // =================== SYNC: Auto-reply (replyToken expires ~30s) ===================
-    if (conversation) {
+    if (conversation && !replayed) {
       try {
         log.debug('Auto-reply evaluating', { teamId: conversation.assignedTeamId ?? null, conversationId: conversation.id });
         const autoReplyResult = await autoReplyEvaluate(

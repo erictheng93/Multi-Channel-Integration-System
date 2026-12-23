@@ -39,7 +39,8 @@ vi.mock('@modules/reports/middleware/index', async (importOriginal) => {
   };
 });
 
-import reportsHandler from '@/modules/reports/handlers/reports-main';
+import reportsHandler, { scopeReportToTeams } from '@/modules/reports/handlers/reports-main';
+import { ReportsService } from '@/modules/reports/services/reports-service';
 
 function createTable(sqlite: Database.Database, table: Parameters<typeof getTableConfig>[0]) {
   const { name, columns } = getTableConfig(table);
@@ -83,7 +84,7 @@ describe('reports visibility', () => {
     }
     const insert = sqlite.prepare(
       `INSERT INTO reports (id, title, type, format, status, created_by, team_id, deleted_at, created_at)
-       VALUES (?, ?, 'custom', 'json', 'completed', ?, ?, ?, '2026-10-01T00:00:00Z')`
+       VALUES (?, ?, 'message_statistics', 'json', 'completed', ?, ?, ?, '2026-10-01T00:00:00Z')`
     );
     for (const [id, createdBy, teamId, deletedAt] of SEED) {
       insert.run(uuid(id), `Report ${id}`, createdBy, teamId, deletedAt);
@@ -135,6 +136,15 @@ describe('reports visibility', () => {
     });
   });
 
+  it('hides agent performance reports from agents, even their own or their team\'s', async () => {
+    (state.db as { $client: Database.Database }).$client.exec(`UPDATE reports SET type = 'agent_performance'`);
+    expect(await listIds()).toEqual({ ids: [], total: 0 });
+    for (const name of ['own', 'same-team']) {
+      expect((await call(`/api/reports/${uuid(name)}`)).status).toBe(404);
+      expect((await call(`/api/reports/${uuid(name)}/download`)).status).toBe(403);
+    }
+  });
+
   describe('soft-deleted reports cannot be downloaded or deleted', () => {
     it('download returns 404', async () => {
       state.payload = { userId: 'admin-1', role: 'admin', allowedTeamIds: [] };
@@ -145,6 +155,51 @@ describe('reports visibility', () => {
       state.payload = { userId: 'admin-1', role: 'admin', allowedTeamIds: [] };
       expect((await call(`/api/reports/${uuid('own-deleted')}`, { method: 'DELETE' })).status).toBe(404);
     });
+  });
+});
+
+describe('report generation scope', () => {
+  const generate = async (allowedTeamIds: number[], filters?: object, role = 'agent', type = 'message_statistics') => {
+    state.payload = { userId: `${role}-1`, role, allowedTeamIds };
+    const spy = vi.spyOn(ReportsService.prototype, 'generateReport').mockResolvedValue({} as never);
+    const res = await call('/api/reports', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type, title: 'T', format: 'json', timeRange: 'last_30_days', filters }),
+    });
+    const teamIds = spy.mock.calls[0]?.[0].filters?.teamIds;
+    spy.mockRestore();
+    return { status: res.status, teamIds };
+  };
+
+  beforeEach(() => {
+    // The real permission check reads the caller's role from the database
+    const sqlite = new Database(':memory:');
+    for (const table of [agents, agentTeams]) createTable(sqlite, table);
+    sqlite.exec(`INSERT INTO agents (id, role, is_active) VALUES ('agent-1', 'agent', 1), ('admin-1', 'admin', 1)`);
+    state.db = drizzle(sqlite);
+  });
+
+  it('limits an agent to their own teams, whatever they ask for', async () => {
+    expect(await generate([3, 5])).toEqual({ status: 201, teamIds: ['3', '5'] });
+    expect(await generate([3, 5], { teamIds: ['5', '9'] })).toEqual({ status: 201, teamIds: ['5'] });
+  });
+
+  it('keeps individual performance numbers for admins', async () => {
+    expect((await generate([3], undefined, 'agent', 'agent_performance')).status).toBe(403);
+    expect((await generate([], undefined, 'admin', 'agent_performance')).status).toBe(201);
+
+    const colleague = { type: 'message_statistics' as const, title: 'T', format: 'json' as const, timeRange: 'last_30_days' as const, filters: { agentIds: ['agent-2'] } };
+    expect(scopeReportToTeams(colleague, { userId: 'agent-1', role: 'agent', teamIds: [3] })?.filters?.agentIds).toEqual(['agent-1']);
+  });
+
+  it('refuses instead of falling back to every team', async () => {
+    expect(await generate([])).toEqual({ status: 403, teamIds: undefined });
+    expect(await generate([3], { teamIds: ['9'] })).toEqual({ status: 403, teamIds: undefined });
+  });
+
+  it('leaves an admin unrestricted', async () => {
+    expect(await generate([], undefined, 'admin')).toEqual({ status: 201, teamIds: undefined });
   });
 });
 

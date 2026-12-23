@@ -92,6 +92,7 @@ export const ACTIVITY_ACTIONS = {
   SYSTEM_HEALTH_CHECK: 'system_health_check',
   SYSTEM_BACKUP: 'system_backup',
   SYSTEM_BACKUP_DOWNLOAD: 'system_backup_download',
+  INBOUND_MESSAGES_REPLAY: 'inbound_messages_replay',
   SYSTEM_RESTORE: 'system_restore',
 
   // Restore actions (added by activity-restore design 2026-05-26)

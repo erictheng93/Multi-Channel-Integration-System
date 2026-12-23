@@ -43,6 +43,8 @@
         </template>
       </UiPageHead>
 
+      <DeadLetterCard />
+
       <!-- Platform Filter -->
       <div class="toolbar">
         <div
@@ -514,6 +516,7 @@ import { computed } from 'vue'
 import AppLayout from '@/components/ui/AppLayout.vue'
 import ChannelConfigDialog from '@/components/channels/ChannelConfigDialog.vue'
 import ChannelDetailsModal from '@/components/channels/ChannelDetailsModal.vue'
+import DeadLetterCard from '@/components/channels/DeadLetterCard.vue'
 import { formatLastLogin } from '@/utils/team-tone'
 import { useChannelManagement } from '@/composables/useChannelManagement'
 import { SHOPEE_AUTH_TONES, shopeeInfo, shopeeRedirectNotice, startShopeeAuthorization } from '@/composables/useShopeeChannel'

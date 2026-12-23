@@ -16,7 +16,7 @@ import type {
   // ScheduledReportExecution
 } from '@/types/reports';
 
-import { reportContracts } from '@shared/api-contracts'
+import { ADMIN_ONLY_REPORT_TYPES, reportContracts } from '@shared/api-contracts'
 import { callApiContract } from './contract-client'
 
 /** apiClient resolves failures as { success: false }; report callers expect them to throw. */
@@ -136,12 +136,12 @@ export class ReportsAPI {
   /**
    * Types and formats the backend can actually generate (single source for pickers and quick actions).
    */
-  static getGeneratableOptions(): {
+  static getGeneratableOptions(isAdmin: boolean): {
     types: Array<{ value: ReportType; label: string; description: string }>
     formats: Array<{ value: ReportFormat; label: string; icon: string }>
   } {
     return {
-      types: ReportsAPI.getAvailableReportTypes(),
+      types: ReportsAPI.getAvailableReportTypes().filter(type => isAdmin || !ADMIN_ONLY_REPORT_TYPES.includes(type.value)),
       formats: ReportsAPI.getAvailableFormats()
     };
   }

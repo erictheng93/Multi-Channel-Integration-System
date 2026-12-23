@@ -2,7 +2,7 @@
   <div class="ui-page report-generator">
     <UiPageHead
       title="產生報表"
-      subtitle="依序選擇類型、內容、時間與格式，確認後產生。"
+      :subtitle="isAdmin ? '依序選擇類型、內容、時間與格式，確認後產生。' : '依序選擇類型、內容、時間與格式。只會統計您所屬團隊的對話。'"
     >
       <template
         v-if="isDirty"
@@ -132,6 +132,7 @@ import UiActionBar from '@/components/ui/UiActionBar.vue'
 import { ref, reactive, computed, nextTick, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import ReportsAPI from '@/api/reports';
+import { useAuthStore } from '@/stores/auth';
 import ReportCoverage from './ReportCoverage.vue';
 import ReportTypeSelector from './ReportTypeSelector.vue';
 import ReportParameterForm from './ReportParameterForm.vue';
@@ -160,6 +161,8 @@ const emit = defineEmits<{
 }>();
 
 const router = useRouter();
+const authStore = useAuthStore();
+const isAdmin = computed(() => authStore.currentAgent?.role === 'admin');
 
 const defaultOptions = () => ({
   includeCharts: true,
@@ -378,7 +381,7 @@ const generateReport = async () => {
 
   } catch (error) {
     console.error('報表生成失敗:', error);
-    currentStep.value = '報表生成失敗';
+    currentStep.value = error instanceof Error && error.message ? `報表生成失敗：${error.message}` : '報表生成失敗';
 
     // Clean up progress
     setTimeout(() => {
@@ -435,7 +438,7 @@ onMounted(() => {
 
   // If there's an initial type, auto-select it
   // A type is always preselected (the first generatable one) so the form starts out ready to generate
-  const first = ReportsAPI.getGeneratableOptions().types[0]?.value;
+  const first = ReportsAPI.getGeneratableOptions(isAdmin.value).types[0]?.value;
   const initial = props.initialType ?? first;
   if (initial) {
     selectReportType(initial);

@@ -58,6 +58,11 @@ export function useNotificationActions(
     // Navigate based on type
     const { type, data } = notification
 
+    if (data?.kind === 'dead_letters') {
+      router.push('/channels')
+      return
+    }
+
     if (['new_message', 'new_conversation', 'customer_responded', 'conversation_assigned', 'conversation_transferred', 'mention', 'task_reminder'].includes(type)) {
       if (data?.conversationId) {
         router.push(`/conversations/${data.conversationId}`)

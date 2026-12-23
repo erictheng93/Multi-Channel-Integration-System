@@ -404,7 +404,7 @@ describe('LINE quota alerts', () => {
     fixture.adminQueryError = new Error('d1 down');
     const failing = await poll();
     expect(failing.items[0]).toMatchObject({ remaining: 1500, usableRemaining: 0, error: null });
-    expect(kv.alertPuts).toHaveLength(0);
+    expect(kv.alertPuts.join()).not.toMatch(/"notifiedLevels":\[[^\]]/); // not marked, so the next poll retries
 
     kv.failGetFor.add(LINE_QUOTA_ALERT_STATE_KV_KEY);
     await expect(poll()).resolves.toMatchObject({ source: 'cron', items: [expect.objectContaining({ used: 8500 })] });

@@ -1,13 +1,7 @@
-import { and, eq, isNull } from 'drizzle-orm';
 import type { Bindings } from '@/types';
 import type { Database } from '@/db/drizzle-factory';
-import { agents } from '@/db/schema';
-import { createContextLogger } from '@/utils/logger';
-import { broadcastNotificationViaWebSocket, createNotificationService } from '@/utils/notification-trigger';
-import type { CreateNotificationRequest } from '@modules/notifications';
+import { notifyAdmins } from '@/utils/admin-notification';
 import type { LineQuotaChannelSnapshot, LineQuotaSource } from './line-quota-monitor-service';
-
-const log = createContextLogger('LineQuotaAlert');
 
 /** Remaining-quota levels in percent, global for every channel. A channel alerts once per level it drops to. */
 export const LINE_QUOTA_ALERT_LEVELS = [20, 10] as const;
@@ -15,7 +9,6 @@ export const LINE_QUOTA_ALERT_LEVELS = [20, 10] as const;
 export const LINE_QUOTA_FAILURE_ALERT_AFTER = 3;
 
 export const LINE_QUOTA_ALERT_STATE_KV_KEY = 'line-quota:alert-state';
-const NOTIFICATION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_ERROR_LENGTH = 120;
 /** A label joins every team sharing the token; cap it so content stays under the 1000-char validator limit. */
 const MAX_LABEL_LENGTH = 60;
@@ -70,17 +63,9 @@ export async function evaluateLineQuotaAlerts(
     }
   }
 
-  if (pending.length > 0) {
-    const adminIds = await loadAdminIds(db);
-    if (adminIds.length === 0) {
-      log.warn('LINE quota alert has no active admin to notify', { pending: pending.length });
-    } else {
-      const service = createNotificationService(env);
-      for (const alert of pending) {
-        if (await sendAlert(env, service, adminIds, alert)) {
-          next[alert.channelKey] = alert.onSent;
-        }
-      }
+  for (const alert of pending) {
+    if (await notifyAdmins(env, alert, db)) {
+      next[alert.channelKey] = alert.onSent;
     }
   }
 
@@ -158,97 +143,6 @@ function failureAlert(item: LineQuotaChannelSnapshot, state: ChannelAlertState):
     data: { kind: 'line_quota_query_failed', channelKey: item.channelKey },
     onSent: { ...state, failureNotified: true },
   };
-}
-
-async function sendAlert(
-  env: Bindings,
-  service: ReturnType<typeof createNotificationService>,
-  adminIds: string[],
-  alert: PendingAlert
-): Promise<boolean> {
-  const expiresAt = new Date(Date.now() + NOTIFICATION_TTL_MS);
-  const notifications: CreateNotificationRequest[] = adminIds.map((userId) => ({
-    userId,
-    type: 'system',
-    title: alert.title,
-    content: alert.content,
-    data: alert.data,
-    priority: 'high',
-    expiresAt,
-  }));
-  try {
-    const result = await service.createBulk({ notifications });
-    if (result.successful.length === 0) {
-      log.error('LINE quota alert was not created; it will retry on the next poll', {
-        channelKey: alert.channelKey,
-        kind: alert.data.kind,
-        failed: result.failed.length,
-      });
-      return false;
-    }
-    if (result.failed.length > 0 || result.successful.length !== adminIds.length) {
-      // Marked as sent anyway: retrying would duplicate the notice for the admins who already have it.
-      // No realtime push: `successful` holds only the created ids, so they can no longer be matched to admins.
-      log.warn('LINE quota alert reached only some admins; skipping the realtime push', {
-        channelKey: alert.channelKey,
-        successful: result.successful.length,
-        failed: result.failed.length,
-      });
-    } else {
-      await pushAlert(env, adminIds, result.successful, alert);
-    }
-    log.info('LINE quota alert sent', { channelKey: alert.channelKey, kind: alert.data.kind, admins: result.successful.length });
-    return true;
-  } catch (error) {
-    log.error(
-      'LINE quota alert send failed; it will retry on the next poll',
-      { channelKey: alert.channelKey },
-      error instanceof Error ? error : new Error(String(error))
-    );
-    return false;
-  }
-}
-
-/**
- * Push the saved notices to open tabs: the frontend stops polling notifications while its WebSocket is up,
- * so a D1-only notice would stay invisible until reload. Awaited because scheduled() has no waitUntil here.
- * Never throws; the notices are already saved, so a failed push changes nothing.
- */
-async function pushAlert(env: Bindings, adminIds: string[], notificationIds: string[], alert: PendingAlert): Promise<void> {
-  try {
-    const results = await Promise.allSettled(
-      adminIds.map((userId, index) =>
-        broadcastNotificationViaWebSocket(env, userId, {
-          id: notificationIds[index],
-          type: 'system',
-          title: alert.title,
-          content: alert.content,
-          priority: 'high',
-          data: alert.data,
-        })
-      )
-    );
-    const failed = results.filter((r) => r.status === 'rejected' || r.value === false).length;
-    if (failed > 0) {
-      log.warn('LINE quota alert realtime push failed for some admins (notice is saved)', {
-        channelKey: alert.channelKey,
-        failed,
-      });
-    }
-  } catch (error) {
-    log.warn('LINE quota alert realtime push failed (notice is saved)', {
-      channelKey: alert.channelKey,
-      error: error instanceof Error ? error.message : String(error),
-    });
-  }
-}
-
-async function loadAdminIds(db: Database): Promise<string[]> {
-  const rows = await db
-    .select({ id: agents.id })
-    .from(agents)
-    .where(and(eq(agents.role, 'admin'), eq(agents.isActive, true), isNull(agents.deletedAt)));
-  return rows.map((row) => row.id);
 }
 
 function parseState(raw: string | null): LineQuotaAlertState {

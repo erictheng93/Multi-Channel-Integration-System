@@ -90,6 +90,8 @@ vi.mock('@/db/schema', () => ({
   messages: { platformMessageId: {} },
 }));
 
+import { retryAutoReplyForPlatformMessage } from '@modules/auto-reply/services/auto-reply-engine';
+import { isDuplicateMessage, saveMessage } from '@modules/integrations/services/webhook-conversation-service';
 import { processLineMessage } from '@modules/integrations/handlers/line-message-handler';
 
 function createEnv() {
@@ -123,6 +125,17 @@ describe('LINE replyToken storage on inbound message', () => {
     await processLineMessage(createEnv(), lineTextEvent());
 
     expect(mockSet).toHaveBeenCalledWith({ lineReplyToken: 'reply-token-1', lineReplyTokenReceivedAt: NOW - 2000 });
+  });
+
+  it('sends no auto-reply for an event an admin replayed, new or duplicate', async () => {
+    await processLineMessage(createEnv(), lineTextEvent(), () => {}, true);
+    vi.mocked(isDuplicateMessage).mockResolvedValueOnce(true);
+    await processLineMessage(createEnv(), lineTextEvent(), () => {}, true);
+
+    expect(saveMessage).toHaveBeenCalledOnce();
+    expect(mockEvaluateAutoReply).not.toHaveBeenCalled();
+    expect(retryAutoReplyForPlatformMessage).not.toHaveBeenCalled();
+    expect(mockSet).not.toHaveBeenCalled();
   });
 
   it('caps a future event timestamp at now (conservative)', async () => {

@@ -204,6 +204,9 @@
           <option value="system_backup_download">
             下載備份
           </option>
+          <option value="inbound_messages_replay">
+            補回客戶訊息
+          </option>
           <option value="file_delete">
             刪除檔案
           </option>

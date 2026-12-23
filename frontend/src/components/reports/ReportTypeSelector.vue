@@ -91,6 +91,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import ReportsAPI from '@/api/reports';
+import { useAuthStore } from '@/stores/auth';
 import type { ReportType } from '@/types/reports';
 
 interface Props {
@@ -106,8 +107,9 @@ const emit = defineEmits<{
   select: [type: ReportType];
 }>();
 
-// Only the types the backend can actually generate
-const typeOptions = computed(() => ReportsAPI.getGeneratableOptions().types);
+// Only the types the backend can generate for this person
+const authStore = useAuthStore();
+const typeOptions = computed(() => ReportsAPI.getGeneratableOptions(authStore.currentAgent?.role === 'admin').types);
 
 const selectedLabel = computed(
   () => typeOptions.value.find(option => option.value === props.selectedType)?.label ?? ''

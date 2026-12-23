@@ -1,22 +1,40 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/utils/webhook-alert', () => ({ alertWebhookFailure: vi.fn() }));
+vi.mock('@/utils/admin-notification', () => ({ notifyAdmins: vi.fn(async () => true) }));
 vi.mock('@/modules/integrations/services/webhook-media-service', () => ({
   processLineMedia: vi.fn().mockResolvedValue([]),
 }));
 
 import { alertWebhookFailure } from '@/utils/webhook-alert';
+import { notifyAdmins } from '@/utils/admin-notification';
 import { queue } from '@/runtime/worker-handlers';
+import { notifyDeadLetters } from '@/modules/queue/handlers/line-message-dlq';
 import { LineMessageQueueConsumer } from '@/modules/queue/handlers/line-message-queue';
 
-const put = vi.fn(async (_key: string, _value: string, _options: unknown) => undefined);
-const env = { CACHE: { put } } as never;
+const kv = new Map<string, { value: string; metadata?: { storedAt: number } }>();
+const put = vi.fn(async (key: string, value: string, options?: { metadata?: { storedAt: number } }) => {
+  kv.set(key, { value, metadata: options?.metadata });
+});
+const env = {
+  CACHE: {
+    put,
+    get: async (key: string) => kv.get(key)?.value ?? null,
+    list: async ({ prefix }: { prefix: string }) => ({
+      keys: [...kv].filter(([name]) => name.startsWith(prefix)).map(([name, { metadata }]) => ({ name, metadata })),
+    }),
+  },
+} as never;
 
 const event = { type: 'line_webhook_event', event: { type: 'message', message: { text: 'secret' } }, enqueuedAt: 0 };
-const deadLetter = () => ({ id: 'q-1', body: event, attempts: 1, ack: vi.fn(), retry: vi.fn() });
+const deadLetter = (id = 'q-1') => ({ id, body: event, attempts: 1, ack: vi.fn(), retry: vi.fn() });
 
 describe('LINE queue failures', () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    kv.clear();
+  });
+  afterEach(() => vi.useRealTimers());
 
   it('retries with a delay that grows with the attempt count', async () => {
     const delays: number[] = [];
@@ -36,7 +54,7 @@ describe('LINE queue failures', () => {
     const message = deadLetter();
     await queue({ queue: 'line-message-dlq', messages: [message] } as never, env);
 
-    expect(put).toHaveBeenCalledWith('dlq:line:q-1', JSON.stringify(event), { expirationTtl: 2592000 });
+    expect(put).toHaveBeenCalledWith('dlq:line:q-1', JSON.stringify(event), { expirationTtl: 2592000, metadata: { storedAt: expect.any(Number) } });
     expect(message.ack).toHaveBeenCalledOnce();
     expect(alertWebhookFailure).toHaveBeenCalledWith(env, expect.objectContaining({ platform: 'line', failedEvents: 1 }));
     expect(JSON.stringify(vi.mocked(alertWebhookFailure).mock.calls[0]?.[1])).not.toContain('secret');
@@ -49,5 +67,40 @@ describe('LINE queue failures', () => {
 
     expect(message.ack).not.toHaveBeenCalled();
     expect(message.retry).toHaveBeenCalledWith({ delaySeconds: 600 });
+  });
+
+  const deliver = (...ids: string[]) =>
+    queue({ queue: 'line-message-dlq', messages: ids.map(deadLetter) } as never, env);
+  const announced = () => vi.mocked(notifyAdmins).mock.calls.map(([, notice]) => notice.data.count);
+
+  it('tells the admins once per burst, and the cron announces what the cooldown held back', async () => {
+    vi.useFakeTimers();
+    await deliver('a', 'b');
+    vi.advanceTimersByTime(60_000);
+    await deliver('c');
+    expect(announced()).toEqual([2]);
+
+    vi.advanceTimersByTime(10 * 60_000);
+    await notifyDeadLetters(env);
+    await notifyDeadLetters(env);
+    vi.advanceTimersByTime(60 * 60_000);
+    await notifyDeadLetters(env);
+    expect(announced()).toEqual([2, 1]);
+    expect(JSON.stringify(vi.mocked(notifyAdmins).mock.calls.map(([, notice]) => notice))).not.toContain('secret');
+  });
+
+  it('announces again later when the notice could not be created', async () => {
+    vi.mocked(notifyAdmins).mockResolvedValueOnce(false);
+    await deliver('a');
+    await notifyDeadLetters(env);
+    expect(announced()).toEqual([1, 1]);
+  });
+
+  it('drops a dead-lettered health probe without a notice', async () => {
+    const probe = { ...deadLetter('p'), body: { type: 'health_probe', enqueuedAt: 0 } };
+    await queue({ queue: 'line-message-dlq', messages: [probe] } as never, env);
+    expect(probe.ack).toHaveBeenCalledOnce();
+    expect(kv.size).toBe(0);
+    expect(notifyAdmins).not.toHaveBeenCalled();
   });
 });

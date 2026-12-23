@@ -13,6 +13,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { useReportDashboard } from '@/composables/useReportDashboard'
 import ReportsAPI from '@/api/reports'
+import { createPinia, setActivePinia } from 'pinia'
+import { useAuthStore } from '@/stores/auth'
 import type { ReportBase } from '@/types/reports'
 
 // Mock ReportsAPI
@@ -27,6 +29,10 @@ vi.mock('@/api/reports', () => ({
       { value: 'conversation_summary', label: '對話摘要' },
       { value: 'agent_performance', label: '客服績效' }
     ]),
+    getGeneratableOptions: vi.fn(() => ({ types: [
+      { value: 'conversation_summary', label: '對話摘要' },
+      { value: 'agent_performance', label: '客服績效' }
+    ], formats: [] })),
     formatReportType: vi.fn((type) => {
       const map: Record<string, string> = {
         conversation_summary: '對話摘要',
@@ -45,6 +51,14 @@ vi.mock('@/api/reports', () => ({
 describe('useReportDashboard', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    setActivePinia(createPinia())
+    useAuthStore().currentAgent = { role: 'admin' } as never
+  })
+
+  it('客服不會請求僅限管理員的全公司統計', async () => {
+    useAuthStore().currentAgent = { role: 'agent' } as never
+    await useReportDashboard({ autoLoad: false }).loadStatistics()
+    expect(ReportsAPI.getReportStatistics).not.toHaveBeenCalled()
   })
 
   describe('初始化', () => {

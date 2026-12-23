@@ -650,6 +650,7 @@ const ACTION_TEMPLATES: Record<string, DescriptionResolver> = {
   system_backup: () => d('系統備份'),
   system_backup_download: (det) => withName('下載備份', name(det, 'key')),
   system_restore: () => d('系統還原'),
+  inbound_messages_replay: (det) => `補回 ${String(det['count'] ?? '')} 則處理失敗的客戶訊息`,
 }
 
 const ACTION_LABEL_MAP: Record<string, string> = {
@@ -700,6 +701,7 @@ const ACTION_LABEL_MAP: Record<string, string> = {
   file_delete: '刪除檔案',
   system_backup: '系統備份',
   system_backup_download: '下載備份',
+  inbound_messages_replay: '補回客戶訊息',
   tag_restore: '還原標籤',
   customer_restore: '還原客戶資料',
   conversation_restore: '還原對話',

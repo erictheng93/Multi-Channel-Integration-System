@@ -14,6 +14,7 @@
       </div>
       <div class="ui-card-end section-controls">
         <button
+          v-if="canExportAll"
           type="button"
           class="btn btn-secondary btn-sm"
           @click="$emit('export-all')"
@@ -298,13 +299,17 @@ export interface ReportsSectionProps {
    * Total matching reports (all pages)
    */
   total?: number
+
+  /** Batch export is admin only on the server */
+  canExportAll?: boolean
 }
 
 withDefaults(defineProps<ReportsSectionProps>(), {
   emptyMessage: '開始建立您的第一份報表',
   showCreateButton: true,
   getReportTypeLabel: undefined,
-  total: undefined
+  total: undefined,
+  canExportAll: true
 })
 
 defineEmits<{
