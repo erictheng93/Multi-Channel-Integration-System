@@ -163,6 +163,11 @@ export async function cancelMessage(
   const message = pendingMessages.get(messageId);
 
   if (!message) {
+    // A repeated cancel (the first response was lost) must hear that it succeeded.
+    const earlier = await storage.get<{ failedAt: number }>(`cancelled:${messageId}`);
+    if (earlier) {
+      return { success: true, cancelledAt: earlier.failedAt };
+    }
     return { success: false, reason: 'Message not found or already processed' };
   }
 
@@ -183,6 +188,7 @@ export async function cancelMessage(
 
   // Remove from memory and storage
   pendingMessages.delete(messageId);
+  await storage.put(`cancelled:${messageId}`, { failedAt: now }); // expired like dlq: rows
   await storage.delete(`msg:${messageId}`);
 
   // Re-evaluate alarm
@@ -233,7 +239,8 @@ export async function restoreState(
     // Cold start is the cleanup point, so cleanup never needs its own alarm.
     // ponytail: a DO that never wakes again keeps its last entries; storage cost is negligible.
     const cutoff = nowMs() - DLQ_RETENTION_MS;
-    for (const [key, entry] of dlq) {
+    const cancelled = await storage.list<{ failedAt?: number }>({ prefix: 'cancelled:' });
+    for (const [key, entry] of [...dlq, ...cancelled]) {
       if ((entry.failedAt ?? 0) < cutoff) staleKeys.push(key);
     }
     for (let i = 0; i < staleKeys.length; i += 128) {

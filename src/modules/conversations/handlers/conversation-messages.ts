@@ -30,6 +30,7 @@ import { contractJson } from '@/utils/api-contract-response';
 import type { DeliveryStatus, MessageType } from '@shared/types/core';
 import { getRecallWindowSeconds } from '@/services/recall-window-config';
 import { cancelBufferedDelivery, scheduleOrDeliverNow } from '../services/buffered-send-scheduler';
+import { MessageDeliveryService, retryWrite } from '../services/message-delivery-service';
 
 /**
  * Resolve the customer platform of an outbound message from its stored
@@ -1008,7 +1009,8 @@ conversationMessagesHandler.delete('/:id/messages/:messageId', jwtAuth, async (c
       { deadlineAlreadyEnforced: isBuffered }
     );
 
-    if (!recallResult.success) {
+    // After a buffered cancel the message will never be sent, so the row must not stay 'buffered'.
+    if (!recallResult.success && !isBuffered) {
       return contractJson(
         c,
         conversationMessageContracts.recall,
@@ -1023,15 +1025,29 @@ conversationMessagesHandler.delete('/:id/messages/:messageId', jwtAuth, async (c
 
     const recalledAt = recallResult.recalledAt || nowISO();
 
-    await db
-      .update(messages)
-      .set({
-        isRecalled: true,
-        recalledAt,
-        updatedAt: nowISO(),
-        content: '[This message has been recalled]'
-      })
-      .where(eq(messages.id, messageId));
+    try {
+      await retryWrite(async () => db
+        .update(messages)
+        .set({
+          isRecalled: true,
+          recalledAt,
+          updatedAt: nowISO(),
+          content: '[This message has been recalled]'
+        })
+        .where(eq(messages.id, messageId)));
+    } catch (error) {
+      log.error('Failed to write recalled message', { messageId }, error instanceof Error ? error : String(error));
+      // recallResult.success means the row is already flagged recalled; only the placeholder text is missing.
+      if (!recallResult.success) {
+        const reason = '撤回失敗，訊息未送出，請重新傳送';
+        await new MessageDeliveryService(c.env).markFailed(messageId, reason);
+        return contractJson(c, conversationMessageContracts.recall, {
+          success: false,
+          error: reason,
+          timestamp: nowISO()
+        } as ContractResponse<typeof conversationMessageContracts.recall>, HTTP_STATUS.INTERNAL_SERVER_ERROR);
+      }
+    }
 
     const broadcastService = new WebSocketBroadcastService(c.env);
     await broadcastService.broadcastMessageEvent({

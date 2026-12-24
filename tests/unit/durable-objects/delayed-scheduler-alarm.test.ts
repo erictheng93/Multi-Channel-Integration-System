@@ -7,6 +7,7 @@ vi.mock('../../../src/modules/conversations/services/message-delivery-service', 
 }))
 
 import { DelayedMessageScheduler } from '@/durable-objects/DelayedMessageScheduler'
+import { cancelBufferedDelivery } from '@/modules/conversations/services/buffered-send-scheduler'
 import { handleCatastrophicError } from '@/durable-objects/delayed-message/retry-handler'
 import { restoreState } from '@/durable-objects/delayed-message/schedule-manager'
 
@@ -104,6 +105,26 @@ describe('DelayedMessageScheduler alarm chain', () => {
     await h.fire()
     expect(h.values.has('dlq:m1')).toBe(false)
     expect(h.alarm()).toBeNull()
+  })
+
+  it('reports success again when the first cancel answer was lost', async () => {
+    const h = harness([['msg:later', {
+      id: 'later', conversationId: 'c1', mode: 'deliver-by-ref', status: 'pending',
+      scheduledAt: Date.now() + 60_000, createdAt: Date.now(),
+    }]], false, false)
+    await h.ready()
+    let calls = 0
+    const stub = {
+      fetch: async (url: string, init: RequestInit) => {
+        const response = await h.scheduler.fetch(new Request(url, init))
+        if (++calls === 1) throw new Error('response lost')
+        return response
+      },
+    }
+    const env = { DELAYED_MESSAGE_SCHEDULER: { idFromName: (n: string) => n, get: () => stub } } as any
+    await expect(cancelBufferedDelivery(env, { messageId: 'later', conversationId: 'c1' })).resolves.toBe(true)
+    await expect(cancelBufferedDelivery(env, { messageId: 'later', conversationId: 'c1' })).resolves.toBe(true)
+    await expect(cancelBufferedDelivery(env, { messageId: 'other', conversationId: 'c1' })).resolves.toBe(false)
   })
 
   it('stops once the message is delivered', async () => {

@@ -112,6 +112,15 @@ describe('MessageRecallService recall-window platform branches', () => {
     );
   });
 
+  it('reports the recall as done when only the recall log insert fails', async () => {
+    serviceMocks.selectResults = [{ id: 'msg-3', conversationId: 'conv-1', senderType: 'agent', isRecalled: false, recallDeadline: null }];
+    serviceMocks.insertValues.mockRejectedValue(new Error('d1 blip'));
+
+    const result = await new MessageRecallService(makeEnv().DB, makeEnv()).recallMessage('msg-3', 'agent-1');
+
+    expect(result.success).toBe(true);
+  });
+
   const expired = {
     id: 'msg-2',
     conversationId: 'conv-1',
