@@ -13,8 +13,9 @@ on:
   pull_request:
     branches: [main]
 
-# Cancel in-flight runs on the *same PR* when new commits arrive, but never
-# cancel a run that targets main (we don't want to interrupt a deploy).
+# Cancel in-flight runs on the *same PR* when new commits arrive. On main a
+# running run is never interrupted, but only the newest waiting run is kept: a
+# burst of merges tests the last commit, which contains the earlier ones.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -215,6 +216,10 @@ jobs:
   # resources (Wrangler dev server, R2, live D1), which is why that script may
   # run files in parallel even though vitest.config.ts defaults to serial.
   #
+  # Node 26 runs only after the merge to main: the account can run 20 jobs at
+  # once, and both runtimes on every PR (here and in the frontend shards) used
+  # nearly all of them.
+  #
   # TODO: as more suites become CI-safe, expand the script in package.json
   # rather than this workflow — keep test selection in one source of truth.
   # ---------------------------------------------------------------------------
@@ -227,7 +232,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [22, 26]
+        node: ${{ fromJSON(github.event_name == 'pull_request' && '[22]' || '[22, 26]') }}
         shard: [1, 2]
     steps:
       - name: Checkout repository
@@ -286,7 +291,7 @@ jobs:
       # Let every shard finish so one red run lists all failures.
       fail-fast: false
       matrix:
-        node: [22, 26]
+        node: ${{ fromJSON(github.event_name == 'pull_request' && '[22]' || '[22, 26]') }}
         shard: [1, 2, 3, 4]
     steps:
       - name: Checkout repository
