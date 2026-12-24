@@ -33,9 +33,9 @@ vi.mock('@/composables/useToast', () => ({
 
 const mockUploadSingleFile = vi.fn()
 
-vi.mock('@/composables/useFileUpload', () => ({
-  useFileUpload: () => ({
-    uploadSingleFile: mockUploadSingleFile
+vi.mock('@/composables/message-input/useFileUploadProgress', () => ({
+  useFileUploadProgress: () => ({
+    uploadAttachmentWithProgress: mockUploadSingleFile
   })
 }))
 
@@ -804,7 +804,7 @@ describe('useMessageHandlers', () => {
       state = createMockState(messages)
       handlers = useMessageHandlers('conv-1', state)
 
-      mockUploadSingleFile.mockResolvedValue({ success: true, fileId: 'uploaded-1' })
+      mockUploadSingleFile.mockResolvedValue({ success: true, data: { attachmentId: 'uploaded-1' } })
 
       await handlers.retryFailedMessage('retry-att')
 

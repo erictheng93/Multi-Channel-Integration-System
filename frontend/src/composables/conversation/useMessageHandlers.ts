@@ -17,7 +17,7 @@
 
 import { ref } from 'vue'
 import { useAuthStore } from '@/stores/auth'
-import { useFileUpload } from '@/composables/useFileUpload'
+import { useFileUploadProgress } from '@/composables/message-input/useFileUploadProgress'
 import { useToast } from '@/composables/useToast'
 import type { Message, FileAttachmentData } from '@/types'
 import type { ConversationState } from './useConversationState'
@@ -106,6 +106,7 @@ export function useMessageHandlers(
 ) {
   const authStore = useAuthStore()
   const { showSuccess, showError } = useToast()
+  const { uploadAttachmentWithProgress } = useFileUploadProgress(ref(conversationId))
 
   // ===== 狀態追蹤 =====
 
@@ -482,7 +483,6 @@ export function useMessageHandlers(
     }
 
     try {
-      const { uploadSingleFile } = useFileUpload()
       const attachmentIds: string[] = []
 
       // 如果有附件，重新上傳
@@ -494,7 +494,7 @@ export function useMessageHandlers(
         for (const attachment of retryAttachments) {
           try {
             // 使用原始檔案物件重新上傳
-            const result = await uploadSingleFile(attachment.file, {}, progress => {
+            const result = await uploadAttachmentWithProgress(attachment, progress => {
               if (meta) {
                 const overallProgress = Math.round(
                   ((completedFiles + progress / 100) / totalFiles) * 100
@@ -503,8 +503,8 @@ export function useMessageHandlers(
               }
             })
 
-            if (result.success && result.fileId) {
-              attachmentIds.push(result.fileId)
+            if (result.success && result.data?.attachmentId) {
+              attachmentIds.push(result.data.attachmentId)
               completedFiles++
               frontendLogger.debug(`[MessageHandlers] Attachment uploaded: ${attachment.name}`)
             } else {
