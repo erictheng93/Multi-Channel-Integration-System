@@ -86,6 +86,18 @@ export const useAuthStore = defineStore('auth', () => {
   const teamRoles = ref<Record<number, TeamRoleInTeam>>({});
   const contextTeamId = ref<number | null>(null);
 
+  // The session cookie is shared by all tabs: a tab still showing the previous user would send
+  // its requests as the new one, so it starts over. Same user: leave it (and its drafts) alone.
+  const authChannel = typeof globalThis.BroadcastChannel === 'undefined' ? null : new globalThis.BroadcastChannel('auth');
+  if (authChannel) {
+    authChannel.onmessage = ({ data }: MessageEvent<{ agentId: Agent['id'] | null }>) => {
+      if (currentAgent.value && currentAgent.value.id !== data.agentId) {
+        clearAuthStorage();
+        window.location.reload();
+      }
+    };
+  }
+
   // 清除認證狀態的內部函數
   function clearAuthState() {
     token.value = null;
@@ -249,6 +261,7 @@ export const useAuthStore = defineStore('auth', () => {
       // Store auth data
       storeAuthData(loginData, expiry);
       setSessionStatus('authenticated');
+      authChannel?.postMessage({ agentId: loginData.agent.id });
 
       return true;
 
@@ -273,6 +286,8 @@ export const useAuthStore = defineStore('auth', () => {
       } catch (_err) {
         console.warn('Logout API call failed:', _err);
       }
+      // Only a deliberate logout: logout(false) runs for any tab that merely has no session
+      authChannel?.postMessage({ agentId: null });
     }
 
     // Clear all auth state

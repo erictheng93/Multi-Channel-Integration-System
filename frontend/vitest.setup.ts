@@ -15,6 +15,9 @@ import { messages, defaultLocale } from './src/locales'
 URL.createObjectURL = vi.fn(() => 'blob:http://localhost/mock-blob')
 URL.revokeObjectURL = vi.fn()
 
+// Node's BroadcastChannel reaches across test files; tests that need one stub their own.
+Object.defineProperty(globalThis, 'BroadcastChannel', { value: undefined, configurable: true, writable: true })
+
 // CRITICAL: Setup window and DOM mocks FIRST before any other imports
 // Enhanced window.location mock - must be first before any imports
 const mockLocation = {
