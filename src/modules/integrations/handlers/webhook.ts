@@ -26,6 +26,7 @@ import {
 import { createContextLogger } from '@/utils/logger';
 
 import { alertWebhookFailure, recordWebhookSignatureFailure } from '@/utils/webhook-alert';
+import { safeErrorMessage } from '@/utils/safe-error-message';
 
 // Context logger for webhook handler
 const log = createContextLogger('Webhook');
@@ -251,7 +252,7 @@ export const webhookHandler = {
                 fbFailedEvents++;
                 fbLastError = eventError instanceof Error ? eventError : new Error(String(eventError));
                 log.error('Failed to process Facebook event', {
-                  error: fbLastError.message,
+                  error: safeErrorMessage(fbLastError),
                   fbFailedEvents
                 });
               }

@@ -31,6 +31,12 @@ describe('inbound media download', () => {
     expect(put).not.toHaveBeenCalled();
   });
 
+  it('logs no part of the LINE access token', async () => {
+    respond(null, { status: 200 });
+    await processLineMediaMessage(env, '1', 'audio');
+    expect(JSON.stringify(vi.mocked(console.log).mock.calls)).not.toContain('test-tok');
+  });
+
   it('does not store a zero-byte body', async () => {
     respond(null, { status: 200 });
     await expect(processLineMediaMessage(env, '1', 'audio')).resolves.toBeNull();

@@ -46,7 +46,7 @@
  ```bash
  curl -X POST "https://your-api-domain.example.com/api/auth/login" \
  -H "Content-Type: application/json" \
- -d '{"username":"test-admin","password":"Admin123!@#"}'
+ -d '{"username":"test-admin","password":"<REDACTED>"}'
  ```
  - [ ] : `export ADMIN_TOKEN="<your-token>"`
 

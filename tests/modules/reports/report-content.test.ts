@@ -18,7 +18,8 @@ beforeEach(() => {
     CREATE TABLE agents (id TEXT PRIMARY KEY, display_name TEXT);
     CREATE TABLE customers (id INTEGER PRIMARY KEY, platform TEXT);
     CREATE TABLE conversations (id TEXT PRIMARY KEY, customer_id INTEGER, assigned_team_id INTEGER, status TEXT, created_at TEXT);
-    CREATE TABLE messages (id INTEGER PRIMARY KEY, conversation_id TEXT, sender_type TEXT, agent_sender_id TEXT, message_type TEXT, created_at TEXT);
+    CREATE TABLE messages (id INTEGER PRIMARY KEY, conversation_id TEXT, sender_type TEXT, agent_sender_id TEXT, message_type TEXT, created_at TEXT,
+      deleted_at TEXT, is_recalled INTEGER DEFAULT 0, is_sent INTEGER DEFAULT 1, metadata TEXT);
     INSERT INTO agents VALUES ('a1', 'Amy');
     INSERT INTO customers VALUES (1, 'line'), (2, 'facebook');
     INSERT INTO conversations VALUES
@@ -47,6 +48,23 @@ describe('report contents', () => {
     expect(await query('conversation_summary', filters)).toMatchObject({ totalConversations: 1 });
     expect(await query('message_statistics', filters)).toMatchObject({ summary: { totalMessages: 2 } });
     expect(await query('agent_performance', filters)).toMatchObject({ agentMetrics: [{ messagesHandled: 2 }] });
+  });
+
+  it('counts no deleted rows, and as agent work only delivered, unrecalled, non-broadcast replies', async () => {
+    sqlite.exec(`
+      INSERT INTO conversations VALUES ('c3', 1, 10, 'active', '2026-12-01T01:00:00.000Z');
+      INSERT INTO messages (conversation_id, sender_type, agent_sender_id, message_type, created_at, deleted_at, is_recalled, is_sent, metadata) VALUES
+        ('c3', 'agent', 'a1', 'text', '2026-12-01T05:00:00.000Z', '2026-12-01T06:00:00.000Z', 0, 1, NULL),
+        ('c3', 'agent', 'a1', 'text', '2026-12-01T05:00:00.000Z', NULL, 1, 1, NULL),
+        ('c3', 'agent', 'a1', 'text', '2026-12-01T05:00:00.000Z', NULL, 0, 0, NULL),
+        ('c3', 'agent', 'a1', 'text', '2026-12-01T05:00:00.000Z', NULL, 0, 1, '{"broadcastId":"b1"}'),
+        ('c3', 'customer', NULL, 'text', '2026-12-01T05:00:00.000Z', '2026-12-01T06:00:00.000Z', 0, 1, NULL),
+        ('c3', 'customer', NULL, 'text', '2026-12-01T05:00:00.000Z', NULL, 1, 0, NULL);
+    `);
+
+    expect(await query('agent_performance')).toMatchObject({ agentMetrics: [{ conversationsHandled: 2, messagesHandled: 3 }] });
+    expect(await query('message_statistics')).toMatchObject({ summary: { totalMessages: 4, agentMessages: 3, customerMessages: 1 } });
+    expect(await query('conversation_summary', { agentIds: ['a1'] })).toMatchObject({ totalConversations: 2 });
   });
 
   it('applies the agent filter', async () => {

@@ -23,6 +23,16 @@ const handlerMocks = vi.hoisted(() => ({
   logActivity: vi.fn(),
   fetch: vi.fn(),
   notify: vi.fn(),
+  markFailed: vi.fn(),
+}));
+
+vi.mock('@/modules/conversations/services/message-delivery-service', () => ({
+  MessageDeliveryService: vi.fn(function () {
+    return { markFailed: handlerMocks.markFailed };
+  }),
+  retryWrite: async (write: () => Promise<unknown>) => {
+    try { return await write(); } catch { return await write(); }
+  },
 }));
 
 function makeSelectChain() {
@@ -207,6 +217,27 @@ describe('conversation message recall handler', () => {
       content: '[This message has been recalled]',
     }));
     expect(handlerMocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it('still recalls a cancelled message when the recall service fails', async () => {
+    handlerMocks.recallMessage.mockResolvedValueOnce({ success: false, messageId: 'msg-1', error: 'd1 blip' });
+    handlerMocks.updateWhere.mockRejectedValueOnce(new Error('d1 blip'));
+
+    const response = await recall();
+
+    expect(response.status).toBe(200);
+    expect(handlerMocks.updateSet).toHaveBeenLastCalledWith(expect.objectContaining({ isRecalled: true }));
+    expect(handlerMocks.markFailed).not.toHaveBeenCalled();
+  });
+
+  it('marks a cancelled message failed, so it can be resent, when the recall cannot be written', async () => {
+    handlerMocks.recallMessage.mockResolvedValueOnce({ success: false, messageId: 'msg-1', error: 'd1 down' });
+    handlerMocks.updateWhere.mockRejectedValue(new Error('d1 down'));
+
+    const response = await recall();
+
+    expect(response.status).toBe(500);
+    expect(handlerMocks.markFailed).toHaveBeenCalledWith('msg-1', expect.stringContaining('撤回失敗'));
   });
 
   it('tells open conversation views that the message was recalled', async () => {

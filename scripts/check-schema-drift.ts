@@ -10,7 +10,8 @@
  *
  * Exit codes:
  *   0 = no critical drift (safe to deploy)
- *   1 = critical drift found (columns in schema but not in D1)
+ *   1 = critical drift found (tables or columns in schema but not in D1),
+ *       or a D1 query failed so drift could not be checked
  *
  * Integrated into: package.json "predeploy" script
  */
@@ -44,21 +45,22 @@ interface ColumnMismatch {
   risk: 'CRITICAL' | 'LOW';
 }
 
-function getD1Columns(tableName: string): string[] {
+/** Columns of a D1 table: [] when the table does not exist, null when the query failed. */
+function getD1Columns(tableName: string): string[] | null {
   try {
     const result = Bun.spawnSync(
       ['npx', 'wrangler', 'd1', 'execute', 'mcis-db', '--remote', '--json',
        '--command', `SELECT name FROM pragma_table_info('${tableName}')`],
       { timeout: 30_000, stderr: 'pipe', stdout: 'pipe' }
     );
-    const output = result.stdout.toString();
-    const parsed = JSON.parse(output);
+    if (result.exitCode !== 0) {return null;}
+    const parsed = JSON.parse(result.stdout.toString());
     if (Array.isArray(parsed) && parsed[0]?.results) {
       return parsed[0].results.map((r: { name: string }) => r.name);
     }
-    return [];
+    return null;
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -78,6 +80,8 @@ function main() {
 
   const mismatches: ColumnMismatch[] = [];
   let tablesChecked = 0;
+  const failedQueries: string[] = [];
+  const missingTables: string[] = [];
 
   for (const [, tableObj] of tables) {
     const tableName = getTableName(tableObj);
@@ -87,8 +91,14 @@ function main() {
     process.stdout.write(`  Checking ${tableName}...`);
     const d1Columns = getD1Columns(tableName);
 
+    if (d1Columns === null) {
+      console.log(' QUERY FAILED');
+      failedQueries.push(tableName);
+      continue;
+    }
     if (d1Columns.length === 0) {
-      console.log(' SKIPPED (not found or query failed)');
+      console.log(' MISSING from D1');
+      missingTables.push(tableName);
       continue;
     }
 
@@ -127,6 +137,15 @@ function main() {
   console.log(`Critical mismatches: ${critical.length}`);
   console.log(`Low-risk orphans: ${low.length}`);
 
+  if (failedQueries.length > 0) {
+    console.log(`\nQUERY FAILED, so these tables were not checked: ${failedQueries.join(', ')}`);
+    console.log('Check the wrangler login and network, then run again.');
+  }
+  if (missingTables.length > 0) {
+    console.log(`\nCRITICAL: Tables in Drizzle schema but MISSING from D1: ${missingTables.join(', ')}`);
+    console.log(`Fix: Run 'bun run db:migrate'.`);
+  }
+
   if (critical.length > 0) {
     console.log(`\nCRITICAL: Columns in Drizzle schema but MISSING from D1:`);
     console.log('These will cause runtime INSERT/SELECT failures!\n');
@@ -134,6 +153,9 @@ function main() {
       console.log(`  ${m.table}.${m.column}`);
     }
     console.log(`\nFix: Run 'bun run db:migrate' or manually ALTER TABLE to add missing columns.`);
+  }
+
+  if (critical.length > 0 || failedQueries.length > 0 || missingTables.length > 0) {
     console.log('DEPLOY BLOCKED.\n');
     process.exit(1);
   }

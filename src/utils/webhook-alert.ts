@@ -5,6 +5,7 @@
 import type { Bindings } from '@/types';
 import { createContextLogger } from '@/utils/logger';
 import { nowISO } from '@/utils/timestamp';
+import { safeErrorMessage } from '@/utils/safe-error-message';
 
 const log = createContextLogger('WebhookAlert');
 
@@ -81,6 +82,7 @@ export async function alertWebhookFailure(
     id: alertId,
     timestamp,
     ...details,
+    lastError: safeErrorMessage(details.lastError),
   };
 
   // 1. KV audit trail (7-day TTL)

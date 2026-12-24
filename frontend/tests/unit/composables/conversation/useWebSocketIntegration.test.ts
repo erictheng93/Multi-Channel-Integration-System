@@ -82,6 +82,7 @@ const createMockState = () => ({
 })
 
 const createMockHandlers = () => ({
+  confirmByEcho: vi.fn().mockReturnValue(false),
   isSentMessage: vi.fn().mockReturnValue(false)
 })
 

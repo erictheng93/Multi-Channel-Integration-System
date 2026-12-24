@@ -17,6 +17,7 @@ export const REQUIRED_TRIGGERS = [
   'trg_messages_awaiting_customer_edited',
   'trg_messages_marker_customer_insert',
   'trg_messages_marker_agent_insert',
+  'trg_messages_marker_agent_sent',
   'trg_messages_marker_customer_deleted',
   'trg_messages_marker_agent_deleted',
 ] as const;

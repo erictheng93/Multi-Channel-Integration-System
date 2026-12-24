@@ -8,6 +8,7 @@ import { InboundMediaTooLargeError } from '@/utils/inbound-media-errors';
 import type { Bindings } from '@/types';
 import { createContextLogger } from '@/utils/logger';
 import { nowISO } from '@/utils/timestamp'
+import { safeErrorMessage } from '@/utils/safe-error-message';
 
 const log = createContextLogger('WebhookMedia');
 
@@ -86,7 +87,7 @@ export async function processLineMedia(
     log.error('Media processing error', {
       lineMessageId,
       lineMessageType,
-      error: storageError instanceof Error ? storageError.message : String(storageError)
+      error: safeErrorMessage(storageError)
     });
     return [];
   }
@@ -104,55 +105,66 @@ export async function markMediaNotArchived(env: Bindings, messageId: string, max
   await db.update(messages).set({ content: `${note} ${row.content}` }).where(eq(messages.id, messageId));
 }
 
+/** The stored media message behind a platform id when none of its files was stored, else null. */
+export async function findMessageMissingMedia(env: Bindings, platformMessageId: string) {
+  const row = await createDbClient(env.DB)
+    .select({ id: messages.id, conversationId: messages.conversationId, attachmentId: fileAttachments.id })
+    .from(messages)
+    .leftJoin(fileAttachments, eq(fileAttachments.messageId, messages.id))
+    .where(eq(messages.platformMessageId, platformMessageId))
+    .get();
+  return row?.conversationId && !row.attachmentId ? { id: row.id, conversationId: row.conversationId } : null;
+}
+
 /**
- * Process a Facebook media message: download attachment, upload to R2,
- * and insert a file_attachments record.
+ * Process one Facebook attachment: download, upload to R2, insert its file_attachments row.
+ * Same contract as processLineMedia: [] on failure (the queue retries), null when too large.
+ * The row id is the platform file id (`mid`, `mid_1`, ...), so a retry stores nothing twice.
+ * Returns every file of the message, because clients replace the list they have.
  */
 export async function processFacebookMedia(
   env: Bindings,
   messageId: string,
   mediaUrl: string,
   messageType: string,
-  platformMessageId: string,
+  platformFileId: string,
   title?: string
 ) {
   try {
-    const { processFacebookMediaMessage } = await import('@/utils/file-storage');
-    const mediaFile = await processFacebookMediaMessage(
-      env,
-      mediaUrl,
-      messageType,
-      platformMessageId,
-      title
-    );
+    const drizzleDb = createDbClient(env.DB);
+    const existing = await drizzleDb
+      .select({ id: fileAttachments.id })
+      .from(fileAttachments)
+      .where(eq(fileAttachments.id, platformFileId))
+      .get();
 
-    if (mediaFile) {
-      // 將檔案資訊存儲到資料庫 - using Drizzle ORM
-      const drizzleDb = createDbClient(env.DB);
-      const newFileAttachment = {
-        id: mediaFile.id,
-        messageId: messageId,
+    if (!existing) {
+      const { processFacebookMediaMessage } = await import('@/utils/file-storage');
+      const mediaFile = await processFacebookMediaMessage(env, mediaUrl, messageType, platformFileId, title);
+      if (!mediaFile) {
+        log.warn('Failed to store Facebook media', { messageType, messageId: platformFileId });
+        return [];
+      }
+      await drizzleDb.insert(fileAttachments).values({
+        id: platformFileId,
+        messageId,
         filename: mediaFile.filename,
         mimeType: mediaFile.mimeType,
         fileSize: mediaFile.size,
         fileUrl: mediaFile.url,
         r2Key: mediaFile.r2Key,
         createdAt: nowISO()
-      };
-
-      await drizzleDb.insert(fileAttachments).values(newFileAttachment);
-
+      }).onConflictDoNothing();
       log.debug('Facebook media stored', { messageType, filename: mediaFile.filename });
-      return newFileAttachment;
-    } else {
-      log.warn('Failed to store Facebook media', { messageType, messageId: platformMessageId });
     }
+
+    return await drizzleDb.select().from(fileAttachments).where(eq(fileAttachments.messageId, messageId));
   } catch (storageError) {
     if (storageError instanceof InboundMediaTooLargeError) {
       await markMediaNotArchived(env, messageId, storageError.maxBytes);
       return null;
     }
-    log.error('Error storing Facebook media', { error: storageError instanceof Error ? storageError.message : String(storageError) });
+    log.error('Error storing Facebook media', { error: safeErrorMessage(storageError) });
+    return [];
   }
-  return null;
 }

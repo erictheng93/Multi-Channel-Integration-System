@@ -19,6 +19,10 @@ export interface CustomerWebSocketConfig {
 const MAX_RECONNECT_DELAY = 60_000
 // Sent by CustomerConversationDO when conversation access is revoked: retrying cannot help
 const ACCESS_REVOKED_CODE = 4403
+// CustomerConversationDO auto-answers 'ping' with 'pong' without waking
+const HEARTBEAT_INTERVAL = 30_000
+// Wait for a pong when the network or the tab just came back
+const PROBE_TIMEOUT = 5_000
 
 export interface CustomerRealtimeConnection {
   type: 'websocket'
@@ -63,6 +67,36 @@ export function createCustomerWebSocketConnection(
     }
   }
 
+  // A half-open socket stays OPEN and silently misses messages. A socket is dead when a ping
+  // got no pong by the next tick; counting ticks, not wall clock, so throttled tabs do not loop.
+  let heartbeatTimer: ReturnType<typeof setInterval> | null = null
+  let probeTimer: ReturnType<typeof setTimeout> | null = null
+  let awaitingPong = false
+
+  const stopHeartbeat = () => {
+    if (heartbeatTimer) {clearInterval(heartbeatTimer)}
+    if (probeTimer) {clearTimeout(probeTimer)}
+    heartbeatTimer = probeTimer = null
+    awaitingPong = false
+  }
+
+  const ping = () => {
+    if (ws.value?.readyState !== globalThis.WebSocket.OPEN) {return}
+    awaitingPong = true
+    ws.value.send('ping')
+  }
+
+  const startHeartbeat = () => {
+    stopHeartbeat()
+    heartbeatTimer = setInterval(() => {
+      if (awaitingPong) {
+        dropDeadSocket()
+      } else {
+        ping()
+      }
+    }, HEARTBEAT_INTERVAL)
+  }
+
   // Computed
   const isConnected = computed(() => connectionState.value === 'connected')
 
@@ -103,8 +137,16 @@ export function createCustomerWebSocketConnection(
    */
   const recoverNow = () => {
     const state = ws.value?.readyState
-    if (accessRevoked || config.autoReconnect === false ||
-      state === globalThis.WebSocket.CONNECTING || state === globalThis.WebSocket.OPEN) {
+    if (state === globalThis.WebSocket.OPEN) {
+      // It may have died while offline or asleep: check now instead of at the next tick
+      startHeartbeat()
+      ping()
+      probeTimer = setTimeout(() => {
+        if (awaitingPong) {dropDeadSocket()}
+      }, PROBE_TIMEOUT)
+      return
+    }
+    if (accessRevoked || config.autoReconnect === false || state === globalThis.WebSocket.CONNECTING) {
       return
     }
     clearReconnectTimer()
@@ -149,10 +191,15 @@ export function createCustomerWebSocketConnection(
         log.info('Connected successfully')
         updateConnectionState('connected')
         reconnectAttempts.value = 0
+        startHeartbeat()
       }
 
       // 接收消息
       ws.value.onmessage = (event) => {
+        // Anything received proves the socket is alive; the pong itself is not JSON
+        awaitingPong = false
+        if (event.data === 'pong') {return}
+
         try {
           const data = JSON.parse(event.data)
 
@@ -216,6 +263,7 @@ export function createCustomerWebSocketConnection(
       // 連接關閉
       ws.value.onclose = (event) => {
         log.debug('Connection closed:', event.code, event.reason)
+        stopHeartbeat()
         updateConnectionState('disconnected')
 
         if (event.code === ACCESS_REVOKED_CODE) {
@@ -225,18 +273,8 @@ export function createCustomerWebSocketConnection(
         }
 
         // 自動重連
-        if (config.autoReconnect !== false && event.code !== 1000) {
-          reconnectAttempts.value++
-          const delay = Math.min(reconnectInterval * Math.pow(2, reconnectAttempts.value), MAX_RECONNECT_DELAY)
-
-          log.info(`Reconnecting in ${delay}ms (attempt ${reconnectAttempts.value})`)
-
-          updateConnectionState('reconnecting')
-
-          reconnectTimer = setTimeout(() => {
-            reconnectTimer = null
-            connect()
-          }, delay)
+        if (event.code !== 1000) {
+          scheduleReconnect()
         }
       }
 
@@ -248,20 +286,46 @@ export function createCustomerWebSocketConnection(
     }
   }
 
-  /**
-   * 斷開連接
-   */
-  const disconnect = () => {
-    clearReconnectTimer()
-    listenForRecovery(false)
+  const scheduleReconnect = () => {
+    if (config.autoReconnect === false) {return}
+    reconnectAttempts.value++
+    const delay = Math.min(reconnectInterval * Math.pow(2, reconnectAttempts.value), MAX_RECONNECT_DELAY)
+
+    log.info(`Reconnecting in ${delay}ms (attempt ${reconnectAttempts.value})`)
+
+    updateConnectionState('reconnecting')
+
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null
+      connect()
+    }, delay)
+  }
+
+  const closeSocket = () => {
+    stopHeartbeat()
     if (ws.value) {
       // Detach first: closing a CONNECTING socket fires onclose with 1006, which would reconnect
       ws.value.onopen = ws.value.onmessage = ws.value.onerror = ws.value.onclose = null
       ws.value.close(1000, 'Client disconnect')
       ws.value = null
       updateConnectionState('disconnected')
-      log.debug('Disconnected')
     }
+  }
+
+  // close() on a half-open socket may not fire onclose for a long time, so do not wait for it
+  const dropDeadSocket = () => {
+    log.warn('No pong from the server, reconnecting')
+    closeSocket()
+    scheduleReconnect()
+  }
+
+  /**
+   * 斷開連接
+   */
+  const disconnect = () => {
+    clearReconnectTimer()
+    listenForRecovery(false)
+    closeSocket()
   }
 
   /**

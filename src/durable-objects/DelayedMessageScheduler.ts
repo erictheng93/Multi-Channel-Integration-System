@@ -51,6 +51,8 @@ import {
 } from './delayed-message/retry-handler';
 
 const BY_REF_RETRY_DELAY_MS = 30_000;
+// Hard stop for a message whose row cannot even be marked failed (D1 still down).
+const BY_REF_MAX_ATTEMPTS = 10;
 
 interface SchedulerMetricsSnapshot extends SchedulerMetrics {
   startTime?: number;
@@ -592,7 +594,9 @@ export class DelayedMessageScheduler implements DurableObject {
     for (const msg of readyMessages) {
       if (this.pendingMessages.get(msg.id)?.status !== 'pending') continue;
       msg.retryCount = (msg.retryCount ?? 0) + 1;
-      if (msg.retryCount > MAX_RETRY_ATTEMPTS) {
+      // Stops at MAX_RETRY_ATTEMPTS once the row says 'failed', at BY_REF_MAX_ATTEMPTS regardless.
+      if (msg.retryCount > MAX_RETRY_ATTEMPTS
+        && (await this.markRowFailed(msg.id) || msg.retryCount >= BY_REF_MAX_ATTEMPTS)) {
         if (recordedInDlq.get(msg.id) === true) {
           await this.state.storage.delete(`msg:${msg.id}`);
         } else {
@@ -622,26 +626,40 @@ export class DelayedMessageScheduler implements DurableObject {
    *
    * MessageDeliveryService owns the platform push, D1 status update and the
    * WebSocket broadcast (and skips recalled/already-sent messages), so the DO
-   * only releases its own scheduling state afterwards. deliver() swallows
-   * send failures (marks the row 'failed'); a throw escaping here is an
-   * infrastructure failure and lands in the DLQ via processBatchResults.
+   * only releases its own scheduling state afterwards. deliver() records
+   * platform failures itself; a throw escaping here means nothing reached the
+   * platform, lands in the DLQ via processBatchResults and is retried.
    */
   private async deliverByRef(message: PendingMessage): Promise<void> {
     const { MessageDeliveryService } = await import(
       '../modules/conversations/services/message-delivery-service'
     );
     const deliveryService = new MessageDeliveryService(this.env);
-    await deliveryService.deliver(message.id);
+    await deliveryService.deliver(message.id, { throwIfUnsent: true });
 
     message.status = 'sent';
     this.pendingMessages.delete(message.id);
-    await this.state.storage.delete(`msg:${message.id}`);
+    // An earlier failed attempt left a dead letter; it was delivered after all.
+    await this.state.storage.delete([`msg:${message.id}`, `dlq:${message.id}`]);
     this.metrics.messagesSentTotal++;
 
     this.logger.success('Deliver-by-ref completed', {
       messageId: message.id,
       conversationId: message.conversationId,
     });
+  }
+
+  /** Retries are over: the row must not stay 'buffered'. False if it could not be written. */
+  private async markRowFailed(messageId: string): Promise<boolean> {
+    try {
+      const { MessageDeliveryService } = await import(
+        '../modules/conversations/services/message-delivery-service'
+      );
+      return await new MessageDeliveryService(this.env).markFailed(messageId, '訊息傳送失敗，請重新傳送');
+    } catch (error) {
+      this.logger.error('Failed to mark undelivered message failed', error, { messageId });
+      return false;
+    }
   }
 
   // ---------------------------------------------------------------------------

@@ -401,6 +401,18 @@ export const useConversationsStore = defineStore('conversations', () => {
     handleError
   })
 
+  // Latest-wins for every list request: a response from a superseded one (e.g. the previous
+  // scope tab) must not overwrite the list. The new request owns the flags, so clear the old ones.
+  let fetchSeq = 0
+  const beginListFetch = () => {
+    const seq = ++fetchSeq
+    loading.value = false
+    refreshing.value = false
+    updating.value = false
+    loadingMore.value = false
+    return () => seq === fetchSeq
+  }
+
   // ═══════════════════════════════════════════════════════════════════
   // Sub-module: Cache strategy
   // ═══════════════════════════════════════════════════════════════════
@@ -419,6 +431,7 @@ export const useConversationsStore = defineStore('conversations', () => {
     pagination,
     handleError,
     listWindow,
+    beginListFetch,
     getCurrentUserId: () => useAuthStore().currentAgent?.id
   })
 
@@ -442,15 +455,12 @@ export const useConversationsStore = defineStore('conversations', () => {
   // Fetch methods
   // ═══════════════════════════════════════════════════════════════════
 
-  // Latest-wins: a response from a superseded request (e.g. the previous scope tab) must not overwrite the list.
-  let fetchSeq = 0
-
   const fetchConversations = async (newFilters?: ConversationFilters, page = 1, append = false) => {
     if (newFilters) {
       filters.value = { ...newFilters }
       activeFilters.value = { ...newFilters }
     }
-    const seq = ++fetchSeq
+    const isLatest = beginListFetch()
     const requested = filters.value
     // A refresh re-reads the loaded rows in one request, so appended pages survive it
     const pageSize = append ? LIST_PAGE_SIZE : listWindow.requestSize(requested)
@@ -466,7 +476,7 @@ export const useConversationsStore = defineStore('conversations', () => {
         ...buildListParams(requested)
       })
 
-      if (seq !== fetchSeq) { return }
+      if (!isLatest()) { return }
 
       if (response.success && response.data) {
         const data = response.data as Conversation[] | PaginatedResponse<Conversation>
@@ -483,12 +493,12 @@ export const useConversationsStore = defineStore('conversations', () => {
         loadError.value = error.value ?? '載入對話失敗'
       }
     } catch (err) {
-      if (seq !== fetchSeq) { return }
+      if (!isLatest()) { return }
       handleError(err, '網路錯誤，無法載入對話列表')
       // Always recorded: the view decides by what it can actually display (rows of another scope may linger).
       loadError.value = error.value ?? '載入對話失敗'
     } finally {
-      if (seq === fetchSeq) {
+      if (isLatest()) {
         loading.value = false
         refreshing.value = false
         updating.value = false

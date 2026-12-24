@@ -1,11 +1,12 @@
 // Customer Messages Composable - 連接到新的 Customer Conversation System
 // 提供與 useMessages 相同的接口，但使用 /api/customer-conversations/* 端點
-import { ref, computed } from 'vue'
+import { ref, computed, getCurrentScope, onScopeDispose } from 'vue'
 import type { Message } from '@/types'
 import { conversationCache } from '@/utils/conversationCache'
 import { getApiUrl } from '@/config/runtime'
 import { createLogger } from '@/utils/logger'
 import { authenticatedFetch, buildAuthenticatedHeaders } from '@/api/authenticatedFetch'
+import { correlationIdOf, releaseBlobUrls } from '@/composables/conversation/messageMetadata'
 
 const frontendLogger = createLogger('useCustomerMessages')
 
@@ -203,8 +204,16 @@ export function useCustomerMessages(conversationId: string, options?: CustomerMe
     const oldest = sorted[0] ? time(sorted[0]) : 0
     const last = sorted[sorted.length - 1]
     const newest = last ? time(last) : 0
-    const kept = messages.value.filter(m => !pageIds.has(m.id) &&
-      (m.id.startsWith('temp-') || time(m) > newest || (overlaps && time(m) < oldest)))
+    // A temp bubble whose send is in the page was stored after all (its response or echo was lost)
+    const stored = new Set(sorted.map(correlationIdOf).filter(Boolean))
+    const kept = messages.value.filter(m => {
+      if (pageIds.has(m.id)) {return false}
+      if (!m.id.startsWith('temp-')) {return time(m) > newest || (overlaps && time(m) < oldest)}
+      const correlationId = correlationIdOf(m)
+      if (!correlationId || !stored.has(correlationId)) {return true}
+      releaseBlobUrls(m)
+      return false
+    })
 
     if (!kept.some(m => time(m) < oldest && !m.id.startsWith('temp-'))) {
       hasMore.value = pageHasMore
@@ -409,6 +418,36 @@ export function useCustomerMessages(conversationId: string, options?: CustomerMe
   }
 
   /**
+   * The stored message of an earlier send attempt, or undefined when the server has none.
+   * Throws when the history cannot be read, so the caller does not resend blindly.
+   */
+  const findByCorrelationId = async (correlationId: string, sentAt: number): Promise<Message | undefined> => {
+    // shortcut: allows 10 minutes of client/server clock skew; an exact lookup needs a server query
+    const earliest = sentAt - 10 * 60_000
+    let before = ''
+
+    for (;;) {
+      const response = await authenticatedFetch(
+        getApiUrl(`/api/customer-conversations/${conversationId}/messages?limit=100${before}`),
+        { headers: getAuthHeaders() }
+      )
+      const data = await response.json()
+      if (!data.success || !data.messages) {
+        throw new Error(data.error || 'Failed to load messages')
+      }
+
+      const page = data.messages as Message[]
+      const found = page.find(m => correlationIdOf(m) === correlationId)
+      const oldest = page.reduce<Message | undefined>((min, m) =>
+        !min || new Date(m.createdAt) < new Date(min.createdAt) ? m : min, undefined)
+      if (found || !data.hasMore || !oldest || new Date(oldest.createdAt).getTime() < earliest) {
+        return found
+      }
+      before = `&before=${oldest.id}`
+    }
+  }
+
+  /**
    * 添加新消息到列表（用於 WebSocket 實時推送）
    * FIX: 合併式去重機制 - 解決競態條件導致的重複問題
    *
@@ -432,9 +471,13 @@ export function useCustomerMessages(conversationId: string, options?: CustomerMe
 
     // 2.  FIX: 合併式去重 - 檢查是否有 pending (temp-xxx) 訊息可以合併
     // 這解決了 WebSocket 比 HTTP 響應先到達的競態條件
+    const correlationId = correlationIdOf(message)
     const pendingMessage = messages.value.find(m => {
       // 只檢查 temp- 開頭的訊息（pending 訊息）
       if (!m.id.startsWith('temp-')) {return false}
+
+      // A correlation id is exact: the same text sent twice must not merge
+      if (correlationId) {return correlationIdOf(m) === correlationId}
 
       // 內容必須相同
       if (m.content !== message.content) {return false}
@@ -467,6 +510,7 @@ export function useCustomerMessages(conversationId: string, options?: CustomerMe
        
       if (message.file_attachments && message.file_attachments.length > 0) {
         pendingMessage.file_attachments = message.file_attachments
+        releaseBlobUrls(pendingMessage)
       }
        
 
@@ -488,6 +532,11 @@ export function useCustomerMessages(conversationId: string, options?: CustomerMe
     frontendLogger.debug('[useCustomerMessages] Added new message via WebSocket:', message.id)
   }
 
+  // The list goes with the view, and its bubbles' previews with it
+  if (getCurrentScope()) {
+    onScopeDispose(() => messages.value.forEach(releaseBlobUrls))
+  }
+
   return {
     // 數據
     messages: computed(() => messages.value),
@@ -504,6 +553,7 @@ export function useCustomerMessages(conversationId: string, options?: CustomerMe
     fetchMessages,
     refreshMessages,
     loadMoreMessages,
+    findByCorrelationId,
     sendMessage,
     sendMessageWithAttachments, //  FIX: 新增帶附件訊息發送方法（支持 WebSocket 廣播）
     addMessage

@@ -203,7 +203,7 @@ Write-Host "   🗄️  Database: Schema and services implemented" -ForegroundCo
 Write-Host ""
 Write-Host "🚀 Ready for next steps:" -ForegroundColor Yellow
 Write-Host "   1. Start development environment: .\start-dev.ps1" -ForegroundColor White
-Write-Host "   2. Deploy to staging: .\deploy-production.ps1" -ForegroundColor White
+Write-Host "   2. Deploy to production: bun run deploy (Worker), bun run deploy:pages (Frontend)" -ForegroundColor White
 Write-Host "   3. Run integration tests with LINE/Facebook" -ForegroundColor White
 Write-Host "   4. Perform user acceptance testing" -ForegroundColor White
 

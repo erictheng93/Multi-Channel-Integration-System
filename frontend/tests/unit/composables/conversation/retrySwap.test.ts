@@ -10,7 +10,6 @@ import type { Message } from '@/types'
 vi.mock('@/composables/useToast', () => ({
   useToast: () => ({ showSuccess: vi.fn(), showError: vi.fn() })
 }))
-vi.mock('@/composables/useFileUpload', () => ({ useFileUpload: () => ({}) }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({}) }))
 
 const failed = (over: Partial<Message> = {}) => ({

@@ -276,7 +276,8 @@ export function createRealtimeHandler(deps: RealtimeHandlerDeps) {
 
           // 更新對話狀態：清除團隊指派信息
           updateConversationStatus(conversationId, {
-            status: 'active',
+            // A closed conversation stays closed when its team is removed
+            status: (data?.status as Conversation['status'] | undefined) ?? 'active',
             assignedTeamId: undefined,
             assignedTeam: undefined
           })

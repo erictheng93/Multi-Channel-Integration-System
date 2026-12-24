@@ -88,6 +88,7 @@ const mockDb: any = {
     dbOperations.push(`delete:${table?.name || 'unknown'}`);
     return createDeleteChain();
   }),
+  batch: vi.fn().mockImplementation((statements: PromiseLike<unknown>[]) => Promise.all(statements)),
 };
 
 // Override drizzle to return our mock

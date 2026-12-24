@@ -588,7 +588,7 @@ describe('webhook-conversation-service', () => {
 
       expect(mockDb.update).toHaveBeenCalledTimes(1);
       expect(mockUpdateSet).toHaveBeenCalledWith({
-        lastMessageAt: '2026-03-09T12:00:00.000Z',
+        lastMessageAt: expect.objectContaining({ type: 'sql' }),
         updatedAt: '2026-03-09T12:00:00.000Z',
       });
     });

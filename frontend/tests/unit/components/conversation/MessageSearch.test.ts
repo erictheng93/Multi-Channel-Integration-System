@@ -6,7 +6,6 @@
  * - 收合/展開狀態切換
  * - 搜索輸入和防抖行為
  * - 過濾器（消息類型、發送者類型、日期範圍）
- * - 高級搜索模式切換
  * - 搜索建議顯示和選擇
  * - 鍵盤操作（Escape 關閉）
  * - 清除搜索 / 清除過濾 / 關閉搜索
@@ -23,23 +22,11 @@ import type { Message } from '@/types'
 
 // ==================== Mocks ====================
 
-const mockSearch = vi.fn().mockReturnValue([])
-const mockAdvancedSearch = vi.fn().mockReturnValue([])
-const mockBuildIndex = vi.fn()
-
 const mockMessageApiSearch = vi.fn()
 
 vi.mock('@/api/message', () => ({
   messageApi: {
     search: (...args: unknown[]) => mockMessageApiSearch(...args)
-  }
-}))
-
-vi.mock('@/services/messageIndexService', () => ({
-  messageIndexService: {
-    search: (...args: unknown[]) => mockSearch(...args),
-    advancedSearch: (...args: unknown[]) => mockAdvancedSearch(...args),
-    buildIndex: (...args: unknown[]) => mockBuildIndex(...args)
   }
 }))
 
@@ -213,34 +200,37 @@ describe('MessageSearch.vue', () => {
   // ==================== 搜索輸入 ====================
 
   describe('搜索輸入', () => {
-    it('輸入搜索文字後應調用 messageIndexService.search', async () => {
-      const messages = createMessages(5)
-      mockSearch.mockReturnValue([messages[0]])
+    it('以不分大小寫子字串比對內容與附件檔名，且排除已撤回訊息', async () => {
+      const at = (day: number) => `2026-01-0${day}T00:00:00.000Z`
+      wrapper = createWrapper({
+        autoExpand: true,
+        messages: [
+          createMessage({ id: '1', createdAt: at(1), content: '請問訂單 ABC123 出貨了嗎' }),
+          createMessage({ id: '2', createdAt: at(2), content: '', file_attachments: [{ id: 'f', filename: 'abc-報價.pdf', mimeType: 'application/pdf', fileSize: 1, fileUrl: '/f' }] }),
+          createMessage({ id: '3', createdAt: at(3), content: 'abc 撤回', isRecalled: true }),
+          createMessage({ id: '4', createdAt: at(4), content: 'abc 撤回', metadata: { isRecalled: true } }),
+          createMessage({ id: '5', createdAt: at(5), content: '無關' })
+        ]
+      })
 
-      wrapper = createWrapper({ messages, autoExpand: true })
+      await wrapper.find('.search-input').setValue('abc')
 
-      const input = wrapper.find('.search-input')
-      await input.setValue('Hello')
-      await input.trigger('input')
-      await flushPromises()
-
-      expect(mockSearch).toHaveBeenCalledWith('Hello')
+      const results = wrapper.emitted('search-results')!.at(-1)![0] as Message[]
+      expect(results.map(m => m.id)).toEqual(['2', '1'])
     })
 
     it('搜索有結果時應顯示結果數量', async () => {
       const messages = createMessages(5)
-      mockSearch.mockReturnValue([messages[0], messages[1]])
-
       wrapper = createWrapper({ messages, autoExpand: true })
 
       const input = wrapper.find('.search-input')
-      await input.setValue('test')
+      await input.setValue('message')
       await input.trigger('input')
       await flushPromises()
       await nextTick()
 
       expect(wrapper.find('.search-results-info').exists()).toBe(true)
-      expect(wrapper.find('.search-results-info').text()).toContain('2')
+      expect(wrapper.find('.search-results-info').text()).toContain('5')
     })
 
     it('空搜索文字且無過濾時不應顯示結果', async () => {
@@ -250,8 +240,6 @@ describe('MessageSearch.vue', () => {
     })
 
     it('搜索後應記錄搜索歷史', async () => {
-      mockSearch.mockReturnValue([])
-
       wrapper = createWrapper({ messages: createMessages(3), autoExpand: true })
 
       const input = wrapper.find('.search-input')
@@ -267,8 +255,6 @@ describe('MessageSearch.vue', () => {
     })
 
     it('搜索後應記錄性能指標', async () => {
-      mockSearch.mockReturnValue([])
-
       wrapper = createWrapper({ messages: createMessages(3), autoExpand: true })
 
       const input = wrapper.find('.search-input')
@@ -284,79 +270,6 @@ describe('MessageSearch.vue', () => {
           executionTime: expect.any(Number)
         })
       )
-    })
-  })
-
-  // ==================== 高級搜索模式 ====================
-
-  describe('高級搜索模式', () => {
-    it('預設為標準搜索模式，按鈕顯示 STD', async () => {
-      wrapper = createWrapper({ autoExpand: true })
-
-      const modeToggle = wrapper.find('.mode-toggle')
-      expect(modeToggle.text()).toBe('STD')
-      expect(modeToggle.classes()).not.toContain('active')
-    })
-
-    it('點擊模式切換按鈕應切換到高級搜索', async () => {
-      wrapper = createWrapper({ autoExpand: true })
-
-      await wrapper.find('.mode-toggle').trigger('click')
-
-      const modeToggle = wrapper.find('.mode-toggle')
-      expect(modeToggle.text()).toBe('ADV')
-      expect(modeToggle.classes()).toContain('active')
-    })
-
-    it('高級模式下搜索應調用 advancedSearch', async () => {
-      mockAdvancedSearch.mockReturnValue([])
-
-      wrapper = createWrapper({ messages: createMessages(3), autoExpand: true })
-
-      // Switch to advanced mode
-      await wrapper.find('.mode-toggle').trigger('click')
-
-      const input = wrapper.find('.search-input')
-      await input.setValue('hello AND world')
-      await input.trigger('input')
-      await flushPromises()
-
-      expect(mockAdvancedSearch).toHaveBeenCalledWith('hello AND world')
-    })
-
-    it('高級模式下 placeholder 應顯示高級搜索提示', async () => {
-      wrapper = createWrapper({ autoExpand: true })
-
-      await wrapper.find('.mode-toggle').trigger('click')
-      await nextTick()
-
-      const input = wrapper.find('.search-input')
-      expect(input.attributes('placeholder')).toContain('AND')
-    })
-
-    it('高級模式搜索應記錄為 advanced 類型', async () => {
-      mockAdvancedSearch.mockReturnValue([])
-
-      wrapper = createWrapper({ messages: createMessages(3), autoExpand: true })
-
-      await wrapper.find('.mode-toggle').trigger('click')
-
-      const input = wrapper.find('.search-input')
-      await input.setValue('test')
-      await input.trigger('input')
-      await flushPromises()
-
-      expect(mockAddSearch).toHaveBeenCalledWith('test', expect.any(Number), 'advanced')
-    })
-
-    it('再次點擊模式切換應回到標準搜索', async () => {
-      wrapper = createWrapper({ autoExpand: true })
-
-      await wrapper.find('.mode-toggle').trigger('click')
-      expect(wrapper.find('.mode-toggle').text()).toBe('ADV')
-
-      await wrapper.find('.mode-toggle').trigger('click')
-      expect(wrapper.find('.mode-toggle').text()).toBe('STD')
     })
   })
 
@@ -539,7 +452,6 @@ describe('MessageSearch.vue', () => {
     })
 
     it('按 Enter 應搜尋完整歷史', async () => {
-      mockSearch.mockReturnValue([])
       mockMessageApiSearch.mockResolvedValue({ success: true, data: [] })
 
       wrapper = createWrapper({
@@ -577,7 +489,6 @@ describe('MessageSearch.vue', () => {
         senderType: 'user',
         createdAt: '2026-07-18T10:00:00.000Z'
       })
-      mockSearch.mockReturnValue([localMessage])
       mockMessageApiSearch.mockResolvedValue({ success: true, data: [remoteMessage] })
 
       wrapper = createWrapper({
@@ -610,7 +521,6 @@ describe('MessageSearch.vue', () => {
         content: '發票',
         createdAt: '2026-07-19T10:00:00.000Z'
       })
-      mockSearch.mockReturnValue([localMessage])
       mockMessageApiSearch.mockResolvedValue({
         success: true,
         data: [localMessage, newerRemoteMessage]
@@ -634,7 +544,6 @@ describe('MessageSearch.vue', () => {
 
     it('遠端搜索失敗時顯示錯誤且保留本地結果', async () => {
       const localMessage = createMessage({ id: 'local-1', content: '發票' })
-      mockSearch.mockReturnValue([localMessage])
       mockMessageApiSearch.mockResolvedValue({ success: false, error: 'remote failed' })
 
       wrapper = createWrapper({
@@ -655,7 +564,6 @@ describe('MessageSearch.vue', () => {
     })
 
     it('遠端剛好 50 筆時顯示縮小關鍵字提示，查詢變更後清除', async () => {
-      mockSearch.mockReturnValue([])
       mockMessageApiSearch.mockResolvedValue({
         success: true,
         data: createMessages(50)
@@ -683,7 +591,6 @@ describe('MessageSearch.vue', () => {
 
     it('發送者與日期篩選會傳給遠端搜索', async () => {
       vi.setSystemTime(new Date('2026-07-19T12:00:00.000Z'))
-      mockSearch.mockReturnValue([])
 
       wrapper = createWrapper({
         messages: [],
@@ -780,7 +687,6 @@ describe('MessageSearch.vue', () => {
   describe('事件發射', () => {
     it('搜索時應發射 search-results 事件', async () => {
       const messages = createMessages(3)
-      mockSearch.mockReturnValue([messages[0]])
 
       wrapper = createWrapper({ messages, autoExpand: true })
 

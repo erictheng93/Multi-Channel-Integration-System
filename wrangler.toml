@@ -250,8 +250,6 @@ deleted_classes = ["MetricsCollectorDO"]
 #   - Production D1 commands require MCIS_CONFIRM_PRODUCTION.
 #   - `bun run db:migrate` requires allow:d1:migrate.
 #   - `bun run db:query` requires allow:d1:query.
-#   - `bun run sync:db:*` requires allow:sync:db:from-prod or allow:sync:db:to-prod
-#     whenever production is the source or target.
 #
 # Health Checks:
 #   - `bun run health:check:all` - Check system and WebSocket health

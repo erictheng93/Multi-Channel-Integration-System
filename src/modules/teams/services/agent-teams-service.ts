@@ -11,6 +11,7 @@ const log = createContextLogger('AgentTeamsService')
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import { eq, and, sql, inArray } from 'drizzle-orm';
 import { agentTeams, agents, teams } from '@/db/schema';
+import { chunkItems, D1_MAX_BOUND_PARAMETERS } from '@modules/broadcast/services/d1-chunks';
 import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types';
 import { nowISO } from '@/utils/timestamp'
 import type { Bindings, DbUser, TeamRoleInTeam } from '@/types';
@@ -158,6 +159,13 @@ export class AgentTeamsService {
 
   constructor(private d1: D1Database, private env?: Bindings) {
     this.db = drizzle(d1);
+  }
+
+  /** One transaction, split so no statement exceeds D1's bound-parameter cap (6 per row). */
+  private async insertMemberships(rows: (typeof agentTeams.$inferInsert)[]): Promise<void> {
+    const [first, ...rest] = chunkItems(rows, Math.floor(D1_MAX_BOUND_PARAMETERS / 6))
+      .map(chunk => this.db.insert(agentTeams).values(chunk));
+    await this.db.batch([first, ...rest]);
   }
 
   /** Current team role of each given agent in `teamId` (agents outside the team are absent). */
@@ -336,9 +344,7 @@ export class AgentTeamsService {
           createdAt: now
         }));
 
-        await this.db
-          .insert(agentTeams)
-          .values(valuesToInsert);
+        await this.insertMemberships(valuesToInsert);
 
         result.added = teamsToAdd;
       }
@@ -427,9 +433,7 @@ export class AgentTeamsService {
           createdAt: now
         }));
 
-        await this.db
-          .insert(agentTeams)
-          .values(valuesToInsert);
+        await this.insertMemberships(valuesToInsert);
 
         result.added = agentsToAdd;
       }

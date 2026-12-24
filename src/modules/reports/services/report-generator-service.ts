@@ -376,7 +376,8 @@ export class ReportGeneratorService {
     ];
     if (filters?.teamIds?.length) conditions.push(inArray(conversations.assignedTeamId, filters.teamIds.map(Number)));
     if (filters?.agentIds?.length) {
-      conditions.push(inArray(conversations.id, db.select({ id: messages.conversationId }).from(messages).where(inArray(messages.agentSenderId, filters.agentIds))));
+      conditions.push(inArray(conversations.id, db.select({ id: messages.conversationId }).from(messages)
+        .where(and(inArray(messages.agentSenderId, filters.agentIds), await this.countableMessage()))));
     }
     if (filters?.platforms?.length) {
       conditions.push(inArray(conversations.customerId, db.select({ id: customers.id }).from(customers).where(inArray(customers.platform, filters.platforms))));
@@ -396,12 +397,25 @@ export class ReportGeneratorService {
     };
   }
 
+  /**
+   * Rows a report may count: never soft-deleted. An agent row is work only if it reached the customer
+   * as a reply: not recalled, accepted by the platform, not a broadcast write-back (as in awaiting-rules).
+   */
+  private async countableMessage() {
+    const { messages } = await import('../../../db/schema');
+    const { sql } = await import('drizzle-orm');
+
+    return sql`(${messages.deletedAt} IS NULL AND (${messages.senderType} <> 'agent' OR (
+      COALESCE(${messages.isRecalled}, 0) = 0 AND COALESCE(${messages.isSent}, 1) = 1
+      AND (${messages.metadata} IS NULL OR ${messages.metadata} NOT LIKE '%"broadcastId"%'))))`;
+  }
+
   /** WHERE clause over messages shared by the agent and message reports. */
   private async messageConditions(db: DrizzleDb, startDate: string, endDate: string, filters?: ReportFilters) {
     const { messages, conversations, customers } = await import('../../../db/schema');
     const { gte, lte, eq, inArray } = await import('drizzle-orm');
 
-    const conditions = [gte(messages.createdAt, startDate), lte(messages.createdAt, endDate)];
+    const conditions = [gte(messages.createdAt, startDate), lte(messages.createdAt, endDate), await this.countableMessage()];
     if (filters?.agentIds?.length) conditions.push(inArray(messages.agentSenderId, filters.agentIds));
     if (filters?.teamIds?.length) {
       conditions.push(inArray(messages.conversationId, db.select({ id: conversations.id }).from(conversations)

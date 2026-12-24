@@ -7,8 +7,8 @@ import { WebSocketBroadcastService } from '@/services/websocket-broadcast-servic
 import { createContextLogger } from '@/utils/logger';
 
 import { findOrCreateConversation, isDuplicateMessage, notifyNewConversation, saveMessage } from '../services/webhook-conversation-service';
-import { processFacebookMedia } from '../services/webhook-media-service';
-import { announceMediaStored } from '../services/media-update-notifier';
+import { findMessageMissingMedia } from '../services/webhook-media-service';
+import { safeErrorMessage } from '@/utils/safe-error-message';
 import { nowMs } from '@/utils/timestamp';
 import { findOrCreateCustomer, triggerBackgroundSyncIfNeeded } from '../services/webhook-customer-service';
 import type { DeferFn } from './webhook';
@@ -22,6 +22,36 @@ function logSecurely(platform: string, userId: string, messageLength: number) {
 
 // 處理 Facebook 訊息
 const STORED_ATTACHMENT_TYPES = new Set(['image', 'video', 'audio', 'file']);
+
+// Only types Facebook hosts itself: a shared link (fallback, template) carries a URL chosen by the sender.
+function storedFiles(message: NonNullable<FacebookMessaging['message']>) {
+  return (message.attachments ?? []).filter(a => STORED_ATTACHMENT_TYPES.has(a.type) && a.payload?.url);
+}
+
+/**
+ * One queue job per file, so each retries and dead-letters on its own. sendBatch is all or nothing,
+ * and a throw makes Facebook redeliver, where the duplicate branch queues the files again.
+ */
+async function enqueueFacebookMedia(
+  env: Bindings,
+  stored: { id: string; conversationId: string },
+  fbMid: string,
+  files: ReturnType<typeof storedFiles>
+) {
+  await env.LINE_MESSAGE_QUEUE.sendBatch(files.map((file, index) => ({
+    body: {
+      type: 'media_processing' as const,
+      platform: 'facebook' as const,
+      messageId: stored.id,
+      conversationId: stored.conversationId,
+      mediaUrl: file.payload.url || '',
+      attachmentType: file.type,
+      platformFileId: index > 0 ? `${fbMid}_${index}` : fbMid,
+      title: file.payload.title,
+      enqueuedAt: Date.now(),
+    },
+  })));
+}
 
 export async function processFacebookMessage(env: Bindings, messaging: FacebookMessaging, defer: DeferFn = () => {}) {
   const userId = messaging.sender.id;
@@ -44,6 +74,9 @@ export async function processFacebookMessage(env: Bindings, messaging: FacebookM
       log.info('Facebook Webhook: Duplicate message, skipping all processing', {
         platformMessageId: message.mid,
       });
+      const files = storedFiles(message);
+      const missing = files.length > 0 ? await findMessageMissingMedia(env, message.mid) : null;
+      if (missing) await enqueueFacebookMedia(env, missing, message.mid, files);
       return;
     }
 
@@ -146,7 +179,8 @@ export async function processFacebookMessage(env: Bindings, messaging: FacebookM
       user.displayName || null,
       mediaData,
       'facebook',
-      saved
+      saved,
+      messaging.timestamp
     );
 
     // Notify only once the first message is stored, so agents never see an alert for an empty conversation.
@@ -187,27 +221,10 @@ export async function processFacebookMessage(env: Bindings, messaging: FacebookM
       }
     })());
 
-    // B+C. Media processing + follow-up message_updated broadcast
-    // Every file of the message; a redelivery that lost the insert race leaves them to the winner.
-    // Only types Facebook hosts itself: a shared link (fallback, template) carries a URL chosen by the sender.
-    const files = (message.attachments ?? []).filter(a => STORED_ATTACHMENT_TYPES.has(a.type) && a.payload?.url);
+    // B+C. Media goes through the queue (retries + DLQ); a redelivery that lost the insert race leaves it to the winner.
+    const files = storedFiles(message);
     if (files.length > 0 && !saved.duplicate) {
-      const fbMid = message.mid || messageId;
-      defer((async () => {
-        try {
-          const stored: unknown[] = [];
-          for (const [index, file] of files.entries()) {
-            const suffix = index > 0 ? `_${index}` : '';
-            const row = await processFacebookMedia(env, messageId, file.payload.url || '', file.type, `${fbMid}${suffix}`, file.payload.title);
-            if (row) {stored.push(row);}
-          }
-          if (stored.length > 0) {
-            await announceMediaStored(env, new WebSocketBroadcastService(env), convId, messageId, stored);
-          }
-        } catch (err) {
-          log.warn('Facebook Webhook: Deferred media processing failed', { error: err instanceof Error ? err.message : String(err) });
-        }
-      })());
+      await enqueueFacebookMedia(env, { id: messageId, conversationId: convId }, message.mid || messageId, files);
     }
 
     // E. No activity entry per message: the messages table already has it
@@ -219,7 +236,7 @@ export async function processFacebookMessage(env: Bindings, messaging: FacebookM
     logSecurely('Facebook', userId, messageContent.length);
   } catch (error) {
     log.error('Error processing Facebook message', {
-      error: error instanceof Error ? error.message : 'Unknown error',
+      error: safeErrorMessage(error),
       userIdPrefix: userId.slice(0, 8),
       messageType: messaging.message?.attachments?.[0]?.type || 'text'
     });

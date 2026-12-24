@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import { Hono, type Context, type Next } from 'hono';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Bindings } from '@/types';
-import { MIGRATION_BROADCAST_UNREAD, readMigration } from '../../../../helpers/sqlite-d1';
+import { MIGRATION_SENT_UNREAD, readMigration } from '@tests/helpers/sqlite-d1';
 
 const handlerMocks = vi.hoisted(() => ({
   createDbClient: vi.fn(),
@@ -60,10 +60,10 @@ function createDb() {
     );
     CREATE TABLE messages (
       id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, sender_type TEXT NOT NULL,
-      metadata TEXT, deleted_at TEXT, created_at TEXT NOT NULL
+      metadata TEXT, is_sent INTEGER DEFAULT 1, is_recalled INTEGER DEFAULT 0, deleted_at TEXT, created_at TEXT NOT NULL
     );
   `);
-  db.exec(readMigration(MIGRATION_BROADCAST_UNREAD)); // maintains last_agent_message_at
+  db.exec(readMigration(MIGRATION_SENT_UNREAD)); // maintains last_agent_message_at
   return db;
 }
 

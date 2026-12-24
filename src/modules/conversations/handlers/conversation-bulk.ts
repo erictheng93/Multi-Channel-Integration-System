@@ -102,7 +102,7 @@ conversationBulkHandler.post('/bulk', jwtAuth, async (c) => {
     // 用於追蹤標籤操作，以便後續 WebSocket 廣播
     let tagOperation: 'add' | 'remove' | null = null;
     let affectedTagIds: number[] = [];
-    // close / reopen：實際改變狀態的對話 → 新狀態
+    // close / reopen：實際改變狀態的對話 → 新狀態；assign：每筆對話的實際狀態
     let statuses: Record<string, string> | undefined;
 
     switch (operation) {
@@ -123,13 +123,16 @@ conversationBulkHandler.post('/bulk', jwtAuth, async (c) => {
         }
 
         for (const idChunk of chunkItems(conversationIdsArray, getSafeIdChunkSize(2))) {
-          await drizzleDb.update(conversations)
+          const updated = await drizzleDb.update(conversations)
             .set({
               assignedTeamId: data.teamId,
-              status: 'assigned',
+              // Assigning never reopens a closed conversation
+              status: sql`CASE WHEN ${conversations.status} = 'closed' THEN ${conversations.status} ELSE 'assigned' END`,
               updatedAt: sql`datetime('now')`
             })
-            .where(inArray(conversations.id, idChunk));
+            .where(inArray(conversations.id, idChunk))
+            .returning({ id: conversations.id, status: conversations.status });
+          statuses = { ...statuses, ...Object.fromEntries(updated.map(row => [row.id, row.status])) };
         }
 
         await Promise.all(conversationIdsArray.map(id =>

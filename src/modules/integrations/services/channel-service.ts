@@ -17,7 +17,6 @@ import type {
   ChannelUpdateRequest,
   ChannelStatistics,
   ChannelHealthStatus,
-  WebhookUrlOptions,
   ChannelIntegrationService as IChannelIntegrationService,
   ChannelConfig,
   ChannelCredentials,
@@ -31,7 +30,7 @@ import {
 import { nowISO } from '@/utils/timestamp';
 import { ChannelCredentialService } from './channel-credential-service';
 import { ChannelVerificationService } from './channel-verification-service';
-import { ChannelWebhookService } from './channel-webhook-service';
+import { webhookUrlFor, withWebhookUrl } from './channel-webhook-service';
 import { ChannelStatsService } from './channel-stats-service';
 import { createContextLogger } from '@/utils/logger';
 
@@ -41,14 +40,12 @@ export class ChannelService implements IChannelIntegrationService {
   private db: DrizzleD1Database;
   private credentialService: ChannelCredentialService;
   private verificationService: ChannelVerificationService;
-  private webhookService: ChannelWebhookService;
   private statsService: ChannelStatsService;
 
-  constructor(bindings: Bindings) {
+  constructor(private bindings: Bindings) {
     this.db = drizzle(bindings.DB);
     this.credentialService = new ChannelCredentialService(bindings);
     this.verificationService = new ChannelVerificationService(this.db, this.credentialService);
-    this.webhookService = new ChannelWebhookService(this.db, bindings);
     this.statsService = new ChannelStatsService(this.db);
   }
 
@@ -78,16 +75,6 @@ export class ChannelService implements IChannelIntegrationService {
         message: error instanceof Error ? error.message : 'Verification failed'
       };
     }
-  }
-
-  // ── Webhook delegation ─────────────────────────────────────────────
-
-  async generateWebhookUrl(options: WebhookUrlOptions): Promise<string> {
-    return this.webhookService.generateWebhookUrl(options);
-  }
-
-  async getChannelByWebhookToken(platform: ChannelPlatform, teamId: number, token: string): Promise<ChannelIntegration | null> {
-    return this.webhookService.getChannelByWebhookToken(platform, teamId, token);
   }
 
   // ── Stats delegation ───────────────────────────────────────────────
@@ -130,9 +117,7 @@ export class ChannelService implements IChannelIntegrationService {
         };
       }
 
-      // Generate webhook URL and token
-      const webhookToken = crypto.randomUUID();
-      const webhookUrl = this.webhookService.generateWebhookUrlInternal(request.platform, request.teamId, webhookToken);
+      const webhookUrl = webhookUrlFor(request.platform, this.bindings);
 
       // Prepare channel data based on platform
       const channelData: NewChannelIntegration = {
@@ -148,7 +133,7 @@ export class ChannelService implements IChannelIntegrationService {
       // Add platform-specific configuration
       let jsonConfig: ChannelConfig = {};
       let jsonCredentials: ChannelCredentials = {};
-      const jsonWebhookConfig: ChannelWebhookConfig = { url: webhookUrl, token: webhookToken };
+      const jsonWebhookConfig: ChannelWebhookConfig = webhookUrl ? { url: webhookUrl } : {};
 
       if (request.platform === 'line' && request.lineConfig) {
         jsonConfig = { channelId: request.lineConfig.channelId };
@@ -220,7 +205,7 @@ export class ChannelService implements IChannelIntegrationService {
       .where(eq(channelIntegrations.id, channelId))
       .limit(1);
 
-    return channel || null;
+    return channel ? withWebhookUrl(channel, this.bindings) : null;
   }
 
   async getChannelsByTeam(teamId?: number, platform?: ChannelPlatform): Promise<ChannelIntegration[]> {
@@ -234,11 +219,12 @@ export class ChannelService implements IChannelIntegrationService {
       conditions.push(eq(channelIntegrations.platform, platform));
     }
 
-    return await this.db
+    const channels = await this.db
       .select()
       .from(channelIntegrations)
       .where(conditions.length > 0 ? and(...conditions) : undefined)
       .orderBy(desc(channelIntegrations.createdAt));
+    return channels.map((channel) => withWebhookUrl(channel, this.bindings));
   }
 
   async updateChannel(request: ChannelUpdateRequest): Promise<ChannelConfigResponse> {
@@ -265,7 +251,7 @@ export class ChannelService implements IChannelIntegrationService {
       let newCredentials: ChannelCredentials = {};
       const newWebhookConfig = { ...existingWebhookConfig };
 
-      // Get existing decrypted credentials for merging
+      // Get existing decrypted credentials for merging ({} when they cannot be decrypted)
       const existingCreds = await this.credentialService.getDecryptedCredentials(channel);
 
       // Update platform-specific config (JSON columns only)
@@ -322,9 +308,10 @@ export class ChannelService implements IChannelIntegrationService {
       // Update JSON columns
       const hasConfigChange = request.lineConfig || request.facebookConfig || request.whatsappConfig;
       if (hasConfigChange) {
-        // If no new credentials provided, keep existing
-        if (!newCredentials.accessToken && !newCredentials.secret && !newCredentials.appSecret) {
-          newCredentials = existingCreds;
+        // A new secret is saved next to the old ones; if those cannot be read, saving would erase them
+        if (credentialsChanged && channel.credentials && Object.keys(existingCreds).length === 0
+          && Object.values(newCredentials).some((value) => !value)) {
+          return { success: false, error: '無法解密現有的頻道憑證，請一次填寫所有憑證欄位後再儲存' };
         }
 
         const jsonColumns = await this.credentialService.buildJsonColumns(
@@ -335,7 +322,8 @@ export class ChannelService implements IChannelIntegrationService {
           existingStats
         );
         updateData.config = jsonColumns.config;
-        updateData.credentials = jsonColumns.credentials;
+        // Without a new secret the stored ciphertext stays as it is
+        if (credentialsChanged) updateData.credentials = jsonColumns.credentials;
         updateData.webhookConfig = jsonColumns.webhookConfig;
         updateData.stats = jsonColumns.stats;
       }

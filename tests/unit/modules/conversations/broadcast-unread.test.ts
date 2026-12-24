@@ -15,14 +15,14 @@ import {
 import { autoCloseIdleConversations } from '@modules/conversations/services/auto-close-service';
 import type { Bindings } from '@/types';
 import {
-  MIGRATION_BROADCAST_UNREAD,
+  MIGRATION_SENT_UNREAD,
   addConv,
   addCustomer,
   addMsg,
   createDashboardDb,
   d1Of,
   readMigration
-} from '../../../helpers/sqlite-d1';
+} from '@tests/helpers/sqlite-d1';
 
 const NOW = Date.parse('2026-12-23T10:00:00.000Z');
 const DAY = 24 * 3600_000;
@@ -82,13 +82,51 @@ describe('a broadcast keeps unread customer messages unread', () => {
     expect(await unread(db)).toBe(0);
   });
 
-  it('migration 0080 can be re-run and carries the same rule as the code', () => {
+  it('migration 0081 can be re-run and carries the same rule as the code', () => {
     const db = setup();
-    db.exec(readMigration(MIGRATION_BROADCAST_UNREAD));
+    db.exec(readMigration(MIGRATION_SENT_UNREAD));
     const flat = (sql: string) => sql.replace(/\s+/g, ' ');
-    const migration = flat(readMigration(MIGRATION_BROADCAST_UNREAD));
+    const migration = flat(readMigration(MIGRATION_SENT_UNREAD));
     expect(migration).toContain(flat(endsUnreadSql('NEW')));
     expect(migration).toContain(flat(lastAgentMessageExpression('NEW.conversation_id').slice(1, -1)));
+  });
+});
+
+describe('an agent reply clears unread only once the platform accepted it (0081)', () => {
+  it('keeps unread for a held or failed reply and clears it on delivery', async () => {
+    const db = setup();
+    const id = addMsg(db, 'c', 'agent', ago(2000), { sent: 0 });
+    expect(markerOf(db)).toBeNull();
+    expect(await unread(db)).toBe(1);
+
+    db.prepare("UPDATE messages SET delivery_status = 'failed' WHERE id = ?").run(id);
+    expect((await healMessageMarkers(d1Of(db), NOW)).corrected).toBe(0);
+
+    db.prepare('UPDATE messages SET is_sent = 1 WHERE id = ?').run(id);
+    expect(markerOf(db)).toBe(ago(2000));
+    expect(await unread(db)).toBe(0);
+  });
+
+  it('delivery never moves the marker back or lets a broadcast count', async () => {
+    const db = setup();
+    const late = addMsg(db, 'c', 'agent', ago(2000), { sent: 0 });
+    const broadcast = addMsg(db, 'c', 'agent', ago(500), { sent: 0, metadata: BROADCAST });
+    addMsg(db, 'c', 'agent', ago(1000));
+    db.prepare('UPDATE messages SET is_sent = 1 WHERE id IN (?, ?)').run(late, broadcast);
+    expect(markerOf(db)).toBe(ago(1000));
+    expect((await healMessageMarkers(d1Of(db), NOW)).corrected).toBe(0);
+  });
+
+  it('brings unread back when the reply is recalled; a system message still counts', async () => {
+    const db = setup();
+    const id = addMsg(db, 'c', 'agent', ago(2000));
+    db.prepare('UPDATE messages SET is_recalled = 1 WHERE id = ?').run(id);
+    expect(markerOf(db)).toBeNull();
+    expect(await unread(db)).toBe(1);
+
+    addMsg(db, 'c', 'system', ago(1000));
+    expect(markerOf(db)).toBe(ago(1000));
+    expect(await unread(db)).toBe(0);
   });
 });
 

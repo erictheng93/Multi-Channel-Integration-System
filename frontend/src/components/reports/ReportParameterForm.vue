@@ -320,6 +320,7 @@
 import { computed, ref } from 'vue';
 import ReportsAPI from '@/api/reports';
 import ReportChoiceGroup from './ReportChoiceGroup.vue';
+import { taipeiDateString } from '@/utils/taipei-date';
 import type {
   ReportFormat,
   ReportTimeRange,
@@ -349,9 +350,7 @@ const emit = defineEmits<{
   'update:options': [value: ReportOptions];
 }>();
 
-const today = computed(() => {
-  return new Date().toISOString().split('T')[0];
-});
+const today = computed(() => taipeiDateString());
 
 const FORMAT_HINTS: Record<string, string> = {
   json: '完整結構，適合串接其他系統',

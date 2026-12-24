@@ -25,6 +25,8 @@ export interface CacheStrategyDeps {
   }>
   handleError: (_err: unknown, _defaultMessage: string) => void
   listWindow: ListWindow
+  /** Starts a list request, superseding earlier ones; the returned check is false once superseded */
+  beginListFetch: () => () => boolean
   /** 获取当前用户 ID（用于缓存键隔离，防止跨用户数据污染） */
   getCurrentUserId: () => string | undefined
 }
@@ -40,6 +42,7 @@ export function createCacheStrategy(deps: CacheStrategyDeps) {
     pagination,
     handleError,
     listWindow,
+    beginListFetch,
     getCurrentUserId
   } = deps
 
@@ -115,6 +118,7 @@ export function createCacheStrategy(deps: CacheStrategyDeps) {
 
     // 2. Background update (even with cache)
     const wasFromCache = held || !!cached.data
+    const isLatest = beginListFetch()
     if (wasFromCache) {
       updating.value = true
     } else {
@@ -133,6 +137,9 @@ export function createCacheStrategy(deps: CacheStrategyDeps) {
         pageSize: listWindow.requestSize(cacheFilters),
         ...buildListParams(cacheFilters)
       })
+
+      // Another tab or filter was chosen meanwhile
+      if (!isLatest()) { return { fromCache: wasFromCache, fresh: false } }
 
       if (response.success && response.data) {
         const data = response.data as Conversation[] | PaginatedResponse<Conversation>
@@ -163,14 +170,16 @@ export function createCacheStrategy(deps: CacheStrategyDeps) {
       return { fromCache: wasFromCache, fresh: false, error: response.error }
     } catch (err) {
       console.error(`[ConversationsStore] Smart cache loading failed:`, err)
-      if (!wasFromCache) {
+      if (!wasFromCache && isLatest()) {
         handleError(err, '載入對話失敗')
         loadError.value = error.value ?? '載入對話失敗'
       }
       return { fromCache: wasFromCache, fresh: false, error: err }
     } finally {
-      loading.value = false
-      updating.value = false
+      if (isLatest()) {
+        loading.value = false
+        updating.value = false
+      }
     }
   }
 

@@ -326,7 +326,12 @@ function createDrizzleMock() {
       }
       mockDbState.updateCalled = true;
       if (mockDbState.dbError) return Promise.reject(mockDbState.dbError);
-      return Promise.resolve();
+      const targeted = conditions.map(collectConditionText).join(' ').split(' ');
+      return Object.assign(Promise.resolve(), {
+        returning: () => Promise.resolve(
+          visibleConversationIds.filter((id) => targeted.includes(id)).map((id) => ({ id, status: 'assigned' }))
+        ),
+      });
     }),
   };
 
@@ -1278,31 +1283,9 @@ describe('Conversation Handlers Integration Tests', () => {
       expect(mockDbState.insertCalled).toBe(false);
     });
 
-    test('processes long conversations with bounded read/update batches', async () => {
-      const rows = Array.from({ length: 105 }, (_, index) => ({
-        id: `msg-${index + 1}`,
-        read_by: index % 10 === 0 ? JSON.stringify(['1']) : JSON.stringify(['2']),
-      }));
-      const pageSize = 50;
-
-      env.DB.prepare = vi.fn((sql: string) => ({
-        bind: vi.fn((...params: unknown[]) => ({
-          all: vi.fn(async () => {
-            const offset = Number(params[2] ?? 0);
-            return {
-              success: true,
-              results: rows.slice(offset, offset + pageSize),
-            };
-          }),
-          run: vi.fn().mockResolvedValue({ success: true, meta: { changes: 1 } }),
-          first: vi.fn().mockResolvedValue(null),
-        })),
-        sql,
-      } as any));
-
-      env.DB.batch = vi.fn(async (statements: unknown[]) =>
-        statements.map(() => ({ success: true, meta: { changes: 1 } }))
-      );
+    test('records the read state only, without touching any message row', async () => {
+      env.DB.prepare = vi.fn();
+      env.DB.batch = vi.fn();
 
       const res = await makeRequest(app, '/api/conversations/conv-001/messages/read', {
         method: 'PUT',
@@ -1311,12 +1294,10 @@ describe('Conversation Handlers Integration Tests', () => {
 
       expect(res.status).toBe(200);
       expect(body.success).toBe(true);
-      expect(env.DB.batch).toHaveBeenCalledTimes(3);
-      expect(env.DB.batch.mock.calls.map(call => call[0].length)).toEqual([45, 45, 4]);
-      expect(Math.max(...env.DB.batch.mock.calls.map(call => call[0].length))).toBeLessThanOrEqual(50);
-      // Read state is per-agent (Migration 0060): marking every message read
-      // upserts one conversation_read_states row for the acting agent instead
-      // of updating the conversation row for everyone.
+      expect(env.DB.prepare).not.toHaveBeenCalled();
+      expect(env.DB.batch).not.toHaveBeenCalled();
+      // Read state is per-agent (Migration 0060): one conversation_read_states row for the
+      // acting agent, not an update of the conversation row for everyone.
       expect(mockDbState.insertCalled).toBe(true);
       expect(mockDbState.updateCalled).toBe(false);
       expect(drizzleMock._insertChain.values).toHaveBeenCalledWith(

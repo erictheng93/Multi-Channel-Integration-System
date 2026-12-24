@@ -142,4 +142,48 @@ describe('customerWebSocketManager', () => {
     expect(removed).toHaveBeenCalledWith('online', expect.any(Function))
     vi.useRealTimers()
   })
+
+  it('drops a half-open socket whose ping got no pong, and only then', async () => {
+    vi.useFakeTimers()
+    const connection = createCustomerWebSocketConnection({ conversationId: 'conv-1' })
+    const onError = vi.fn()
+    connection.onError(onError)
+    await connection.connect()
+    const socket = MockWebSocket.instances[0]
+    socket.close = vi.fn() // half-open: close() does not report back
+    socket.open()
+
+    for (let i = 0; i < 3; i++) {
+      await vi.advanceTimersByTimeAsync(30_000)
+      socket.onmessage?.({ data: 'pong' })
+    }
+    expect(socket.send).toHaveBeenCalledTimes(3)
+    expect(onError).not.toHaveBeenCalled()
+    expect(MockWebSocket.instances).toHaveLength(1)
+
+    await vi.advanceTimersByTimeAsync(62_000)
+    expect(socket.close).toHaveBeenCalled()
+    expect(MockWebSocket.instances).toHaveLength(2)
+
+    connection.disconnect()
+    await vi.advanceTimersByTimeAsync(300_000)
+    expect(MockWebSocket.instances).toHaveLength(2)
+    vi.useRealTimers()
+  })
+
+  it('probes an open socket as soon as the network returns', async () => {
+    vi.useFakeTimers()
+    const connection = createCustomerWebSocketConnection({ conversationId: 'conv-1' })
+    await connection.connect()
+    const socket = MockWebSocket.instances[0]
+    socket.open()
+
+    window.dispatchEvent(new Event('online'))
+    expect(socket.send).toHaveBeenCalledWith('ping')
+    await vi.advanceTimersByTimeAsync(7_000)
+    expect(MockWebSocket.instances).toHaveLength(2)
+
+    connection.disconnect()
+    vi.useRealTimers()
+  })
 })

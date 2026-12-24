@@ -39,6 +39,11 @@ vi.mock('@modules/broadcast/services/line-quota-monitor-service', () => ({
   }),
 }));
 
+const finalizeStale = vi.hoisted(() => vi.fn());
+vi.mock('@modules/broadcast/services/broadcast-sender-service', () => ({
+  BroadcastSenderService: vi.fn(function () { return { finalizeStaleBroadcasts: finalizeStale }; }),
+}));
+
 vi.mock('@modules/teams/services/member-service', () => ({
   MemberService: vi.fn(function () { return { purgeDeletedMembers: mocks.purge }; }),
 }));
@@ -76,6 +81,14 @@ describe('scheduled() cron dispatch', () => {
     expect(mocks.healAwaiting).not.toHaveBeenCalled();
     expect(mocks.healMarkers).not.toHaveBeenCalled();
     expect(mocks.autoClose).not.toHaveBeenCalled();
+  });
+
+  it('closes abandoned broadcasts on the 5-minute cron only', async () => {
+    await scheduled(event(QUOTA), env, ctx);
+    await scheduled(event(HEAL), env, ctx);
+    expect(finalizeStale).not.toHaveBeenCalled();
+    await scheduled(event('*/5 * * * *'), env, ctx);
+    expect(finalizeStale).toHaveBeenCalledOnce();
   });
 
   it('runs only the nightly heal on the heal cron, without polling quota', async () => {

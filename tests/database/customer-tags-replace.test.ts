@@ -55,6 +55,14 @@ describe('replacing customer tags', () => {
     expect(assigned(db)).toEqual(ids);
   });
 
+  it('keeps deactivated tags, which the client never sees', async () => {
+    const db = seed(2);
+    db.exec(`INSERT INTO tags (id, name, is_active) VALUES (3, 'off', 0);
+      INSERT INTO customer_tags (customer_id, tag_id, assigned_by) VALUES (1, 1, 'a1'), (1, 3, 'a1')`);
+    expect((await put(db, [2])).status).toBe(200);
+    expect(assigned(db)).toEqual([2, 3]);
+  });
+
   it('keeps the old tags when the insert fails', async () => {
     const db = seed(2);
     db.exec("CREATE TRIGGER block_insert BEFORE INSERT ON customer_tags BEGIN SELECT RAISE(ABORT, 'blocked'); END");

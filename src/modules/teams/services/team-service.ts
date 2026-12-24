@@ -26,6 +26,8 @@ import type {
   TeamTransferRequest,
   TeamTransferResponse
 } from '../types/team-types';
+import { promoteNextTeam } from './team-release';
+
 import { nowISO } from '@/utils/timestamp'
 import { createContextLogger } from '@/utils/logger';
 import type { Bindings } from '@/types';
@@ -419,7 +421,7 @@ export class TeamService implements TeamServiceInterface {
     try {
       // Verify which agents belong to this team via agent_teams
       const validMemberships = await this.db
-        .select({ agentId: agentTeams.agentId })
+        .select({ agentId: agentTeams.agentId, isPrimary: agentTeams.isPrimary })
         .from(agentTeams)
         .where(
           and(
@@ -441,12 +443,12 @@ export class TeamService implements TeamServiceInterface {
 
       // Batch delete from agent_teams
       if (validAgentIds.length > 0) {
-        await this.db
-          .delete(agentTeams)
-          .where(and(
-            inArray(agentTeams.agentId, validAgentIds),
-            eq(agentTeams.teamId, teamId)
-          ));
+        await this.dbRaw.batch([
+          this.dbRaw
+            .prepare('DELETE FROM agent_teams WHERE team_id = ? AND agent_id IN (SELECT value FROM json_each(?))')
+            .bind(teamId, JSON.stringify(validAgentIds)),
+          promoteNextTeam(this.dbRaw, validMemberships.map(m => ({ agentId: m.agentId, isPrimary: m.isPrimary ? 1 : 0 })))
+        ]);
 
         removed.push(...validAgentIds);
         await Promise.all(validAgentIds.map(id => revalidateWebSocketAccess(this.env, 'user', id)));

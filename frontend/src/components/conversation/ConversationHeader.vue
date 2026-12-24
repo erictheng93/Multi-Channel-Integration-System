@@ -125,9 +125,20 @@
           v-if="conversation?.customer?.id && customerIdNumber"
           class="tag-selector-wrapper"
         >
+          <button
+            v-if="tagLoadState === 'error'"
+            type="button"
+            class="tag-retry-btn"
+            @click="loadCustomerTags"
+          >
+            標籤載入失敗，重試
+          </button>
           <TagSelector
+            v-else
             v-model="selectedTagIds"
             :customer-id="customerIdNumber"
+            :known-tags="customerTags"
+            :disabled="tagLoadState !== 'ready'"
             button-label="標籤"
             @change="handleTagsChange"
           />
@@ -277,6 +288,7 @@ import CustomerNameEditor from './CustomerNameEditor.vue'
 import type { Conversation } from '@/types'
 import { getCustomerTags, setCustomerTags, type Tag } from '@/api/tags'
 import { useToast } from '@/composables/useToast'
+import { tagCacheService } from '@/services/tagCacheService'
 import { useConversationsStore } from '@/stores/conversations'
 
 interface Props {
@@ -286,6 +298,8 @@ interface Props {
 
 const customerTags = ref<Tag[]>([])
 const selectedTagIds = ref<number[]>([])
+// 儲存會整組取代客戶標籤，所以未成功載入前不得編輯
+const tagLoadState = ref<'loading' | 'ready' | 'error'>('loading')
 const showAssignPanel = ref(false)
 const showMore = ref(false)
 
@@ -339,21 +353,26 @@ const customerIdNumber = computed(() => {
 
 // 載入客戶標籤（帶 stale request 防護）
 const loadCustomerTags = async () => {
-  if (!customerIdNumber.value) {return}
-
   // 遞增 request ID，記錄本次請求的 ID
   const currentRequestId = ++tagLoadRequestId
+  if (!customerIdNumber.value) {return}
+  tagLoadState.value = 'loading'
 
   try {
     const response = await getCustomerTags(customerIdNumber.value)
     // 只有當這是最新的請求時才更新數據，防止 stale 回應覆蓋
-    if (response.success && currentRequestId === tagLoadRequestId) {
+    if (currentRequestId === tagLoadRequestId) {
       customerTags.value = response.data
       selectedTagIds.value = response.data.map(t => t.id)
+      tagLoadState.value = 'ready'
       emit('tags-change', response.data)
     }
   } catch (error) {
     console.error('Failed to load customer tags:', error)
+    if (currentRequestId === tagLoadRequestId) {
+      tagLoadState.value = 'error'
+      showError('客戶標籤載入失敗', '請按「重試」後再編輯標籤')
+    }
   }
 }
 
@@ -395,8 +414,11 @@ const handleTagsChange = async (tags: Tag[]) => {
         customerTags.value = previousTags
         selectedTagIds.value = previousTags.map(t => t.id)
         emit('tags-change', previousTags)
+        // 伺服器拒絕停用的標籤：重新讀取，否則同一組選取永遠存不進去
+        void tagCacheService.refreshTags()
+        void loadCustomerTags()
       }
-      showError('客戶標籤更新失敗', '無法更新客戶標籤，請稍後再試')
+      showError('客戶標籤更新失敗', '無法更新客戶標籤。標籤清單已重新載入（可能有標籤已停用），請確認後再試')
     }
   }
 }
@@ -519,6 +541,7 @@ watch(() => props.conversation?.customer?.id, (newId, oldId) => {
     // 立即清空，避免切換對話時短暫顯示上一個客戶的標籤
     customerTags.value = []
     selectedTagIds.value = []
+    tagLoadState.value = 'loading'
     emit('tags-change', [])
   }
   if (newId) {
@@ -800,6 +823,22 @@ defineExpose({
   align-items: center;
 }
 
+.tag-retry-btn {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ui-red-ink);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tag-retry-btn:hover {
+  background: var(--ui-fill-strong);
+}
+
 /* 指派管理: capsule that shows the current team */
 .assign-action-wrapper {
   position: relative;
@@ -1006,7 +1045,8 @@ defineExpose({
     min-height: 44px;
   }
 
-  .assign-action-btn {
+  .assign-action-btn,
+  .tag-retry-btn {
     min-height: 44px;
   }
 }

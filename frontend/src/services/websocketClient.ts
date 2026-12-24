@@ -52,7 +52,6 @@ export interface WebSocketConfig {
   reconnectInterval?: number
   maxReconnectAttempts?: number
   heartbeatInterval?: number
-  heartbeatTimeout?: number
   messageQueueMaxSize?: number
   enableLogging?: boolean
   autoConnect?: boolean
@@ -69,7 +68,6 @@ const DEFAULT_CONFIG: Required<WebSocketConfig> = {
   reconnectInterval: 1000, // Start with 1 second
   maxReconnectAttempts: 10,
   heartbeatInterval: 30000, // 30 seconds
-  heartbeatTimeout: 35000, // 35 seconds
   messageQueueMaxSize: 100,
   enableLogging: true,
   autoConnect: false,
@@ -89,9 +87,8 @@ export class WebSocketClient {
   private messageQueue: QueuedMessage[] = []
   private reconnectTimer: number | null = null
   private heartbeatTimer: number | null = null
-  private heartbeatTimeoutTimer: number | null = null
+  private awaitingPong = false
   private reconnectAttempts = 0
-  private lastHeartbeat = 0
   private handlers: WebSocketEventHandlers = {}
 
   // Reactive state
@@ -389,8 +386,8 @@ export class WebSocketClient {
   }
 
   private handleMessage(event: MessageEvent): void {
+    this.awaitingPong = false
     if (event.data === 'pong') {
-      this.lastHeartbeat = Date.now()
       this.handlers.onHeartbeat?.()
       return
     }
@@ -401,7 +398,6 @@ export class WebSocketClient {
 
       // Handle system messages
       if (message.type === 'heartbeat' || message.type === 'pong') {
-        this.lastHeartbeat = Date.now()
         this.handlers.onHeartbeat?.()
         return
       }
@@ -576,38 +572,40 @@ export class WebSocketClient {
     }
   }
 
+  // Dead means a ping got no pong by the next tick. Wall-clock timeouts misfire in hidden tabs,
+  // whose timers run about once a minute.
   private startHeartbeat(): void {
     this.stopHeartbeat()
-    this.lastHeartbeat = Date.now()
 
-    // Send heartbeat
     this.heartbeatTimer = setInterval(() => {
-      if (this.isConnected.value && this.socket?.readyState === globalThis.WebSocket.OPEN) {
-        this.socket.send('ping')
+      if (!this.isConnected.value || this.socket?.readyState !== globalThis.WebSocket.OPEN) {return}
+      if (this.awaitingPong) {
+        this.log('Heartbeat timeout, reconnecting...')
+        this.dropDeadSocket()
+        return
       }
+      this.awaitingPong = true
+      this.socket.send('ping')
     }, this.config.heartbeatInterval) as unknown as number
+  }
 
-    // Check for heartbeat timeout
-    this.heartbeatTimeoutTimer = setInterval(() => {
-      if (this.isConnected.value) {
-        const timeSinceLastHeartbeat = Date.now() - this.lastHeartbeat
-        if (timeSinceLastHeartbeat > this.config.heartbeatTimeout) {
-          this.log('Heartbeat timeout, reconnecting...')
-          this.handleReconnect()
-        }
-      }
-    }, this.config.heartbeatTimeout / 2) as unknown as number
+  // connect() ignores a socket that still says OPEN, so discard it before reconnecting
+  private dropDeadSocket(): void {
+    this.stopHeartbeat()
+    if (this.socket) {
+      this.socket.onopen = this.socket.onmessage = this.socket.onerror = this.socket.onclose = null
+      this.socket.close(1000, 'Heartbeat timeout')
+      this.socket = null
+    }
+    this.updateConnectionState('error')
+    this.handleReconnect()
   }
 
   private stopHeartbeat(): void {
+    this.awaitingPong = false
     if (this.heartbeatTimer) {
       clearInterval(this.heartbeatTimer)
       this.heartbeatTimer = null
-    }
-
-    if (this.heartbeatTimeoutTimer) {
-      clearInterval(this.heartbeatTimeoutTimer)
-      this.heartbeatTimeoutTimer = null
     }
   }
 

@@ -118,7 +118,7 @@ export async function cancelBufferedDelivery(
     const doId = env.DELAYED_MESSAGE_SCHEDULER.idFromName(params.conversationId);
     const doStub = env.DELAYED_MESSAGE_SCHEDULER.get(doId);
 
-    const response = await doStub.fetch('https://delayed-message-scheduler/cancel', {
+    const cancel = () => doStub.fetch('https://delayed-message-scheduler/cancel', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -126,6 +126,11 @@ export async function cancelBufferedDelivery(
         reason: params.reason || 'agent-recall',
       }),
     });
+    // One repeat when the answer is lost: the DO reports an already cancelled message as success.
+    let response = await cancel().catch(() => null);
+    if (!response || response.status >= 500) {
+      response = await cancel();
+    }
 
     const result = await response.json().catch(() => null) as { success?: boolean; reason?: string } | null;
     const success = response.ok && result?.success === true;

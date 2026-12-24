@@ -104,4 +104,32 @@ describe('apiClient refresh resilience', () => {
     expect(token).toBeNull()
     expect(hrefSetTo).toBe('')
   })
+
+  it('refreshes once when another tab holds the lock and finishes first', async () => {
+    // Two clients share the lock and the storage, like two tabs
+    let queue: Promise<unknown> = Promise.resolve()
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: (_name: string, _options: unknown, callback: () => Promise<unknown>) => {
+          const run = queue.then(callback)
+          queue = run
+          return run
+        }
+      }
+    })
+    const store = new Map<string, string>()
+    vi.spyOn(window.localStorage, 'getItem').mockImplementation(key => store.get(key) ?? null)
+    vi.spyOn(window.localStorage, 'setItem').mockImplementation((key, value) => { store.set(key, value) })
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse(200, { success: true, data: {} }))
+      .mockResolvedValue(jsonResponse(401, { success: false, error: 'Refresh token reuse' }))
+    const Client = apiClient.constructor as new (_url: string) => typeof apiClient
+
+    const results = await Promise.all([new Client('/api').refreshAuthToken(), new Client('/api').refreshAuthToken()])
+
+    expect(results).toEqual(['cookie-refreshed', 'cookie-refreshed'])
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(hrefSetTo).toBe('')
+    vi.unstubAllGlobals()
+  })
 })

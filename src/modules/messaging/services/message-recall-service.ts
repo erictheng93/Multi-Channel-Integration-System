@@ -100,14 +100,18 @@ export class MessageRecallService {
         })
         .where(eq(messages.id, messageId));
 
-      // 記錄召回日誌 - Map to actual schema fields
-      await this.drizzleDb.insert(messageRecallLogs).values({
-        // id is auto-generated (integer primaryKey)
-        messageId,
-        userId: requestedBy, // Map requestedBy to userId
-        action: 'successful', // Map status to action
-        createdAt: recalledAt,
-      });
+      // 記錄召回日誌 - Map to actual schema fields（best-effort：訊息已撤回，日誌失敗不得回報撤回失敗）
+      try {
+        await this.drizzleDb.insert(messageRecallLogs).values({
+          // id is auto-generated (integer primaryKey)
+          messageId,
+          userId: requestedBy, // Map requestedBy to userId
+          action: 'successful', // Map status to action
+          createdAt: recalledAt,
+        });
+      } catch (logError) {
+        log.error('Error logging recall', { messageId }, logError instanceof Error ? logError : String(logError));
+      }
 
       // Notify platform about message recall (best-effort, failure does not revert DB recall)
       await this.notifyPlatformRecall(message);

@@ -24,7 +24,7 @@
             ref="searchInputRef"
             v-model="searchQuery"
             type="text"
-            :placeholder="isAdvancedMode ? '高級搜索 (支持 AND, OR, NOT, *)' : '搜索消息內容...'"
+            placeholder="搜索消息內容..."
             class="search-input"
             @input="handleSearch"
             @keydown="handleKeydown"
@@ -55,15 +55,6 @@
             </div>
           </div>
         </div>
-
-        <button
-          class="mode-toggle"
-          :class="{ active: isAdvancedMode }"
-          :title="isAdvancedMode ? '切換到普通搜索' : '切換到高級搜索'"
-          @click="toggleAdvancedMode"
-        >
-          {{ isAdvancedMode ? 'ADV' : 'STD' }}
-        </button>
 
         <button
           class="remote-search-button"
@@ -196,7 +187,6 @@ import { ref, computed, nextTick, watch, onUnmounted } from 'vue'
 import { SearchIcon, XIcon } from '@/components/icons'
 import type { Message } from '@/types'
 import { messageApi } from '@/api/message'
-import { messageIndexService } from '@/services/messageIndexService'
 import { searchHistoryService } from '@/services/searchHistoryService'
 import { searchPerformanceMonitor } from '@/services/searchPerformanceMonitor'
 import { createDebouncedFunction } from '@/utils/debounce'
@@ -231,7 +221,6 @@ const ime = useImeGuard()
 
 const searchQuery = ref('')
 const searchInputRef = ref<HTMLInputElement>()
-const isAdvancedMode = ref(false)
 const showSuggestions = ref(false)
 const searchSuggestions = ref<string[]>([])
 const remoteResults = ref<Message[]>([])
@@ -265,17 +254,23 @@ const canRemoteSearch = computed(() => {
   return Boolean(props.conversationId?.trim() && searchQuery.value.trim())
 })
 
+const isRecalled = (message: Message): boolean =>
+  message.isRecalled === true || message.metadata?.isRecalled === true
+
+// 本地搜尋：已載入訊息的不分大小寫子字串比對（內容與附件檔名）
 const localSearchResults = computed(() => {
-  if (!searchQuery.value.trim() && !hasActiveFilters.value) {
-    return []
+  const query = searchQuery.value.trim().toLowerCase()
+  if (!query) {
+    return hasActiveFilters.value ? props.messages : []
   }
 
-  // 根據模式選擇搜索方法
-  return searchQuery.value.trim()
-    ? (isAdvancedMode.value
-        ? messageIndexService.advancedSearch(searchQuery.value)
-        : messageIndexService.search(searchQuery.value))
-    : props.messages
+  return props.messages.filter(message =>
+    [
+      message.content,
+      message.metadata?.attachment?.name,
+      ...(message.file_attachments?.map(file => file.filename) ?? [])
+    ].some(text => text?.toLowerCase().includes(query))
+  )
 })
 
 const remoteOnlyResultIds = computed(() => {
@@ -300,7 +295,7 @@ const searchResults = computed(() => {
   let results = [
     ...localSearchResults.value,
     ...remoteResults.value.filter(message => !localIds.has(message.id)).map(markRemoteResult)
-  ]
+  ].filter(message => !isRecalled(message))
 
   // 應用額外的過濾條件
   // 消息類型過濾
@@ -435,13 +430,13 @@ const performSearch = () => {
     searchHistoryService.addSearch(
       searchQuery.value,
       results.length,
-      isAdvancedMode.value ? 'advanced' : 'basic'
+      'basic'
     )
 
     // 記錄性能指標
     searchPerformanceMonitor.recordSearch({
       query: searchQuery.value,
-      searchType: isAdvancedMode.value ? 'advanced' : 'basic',
+      searchType: 'basic',
       resultCount: results.length,
       executionTime: searchTime
     })
@@ -482,11 +477,6 @@ const applySuggestion = (suggestion: string) => {
   searchQuery.value = suggestion
   showSuggestions.value = false
   handleSearch()
-}
-
-// 切換高級搜索模式
-const toggleAdvancedMode = () => {
-  isAdvancedMode.value = !isAdvancedMode.value
 }
 
 const handleKeydown = (event: KeyboardEvent) => {
@@ -679,40 +669,6 @@ defineExpose({
 .close-search:hover {
   background: var(--gray-50);
   color: var(--gray-700);
-}
-
-.mode-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 48px;
-  height: 32px;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--gray-300);
-  background: white;
-  color: var(--gray-600);
-  cursor: pointer;
-  border-radius: var(--radius-md);
-  font-size: 13px;
-  font-weight: 600;
-  transition: all var(--transition-fast);
-}
-
-.mode-toggle:hover {
-  background: var(--gray-50);
-  color: var(--gray-800);
-  border-color: var(--gray-400);
-}
-
-.mode-toggle.active {
-  background: var(--primary-50);
-  color: var(--primary-700);
-  border-color: var(--primary-300);
-}
-
-.mode-toggle.active:hover {
-  background: var(--primary-100);
-  border-color: var(--primary-400);
 }
 
 .remote-search-button {

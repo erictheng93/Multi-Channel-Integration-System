@@ -624,7 +624,7 @@ const handleSubmit = async () => {
       verificationStatus.value = {
         type: 'success',
         message: isEditMode.value ? '頻道更新成功！' : '頻道建立成功！',
-        details: '請將 Webhook URL 設定到通訊平台中以接收訊息'
+        details: webhookUrl.value ? '請將 Webhook URL 設定到通訊平台中以接收訊息' : ''
       }
 
       // Auto-verify after 2 seconds

@@ -617,8 +617,7 @@ describe('WebSocketClient', () => {
     it('handles raw pong as heartbeat without routing it as an app message', async () => {
       const client = createTrackedClient({
         url: 'ws://localhost:8787/websocket',
-        heartbeatInterval: 1000,
-        heartbeatTimeout: 2000
+        heartbeatInterval: 1000
       })
 
       const onHeartbeat = vi.fn()
@@ -628,37 +627,52 @@ describe('WebSocketClient', () => {
       await client.connect()
       await waitForWebSocket()
 
-      const previousHeartbeat = (client as any).lastHeartbeat
       await vi.advanceTimersByTimeAsync(10)
 
       const socket = (client as any).socket as MockWebSocket
       socket.simulateRawMessage('pong')
 
-      expect((client as any).lastHeartbeat).toBeGreaterThan(previousHeartbeat)
       expect(onHeartbeat).toHaveBeenCalledTimes(1)
       expect(onMessage).not.toHaveBeenCalled()
       expect(client.lastMessage.value).toBeNull()
     })
 
-    it('應該在收到 pong 後重置心跳計時器', async () => {
+    it('keeps the socket while every ping is answered, however late the timer runs', async () => {
       const client = createTrackedClient({
         url: 'ws://localhost:8787/websocket',
-        heartbeatInterval: 1000,
-        heartbeatTimeout: 2000
+        heartbeatInterval: 1000
       })
-
       await client.connect()
       await waitForWebSocket()
-
-      // 發送心跳
-      await vi.advanceTimersByTimeAsync(1000)
-
       const socket = (client as any).socket as MockWebSocket
-      // 模擬收到 pong
-      socket.simulateMessage({ type: 'pong', timestamp: Date.now() })
 
-      // 驗證心跳計時器已重置
-      expect((client as any).lastHeartbeat).toBeGreaterThan(0)
+      for (let tick = 0; tick < 3; tick++) {
+        // A throttled tab: far more wall clock than the old 35 s limit passes per tick
+        vi.setSystemTime(Date.now() + 60_000)
+        await vi.advanceTimersByTimeAsync(1000)
+        socket.simulateRawMessage('pong')
+      }
+
+      expect((client as any).socket).toBe(socket)
+      expect(client.connectionState.value).toBe('connected')
+    })
+
+    it('replaces a socket whose ping got no pong by the next tick', async () => {
+      const client = createTrackedClient({
+        url: 'ws://localhost:8787/websocket',
+        heartbeatInterval: 1000
+      })
+      await client.connect()
+      await waitForWebSocket()
+      const socket = (client as any).socket as MockWebSocket
+
+      await vi.advanceTimersByTimeAsync(2000)
+      expect((client as any).socket).not.toBe(socket)
+      await vi.advanceTimersByTimeAsync(2000)
+      await waitForWebSocket()
+
+      expect((client as any).socket).toBeTruthy()
+      expect((client as any).socket).not.toBe(socket)
     })
   })
 

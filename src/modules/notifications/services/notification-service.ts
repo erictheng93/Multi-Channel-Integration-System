@@ -205,7 +205,7 @@ export class NotificationService {
   }
 
   async notifySystemMessage(
-    userIds: number[],
+    userIds: (string | number)[],
     title: string,
     content: string,
     data?: Record<string, unknown>

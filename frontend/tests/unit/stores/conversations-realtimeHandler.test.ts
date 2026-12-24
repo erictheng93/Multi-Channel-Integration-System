@@ -382,6 +382,15 @@ describe('createRealtimeHandler', () => {
       expect(deps.lastUpdateTime.value).not.toBeNull()
     })
 
+    it('keeps a closed conversation closed', () => {
+      const deps = makeDeps()
+      const { handleRealtimeUpdate } = createRealtimeHandler(deps)
+
+      handleRealtimeUpdate(makeWsMessage('conversation_unassigned', { previousTeamId: 3, status: 'closed' }, 'conv-1'))
+
+      expect(deps.updateConversationStatus).toHaveBeenCalledWith('conv-1', expect.objectContaining({ status: 'closed' }))
+    })
+
     it('falls back to polling when conversationId is missing', () => {
       const deps = makeDeps()
       const { handleRealtimeUpdate } = createRealtimeHandler(deps)

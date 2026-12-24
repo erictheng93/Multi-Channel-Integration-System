@@ -78,7 +78,6 @@ export class DistributedLockService {
   private readonly DEFAULT_TTL = 30000; // 30 seconds
   private readonly DEFAULT_TIMEOUT = 5000; // 5 seconds
   private readonly DEFAULT_RETRY_INTERVAL = 100; // 100ms
-  private readonly MAX_RETRIES = 50;
 
   constructor(env: DistributedLockEnv) {
     // Use a global lock coordinator Durable Object
@@ -116,7 +115,8 @@ export class DistributedLockService {
       ttl = this.DEFAULT_TTL,
       timeout = this.DEFAULT_TIMEOUT,
       retryInterval = this.DEFAULT_RETRY_INTERVAL,
-      maxRetries = this.MAX_RETRIES
+      // Enough attempts to fill the whole timeout: a fixed cap of 50 cut every wait at about 5 s
+      maxRetries = Math.ceil(timeout / retryInterval) + 1
     } = options;
 
     const lockId = this.generateLockId();

@@ -206,7 +206,7 @@ describe('conversation assignment reversible activity capture', () => {
 
     expect(response.status).toBe(200)
     expect(db.batch).toHaveBeenCalledTimes(1)
-    expect(db.batch.mock.calls[0][0]).toHaveLength(3)
+    expect(db.batch.mock.calls[0][0]).toHaveLength(4)
 
     const details = extractActivityDetailsFromBatch(db)
     expect(details.restoreHandler).toBe('conversation.assign')
@@ -264,7 +264,7 @@ describe('conversation assignment reversible activity capture', () => {
 
     expect(response.status).toBe(200)
     expect(db.batch).toHaveBeenCalledTimes(1)
-    expect(db.batch.mock.calls[0][0]).toHaveLength(3)
+    expect(db.batch.mock.calls[0][0]).toHaveLength(4)
 
     const details = extractActivityDetailsFromBatch(db)
     expect(details.restoreHandler).toBe('conversation.unassign')

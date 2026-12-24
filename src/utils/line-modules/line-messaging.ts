@@ -44,11 +44,13 @@ export async function sendLineReply(
 
 /**
  * 推送訊息到 LINE（不需要 replyToken）
+ * retryKey：同一則推送重跑時傳同一把 UUID，LINE 對已受理的 key 回 409（視為成功）。
  */
 export async function pushLineMessage(
   accessToken: string,
   userId: string,
-  messages: LineReplyMessage[]
+  messages: LineReplyMessage[],
+  retryKey?: string
 ): Promise<boolean> {
   try {
     const pushRequest = {
@@ -62,11 +64,12 @@ export async function pushLineMessage(
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${accessToken}`,
+        ...(retryKey && { 'X-Line-Retry-Key': retryKey }),
       },
       body: JSON.stringify(pushRequest),
     });
 
-    if (!response.ok) {
+    if (!response.ok && !(retryKey && response.status === 409)) {
       const errorText = await response.text();
       log.error('LINE Push API error', { status: response.status, errorText });
       return false;

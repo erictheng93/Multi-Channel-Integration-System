@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import type { Bindings, DbUser, LineReplyMessage } from '@/types';
 import type { Database } from '@/db/drizzle-factory';
 import {
@@ -46,6 +46,13 @@ import {
 
 const log = createContextLogger('BroadcastSender');
 const PHASE1_LINE_RECIPIENT_LIMIT = 5000;
+/** One multicast request per call, so each batch is recorded before the next one is sent. */
+const LINE_MULTICAST_BATCH_SIZE = 500;
+/** A 'sending' broadcast with no progress for this long has lost its request; a live batch takes seconds. */
+const STALE_SENDING_MS = 30 * 60 * 1000;
+const STALE_BROADCASTS_PER_RUN = 20;
+
+const staleSendingCutoff = (now: number) => new Date(now - STALE_SENDING_MS).toISOString();
 
 const TAIPEI_OFFSET_MS = 8 * 60 * 60 * 1000;
 
@@ -153,8 +160,9 @@ export class BroadcastSenderService {
       // support-reply reserve (or its quota cannot be read), nothing is sent and the broadcast goes back
       // to draft with every recipient still pending, so the agent can resend it later unchanged.
       let quotaBlockedCount = 0;
+      const inFlight = await this.pendingOnOtherSends(broadcastId);
       for (const group of tokenGroups.sendable) {
-        if (!(await this.hasQuota(group.token, group.recipients.length))) {
+        if (!(await this.hasQuota(group.token, group.recipients.length + (inFlight.get(group.token) ?? 0)))) {
           quotaBlockedCount += group.recipients.length;
         }
       }
@@ -172,7 +180,7 @@ export class BroadcastSenderService {
 
       const sentRecipients: PendingRecipient[] = [];
       for (const group of tokenGroups.sendable) {
-        const groupSent = await this.sendLineGroup(group, lineMessages);
+        const groupSent = await this.sendLineGroup(broadcastId, group, lineMessages);
         sentRecipients.push(...groupSent);
       }
 
@@ -395,6 +403,24 @@ export class BroadcastSenderService {
     return credentials.accessToken ?? null;
   }
 
+  /** Recipients other live sends have yet to deliver, per channel token: LINE usage does not include them yet. */
+  private async pendingOnOtherSends(broadcastId: string): Promise<Map<string, number>> {
+    const rows = await this.db
+      .select({ resolvedTeamId: broadcastRecipients.resolvedTeamId })
+      .from(broadcastRecipients)
+      .innerJoin(broadcasts, eq(broadcasts.id, broadcastRecipients.broadcastId))
+      .where(and(
+        eq(broadcasts.status, 'sending'),
+        ne(broadcasts.id, broadcastId),
+        // A stale row must not hold quota forever
+        gte(broadcasts.updatedAt, staleSendingCutoff(Date.now())),
+        eq(broadcastRecipients.status, 'pending'),
+        eq(broadcastRecipients.platform, 'line')
+      ));
+    const { sendable } = await this.resolveTokenGroups(rows);
+    return new Map(sendable.map((group) => [group.token, group.recipients.length]));
+  }
+
   /** LINE counts one message per recipient per request, whatever the number of message objects. */
   private async hasQuota(token: string, recipientCount: number): Promise<boolean> {
     const [quota, usage] = await Promise.all([
@@ -420,24 +446,52 @@ export class BroadcastSenderService {
     return remaining - recipientCount >= reserve;
   }
 
-  private async sendLineGroup(group: TokenGroup, lineMessages: LineReplyMessage[]): Promise<PendingRecipient[]> {
-    try {
-      const result = await multicastLineMessage(
-        group.token,
-        group.recipients.map((recipient) => recipient.platformUserId),
-        lineMessages
-      );
-      const failedUserIds = new Set(result.failedUserIds ?? []);
-      const failed = group.recipients.filter((recipient) => failedUserIds.has(recipient.platformUserId));
-      const sent = group.recipients.filter((recipient) => !failedUserIds.has(recipient.platformUserId));
+  private async sendLineGroup(
+    broadcastId: string,
+    group: TokenGroup,
+    lineMessages: LineReplyMessage[]
+  ): Promise<PendingRecipient[]> {
+    const delivered: PendingRecipient[] = [];
+    for (const batch of chunkItems(group.recipients, LINE_MULTICAST_BATCH_SIZE)) {
+      let failedUserIds: Set<string>;
+      try {
+        const result = await multicastLineMessage(
+          group.token,
+          batch.map((recipient) => recipient.platformUserId),
+          lineMessages
+        );
+        failedUserIds = new Set(result.failedUserIds ?? []);
+      } catch (error) {
+        log.error('LINE multicast threw during broadcast send', {}, error instanceof Error ? error : String(error));
+        failedUserIds = new Set(batch.map((recipient) => recipient.platformUserId));
+      }
 
+      const failed = batch.filter((recipient) => failedUserIds.has(recipient.platformUserId));
+      const sent = batch.filter((recipient) => !failedUserIds.has(recipient.platformUserId));
+      await this.recordOutcome(broadcastId, failed, sent);
+      delivered.push(...sent);
+    }
+    return delivered;
+  }
+
+  /**
+   * A D1 error here says nothing about delivery, so it never turns into a failed status. One retry;
+   * after that the rows stay 'pending' (outcome unrecorded). Also moves updatedAt, the stale-send clock.
+   */
+  private async recordOutcome(broadcastId: string, failed: PendingRecipient[], sent: PendingRecipient[]): Promise<void> {
+    const write = async () => {
       await this.markRecipients(failed, 'failed', 'line_api_failed');
       await this.markRecipients(sent, 'sent');
-      return sent;
+      await this.db.update(broadcasts).set({ updatedAt: nowISO() }).where(eq(broadcasts.id, broadcastId));
+    };
+    try {
+      await write().catch(write);
     } catch (error) {
-      log.error('LINE multicast threw during broadcast send', {}, error instanceof Error ? error : String(error));
-      await this.markRecipients(group.recipients, 'failed', 'line_api_failed');
-      return [];
+      log.error(
+        'Broadcast delivery bookkeeping failed',
+        { broadcastId, sentCount: sent.length, failedCount: failed.length },
+        error instanceof Error ? error : String(error)
+      );
     }
   }
 
@@ -565,7 +619,30 @@ export class BroadcastSenderService {
       .where(eq(broadcasts.id, broadcastId));
   }
 
-  private async finalizeBroadcast(broadcastId: string): Promise<BroadcastSendStats> {
+  /**
+   * Cron: close broadcasts whose request died mid-send. Never sends anything. Recipients still
+   * 'pending' stay so (outcome unknown), which makes the broadcast partial_failed, never completed.
+   */
+  async finalizeStaleBroadcasts(now: number = Date.now()): Promise<number> {
+    const cutoff = staleSendingCutoff(now);
+    const stale = await this.db
+      .select({ id: broadcasts.id, updatedAt: broadcasts.updatedAt })
+      .from(broadcasts)
+      .where(and(eq(broadcasts.status, 'sending'), lt(broadcasts.updatedAt, cutoff)))
+      .limit(STALE_BROADCASTS_PER_RUN);
+
+    for (const row of stale) {
+      const stats = await this.finalizeBroadcast(row.id, { cutoff, sentAt: row.updatedAt ?? cutoff });
+      log.warn('Finalized a stale sending broadcast', { ...stats });
+    }
+    return stale.length;
+  }
+
+  /** `stale` makes the write a claim: it applies only while the row is still an abandoned send. */
+  private async finalizeBroadcast(
+    broadcastId: string,
+    stale?: { cutoff: string; sentAt: string }
+  ): Promise<BroadcastSendStats> {
     const recipients = await this.db
       .select({ status: broadcastRecipients.status })
       .from(broadcastRecipients)
@@ -574,11 +651,15 @@ export class BroadcastSenderService {
     const sentCount = recipients.filter((recipient) => recipient.status === 'sent').length;
     const failedCount = recipients.filter((recipient) => recipient.status === 'failed').length;
     const skippedCount = recipients.filter((recipient) => recipient.status === 'skipped').length;
-    const status = failedCount === 0 && sentCount > 0
-      ? 'completed'
-      : sentCount > 0
-        ? 'partial_failed'
-        : 'failed';
+    // Unrecorded outcomes: 'failed' would read as "nobody got it" and invite a duplicate resend
+    const unknownCount = recipients.filter((recipient) => recipient.status === 'pending').length;
+    const status = unknownCount > 0
+      ? 'partial_failed'
+      : failedCount === 0 && sentCount > 0
+        ? 'completed'
+        : sentCount > 0
+          ? 'partial_failed'
+          : 'failed';
 
     const stats: BroadcastSendStats = {
       broadcastId,
@@ -597,10 +678,13 @@ export class BroadcastSenderService {
         failedCount,
         skippedCount,
         status,
-        sentAt: nowISO(),
+        sentAt: stale?.sentAt ?? nowISO(),
         updatedAt: nowISO(),
       })
-      .where(eq(broadcasts.id, broadcastId));
+      .where(and(
+        eq(broadcasts.id, broadcastId),
+        stale ? and(eq(broadcasts.status, 'sending'), lt(broadcasts.updatedAt, stale.cutoff)) : undefined
+      ));
 
     return stats;
   }

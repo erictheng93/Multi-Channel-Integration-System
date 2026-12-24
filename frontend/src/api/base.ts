@@ -13,6 +13,11 @@ const RETRY_DELAY_MS = 1000
 
 type RefreshOutcome = 'cookie-refreshed' | 'unauthorized' | null
 
+const REFRESH_LOCK = 'auth-refresh'
+// When any tab last refreshed, so a tab that waited for the lock does not refresh again
+const REFRESHED_AT_KEY = 'authRefreshedAt'
+const REFRESH_LOCK_TIMEOUT_MS = 15_000
+
 export interface RequestOptions {
   retries?: number;
   isRetry?: boolean;
@@ -105,13 +110,45 @@ class ApiClient {
    *   which on /login itself would loop.
    */
   async refreshAuthToken({ redirectOnFailure = true }: { redirectOnFailure?: boolean } = {}): Promise<string | null> {
-    this.refreshInFlight ??= this.requestRefresh().finally(() => { this.refreshInFlight = null })
+    this.refreshInFlight ??= this.refreshAcrossTabs().finally(() => { this.refreshInFlight = null })
     const outcome = await this.refreshInFlight
     if (outcome === 'unauthorized') {
       if (redirectOnFailure) { this.redirectToLogin() }
       return null
     }
     return outcome
+  }
+
+  /**
+   * The refresh token is single-use and shared by every tab: two at once make the server treat
+   * the second as reuse (401, back to /login). The browser frees the lock if a tab dies.
+   */
+  private async refreshAcrossTabs(): Promise<RefreshOutcome> {
+    const locks = globalThis.navigator?.locks
+    if (!locks) { return this.requestRefresh() }
+
+    const askedAt = Date.now()
+    try {
+      return await locks.request(
+        REFRESH_LOCK,
+        { signal: globalThis.AbortSignal.timeout(REFRESH_LOCK_TIMEOUT_MS) },
+        async () => {
+          if (Number(localStorage.getItem(REFRESHED_AT_KEY)) >= askedAt) {
+            window.dispatchEvent(new CustomEvent('auth:token-refreshed'))
+            return 'cookie-refreshed'
+          }
+          const outcome = await this.requestRefresh()
+          if (outcome === 'cookie-refreshed') {
+            // Full storage must not reach the catch below: refreshing twice is the reuse we avoid
+            try { localStorage.setItem(REFRESHED_AT_KEY, String(Date.now())) } catch { /* other tabs refresh themselves */ }
+          }
+          return outcome
+        }
+      )
+    } catch {
+      // The holder is stuck (e.g. a hung request): do not block this tab on it
+      return this.requestRefresh()
+    }
   }
 
   private async requestRefresh(): Promise<RefreshOutcome> {

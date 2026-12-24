@@ -85,7 +85,7 @@ function hashPassword(password: string): string {
 }
 
 const passwords: Record<string, string> = {
- 'admin123': hashPassword('admin123'),
+ '<REDACTED>': hashPassword('<REDACTED>'),
  // ...
 };
 ```

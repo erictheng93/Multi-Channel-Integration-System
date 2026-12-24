@@ -30,6 +30,7 @@ import { contractJson } from '@/utils/api-contract-response';
 import type { DeliveryStatus, MessageType } from '@shared/types/core';
 import { getRecallWindowSeconds } from '@/services/recall-window-config';
 import { cancelBufferedDelivery, scheduleOrDeliverNow } from '../services/buffered-send-scheduler';
+import { MessageDeliveryService, retryWrite } from '../services/message-delivery-service';
 
 /**
  * Resolve the customer platform of an outbound message from its stored
@@ -543,48 +544,6 @@ conversationMessagesHandler.put('/:id/messages/read', jwtAuth, async (c) => {
       return c.json({ success: false, error: 'Permission denied' }, HTTP_STATUS.FORBIDDEN);
     }
 
-    const batchSize = 50;
-    let offset = 0;
-
-    while (true) {
-      const result = await c.env.DB.prepare(`
-        SELECT id, read_by
-        FROM messages
-        WHERE conversation_id = ?
-        ORDER BY created_at ASC
-        LIMIT ? OFFSET ?
-      `).bind(conversationId, batchSize, offset).all<{ id: string; read_by: string | null }>();
-      const rows = result.results || [];
-
-      if (rows.length === 0) {
-        break;
-      }
-
-      const now = nowISO();
-      const statements = rows
-        .map((row) => {
-          const readBy = parseReadBy(row.read_by);
-          if (readBy.includes(agentId)) {
-            return null;
-          }
-
-          return c.env.DB
-            .prepare('UPDATE messages SET read_by = ?, updated_at = ? WHERE id = ?')
-            .bind(JSON.stringify([...readBy, agentId]), now, row.id);
-        })
-        .filter((statement): statement is D1PreparedStatement => statement !== null);
-
-      if (statements.length > 0) {
-        await c.env.DB.batch(statements);
-      }
-
-      if (rows.length < batchSize) {
-        break;
-      }
-
-      offset += rows.length;
-    }
-
     // Read state is per-agent (Migration 0060): marking every message read only
     // clears the badge for the agent who did it, not for the whole team.
     const readAt = nowISO();
@@ -1050,7 +1009,8 @@ conversationMessagesHandler.delete('/:id/messages/:messageId', jwtAuth, async (c
       { deadlineAlreadyEnforced: isBuffered }
     );
 
-    if (!recallResult.success) {
+    // After a buffered cancel the message will never be sent, so the row must not stay 'buffered'.
+    if (!recallResult.success && !isBuffered) {
       return contractJson(
         c,
         conversationMessageContracts.recall,
@@ -1065,15 +1025,29 @@ conversationMessagesHandler.delete('/:id/messages/:messageId', jwtAuth, async (c
 
     const recalledAt = recallResult.recalledAt || nowISO();
 
-    await db
-      .update(messages)
-      .set({
-        isRecalled: true,
-        recalledAt,
-        updatedAt: nowISO(),
-        content: '[This message has been recalled]'
-      })
-      .where(eq(messages.id, messageId));
+    try {
+      await retryWrite(async () => db
+        .update(messages)
+        .set({
+          isRecalled: true,
+          recalledAt,
+          updatedAt: nowISO(),
+          content: '[This message has been recalled]'
+        })
+        .where(eq(messages.id, messageId)));
+    } catch (error) {
+      log.error('Failed to write recalled message', { messageId }, error instanceof Error ? error : String(error));
+      // recallResult.success means the row is already flagged recalled; only the placeholder text is missing.
+      if (!recallResult.success) {
+        const reason = '撤回失敗，訊息未送出，請重新傳送';
+        await new MessageDeliveryService(c.env).markFailed(messageId, reason);
+        return contractJson(c, conversationMessageContracts.recall, {
+          success: false,
+          error: reason,
+          timestamp: nowISO()
+        } as ContractResponse<typeof conversationMessageContracts.recall>, HTTP_STATUS.INTERNAL_SERVER_ERROR);
+      }
+    }
 
     const broadcastService = new WebSocketBroadcastService(c.env);
     await broadcastService.broadcastMessageEvent({

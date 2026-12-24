@@ -99,13 +99,13 @@
 
 
 - ****: `superadmin`
-- ****: `superadmin123`
+- ****: `<REDACTED>`
 - ****: `superadmin@example.com`
 - ****: `admin`
 
 
 - ****: `admin`
-- ****: `admin123`
+- ****: `<REDACTED>`
 - ****: `admin@example.com`
 - ****: `admin`
 
@@ -117,7 +117,7 @@
 
 
 - ****: `agent1`
-- ****: `agent123`
+- ****: `<REDACTED>`
 - ****: `dacagent@example.com`
 - ****: `agent`
 
@@ -181,12 +181,12 @@ if (user.teamId === conversation.assigned_team_id) {
 
 curl -X POST http://localhost:8787/api/auth/login \
  -H 'Content-Type: application/json' \
- -d '{"username":"admin","password":"admin123"}'
+ -d '{"username":"admin","password":"<REDACTED>"}'
 
 
 curl -X POST http://localhost:8787/api/auth/login \
  -H 'Content-Type: application/json' \
- -d '{"username":"agent1","password":"agent123"}'
+ -d '{"username":"agent1","password":"<REDACTED>"}'
 ```
 
 

@@ -17,10 +17,11 @@
 
 import { ref } from 'vue'
 import { useAuthStore } from '@/stores/auth'
-import { useFileUpload } from '@/composables/useFileUpload'
+import { useFileUploadProgress } from '@/composables/message-input/useFileUploadProgress'
 import { useToast } from '@/composables/useToast'
 import type { Message, FileAttachmentData } from '@/types'
 import type { ConversationState } from './useConversationState'
+import { releaseBlobUrls } from './messageMetadata'
 import { createLogger } from '@/utils/logger'
 
 const frontendLogger = createLogger('useMessageHandlers')
@@ -60,7 +61,7 @@ export interface MessageConfirmedData {
   file_attachments?: FileAttachmentData[]
 }
 
-type ConfirmedStatus = 'buffered' | 'pending' | 'sent' | 'failed' | 'partial'
+type ConfirmedStatus = 'buffered' | 'pending' | 'sent' | 'delivered' | 'failed' | 'partial'
 
 /**
  * Phase 2: 待處理訊息資訊（用於 Correlation ID 追蹤）
@@ -106,6 +107,7 @@ export function useMessageHandlers(
 ) {
   const authStore = useAuthStore()
   const { showSuccess, showError } = useToast()
+  const { uploadAttachmentWithProgress } = useFileUploadProgress(ref(conversationId))
 
   // ===== 狀態追蹤 =====
 
@@ -265,11 +267,14 @@ export function useMessageHandlers(
         ? reported
         : 'sent'
 
-    // A message_updated that already landed on the real message outranks an unsettled answer
-    const applyConfirmedStatus = (message: Message) => {
-      const settled = message.deliveryStatus === 'failed' || message.deliveryStatus === 'partial'
+    // A message_updated that already landed on the real message outranks an unsettled answer.
+    // A temp bubble's 'failed' is only this tab's guess, so it never outranks the server.
+    const applyConfirmedStatus = (message: Message, fromServer = true) => {
+      const current = message.deliveryStatus
+      const settled = fromServer && (current === 'failed' || current === 'partial' ||
+        ((reported === 'pending' || reported === 'buffered') && (current === 'sent' || current === 'delivered')))
       const status = settled && reported !== 'sent'
-        ? message.deliveryStatus as 'failed' | 'partial'
+        ? current as ConfirmedStatus
         : confirmedStatus
       message.status = status
       message.deliveryStatus = status
@@ -331,6 +336,7 @@ export function useMessageHandlers(
       frontendLogger.debug(`[MessageHandlers] Race condition detected: WebSocket already added realId`)
       frontendLogger.debug(`[MessageHandlers] Removing duplicate pending message: ${data.tempId}`)
 
+      releaseBlobUrls(pendingMessage)
       const pendingIndex = messageList.indexOf(pendingMessage)
       if (pendingIndex !== -1) {
         messageList.splice(pendingIndex, 1)
@@ -355,7 +361,7 @@ export function useMessageHandlers(
       frontendLogger.debug(`[MessageHandlers] Updated message ID: ${data.tempId} -> ${data.realId}`)
 
       // 更新訊息狀態（buffered 訊息保留倒數欄位，不可標記為已送達）
-      applyConfirmedStatus(pendingMessage)
+      applyConfirmedStatus(pendingMessage, false)
 
       // 如果有真實的檔案附件資料，更新它
       if (data.file_attachments && data.file_attachments.length > 0) {
@@ -364,9 +370,13 @@ export function useMessageHandlers(
       }
 
       // 清理臨時資料
+      releaseBlobUrls(pendingMessage)
       if (pendingMessage.metadata && typeof pendingMessage.metadata === 'object') {
-        delete (pendingMessage.metadata as Record<string, unknown>).uploadProgress
-        delete (pendingMessage.metadata as Record<string, unknown>).pendingAttachments
+        const meta = pendingMessage.metadata as Record<string, unknown>
+        delete meta.uploadProgress
+        delete meta.uploadStatus
+        delete meta.retryContent
+        delete meta.error
       }
 
       frontendLogger.debug('[MessageHandlers] Message status updated to sent with realId')
@@ -383,6 +393,28 @@ export function useMessageHandlers(
       // 邊界情況：兩個訊息都不存在（可能已被清理）
       console.warn(`[MessageHandlers] Neither tempId nor realId found in message list`)
     }
+  }
+
+  /**
+   * The new_message echo of our own send proves the server stored it, even when the HTTP
+   * response is late or lost. Returns false when no bubble of this tab is waiting for it.
+   */
+  function confirmByEcho(echo: Message, correlationId: string): boolean {
+    const pending = pendingByCorrelationId.get(correlationId)
+    if (!pending) {return false}
+    if (!state.httpMessages.messages.value.some(m => m.id === pending.tempId)) {
+      pendingByCorrelationId.delete(correlationId)
+      return false
+    }
+    handleMessageConfirmed({
+      tempId: pending.tempId,
+      realId: echo.id,
+      correlationId,
+      deliveryStatus: echo.deliveryStatus,
+      recallDeadline: echo.recallDeadline,
+      file_attachments: echo.file_attachments
+    })
+    return true
   }
 
   /**
@@ -482,7 +514,38 @@ export function useMessageHandlers(
     }
 
     try {
-      const { uploadSingleFile } = useFileUpload()
+      // A temp- bubble may have been stored with its response lost: ask before sending again
+      const previousId = meta?.correlationId as string | undefined
+      if (messageId.startsWith('temp-') && previousId) {
+        let stored: Message | undefined
+        try {
+          stored = await state.httpMessages.findByCorrelationId(
+            previousId, new Date(failedMessage.createdAt).getTime()
+          )
+        } catch (checkError) {
+          console.error('[MessageHandlers] Could not check whether the message was sent:', checkError)
+          updateOptimisticMessageStatus(messageId, 'failed')
+          showError('無法確認訊息是否已送出，為避免重複傳送，請稍後再試')
+          return
+        }
+        if (stored) {
+          handleMessageConfirmed({
+            tempId: messageId,
+            realId: stored.id,
+            correlationId: previousId,
+            deliveryStatus: stored.deliveryStatus,
+            recallDeadline: stored.recallDeadline,
+            file_attachments: stored.file_attachments
+          })
+          if (stored.deliveryStatus === 'failed') {
+            showError('訊息發送失敗，請再試一次')
+          } else {
+            showSuccess('訊息先前已送出')
+          }
+          return
+        }
+      }
+
       const attachmentIds: string[] = []
 
       // 如果有附件，重新上傳
@@ -494,7 +557,7 @@ export function useMessageHandlers(
         for (const attachment of retryAttachments) {
           try {
             // 使用原始檔案物件重新上傳
-            const result = await uploadSingleFile(attachment.file, {}, progress => {
+            const result = await uploadAttachmentWithProgress(attachment, progress => {
               if (meta) {
                 const overallProgress = Math.round(
                   ((completedFiles + progress / 100) / totalFiles) * 100
@@ -503,8 +566,8 @@ export function useMessageHandlers(
               }
             })
 
-            if (result.success && result.fileId) {
-              attachmentIds.push(result.fileId)
+            if (result.success && result.data?.attachmentId) {
+              attachmentIds.push(result.data.attachmentId)
               completedFiles++
               frontendLogger.debug(`[MessageHandlers] Attachment uploaded: ${attachment.name}`)
             } else {
@@ -528,11 +591,18 @@ export function useMessageHandlers(
         }
       }
 
+      // The echo or a history refresh may have confirmed the bubble while we were waiting
+      if (!state.httpMessages.messages.value.some(m => m.id === messageId)) {return}
+
       // 發送訊息
       updateOptimisticMessageStatus(messageId, 'sending')
 
       // Registered before the request so the new_message echo is recognised as our own
-      const correlationId = `corr-retry-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
+      // (the server stores only this form of id, and the bubble keeps its latest attempt's)
+      const correlationId = `corr-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
+      if (meta) {
+        meta.correlationId = correlationId
+      }
       pendingByCorrelationId.set(correlationId, {
         tempId: messageId, correlationId, content: retryContent, createdAt: Date.now()
       })
@@ -543,11 +613,10 @@ export function useMessageHandlers(
         // A temp- bubble never reached the server, so there is no stored message to replace
         replacesMessageId: messageId.startsWith('temp-') ? undefined : messageId
       })
-      const success = response.success
+      // Already confirmed by the echo: a lost response is not a failure
+      // (the entry otherwise stays, so a late echo can still confirm the bubble)
+      const success = response.success || correlationToRealId.has(correlationId)
       const sent = response.message as Message | undefined
-      if (!success) {
-        pendingByCorrelationId.delete(correlationId)
-      }
 
       if (response.code === 'MESSAGE_NOT_RETRYABLE') {
         // Retried from another tab, or an earlier response was lost
@@ -576,9 +645,9 @@ export function useMessageHandlers(
           updateOptimisticMessageStatus(messageId, 'sent')
         }
         // 清理重試資料
+        releaseBlobUrls(failedMessage)
         if (meta) {
           delete meta.retryContent
-          delete meta.retryAttachments
           delete meta.uploadStatus
           delete meta.uploadProgress
           delete meta.error
@@ -691,6 +760,7 @@ export function useMessageHandlers(
     handleUploadProgress,
     handleMessageConfirmed,
     handleMessageFailed,
+    confirmByEcho,
 
     // Message Operations
     retryFailedMessage,

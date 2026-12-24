@@ -73,6 +73,7 @@ function makeDeps(overrides: Partial<CacheStrategyDeps> = {}) {
   const replaceRows = vi.fn()
   return {
     replaceRows,
+    beginListFetch: () => () => true,
     listWindow: createListWindow({ conversations, pagination, replaceRows, getUserId: getCurrentUserId }),
     loading: ref(false),
     updating: ref(false),
@@ -194,6 +195,31 @@ describe('createCacheStrategy', () => {
   })
 
   describe('loadWithCache', () => {
+    it('leaves the list, flags and errors to the request that superseded it', async () => {
+      let respond!: (_value: unknown) => void
+      mockConversationList.mockReturnValue(new Promise(resolve => { respond = resolve }))
+      let latest = 0
+      const deps = makeDeps({
+        beginListFetch: () => {
+          const seq = ++latest
+          return () => seq === latest
+        }
+      })
+      const strategy = createCacheStrategy(deps)
+
+      const slow = strategy.loadWithCache({ status: 'active' })
+      // another tab was chosen: a newer request owns the list and its loading flag
+      latest++
+      deps.conversations.value = [makeConversation({ id: 'other-tab' })]
+      respond({ success: false, error: 'boom' })
+      await slow
+
+      expect(deps.conversations.value.map(c => c.id)).toEqual(['other-tab'])
+      expect(deps.loading.value).toBe(true)
+      expect(deps.handleError).not.toHaveBeenCalled()
+      expect(deps.loadError.value).toBeNull()
+    })
+
     it('loads from API when no cache exists', async () => {
       mockConversationCache.getConversationList.mockReturnValue({ data: null, needsUpdate: true })
       mockConversationList.mockResolvedValue({

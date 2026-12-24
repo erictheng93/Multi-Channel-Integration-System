@@ -21,18 +21,6 @@ export function createNotificationService(env: NotificationTriggerEnv): Notifica
 }
 
 /**
- * 安全地解析用戶 ID 為數字
- */
-function parseUserId(userId: string | number): number {
-  if (typeof userId === 'number') return userId;
-  const parsed = parseInt(userId, 10);
-  if (isNaN(parsed)) {
-    throw new Error(`Invalid user ID: ${userId}`);
-  }
-  return parsed;
-}
-
-/**
  * 透過 Durable Objects 廣播通知到用戶的 WebSocket 連線
  * 這是實現即時通知的核心方法
  */
@@ -99,11 +87,9 @@ export async function triggerSystemNotification(
 ): Promise<string[]> {
   try {
     const service = createNotificationService(env);
-    const parsedUserIds = options.userIds.map(id => parseUserId(id));
-
     // 1. 建立通知記錄到資料庫
     const notificationIds = await service.notifySystemMessage(
-      parsedUserIds,
+      options.userIds,
       options.title,
       options.content,
       options.data
@@ -111,7 +97,7 @@ export async function triggerSystemNotification(
 
     console.log('[Notification] System notifications created:', {
       notificationIds,
-      userCount: parsedUserIds.length
+      userCount: options.userIds.length
     });
 
     // 2. 透過 WebSocket 即時推送通知給每個用戶
@@ -155,7 +141,7 @@ export async function triggerAgentRemovedFromTeamNotification(
 ): Promise<string | null> {
   try {
     const service = createNotificationService(env);
-    const userId = parseUserId(options.agentId);
+    const userId = options.agentId;
 
     const content = `您已被 ${options.removedBy} 移出「${options.teamName}」團隊`;
 
@@ -320,7 +306,7 @@ export async function triggerTaskReminderNotification(
 ): Promise<string | null> {
   try {
     const service = createNotificationService(env);
-    const userId = parseUserId(options.userId);
+    const { userId } = options;
 
     const notificationContent = options.content
       ? `${options.title}: ${options.content.substring(0, 50)}${options.content.length > 50 ? '...' : ''}`

@@ -146,7 +146,7 @@ const pageSize = PAGINATION_LIMITS.DEFAULT_PAGE_SIZE;
 ```typescript
 // 絕對禁止！
 const apiKey = 'sk-1234567890abcdef';
-const password = 'admin123';
+const password = '<REDACTED>';
 const jwtSecret = 'my-secret-key';
 
 // 正確方式：使用環境變量
