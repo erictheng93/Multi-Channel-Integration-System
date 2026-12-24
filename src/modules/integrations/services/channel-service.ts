@@ -265,7 +265,7 @@ export class ChannelService implements IChannelIntegrationService {
       let newCredentials: ChannelCredentials = {};
       const newWebhookConfig = { ...existingWebhookConfig };
 
-      // Get existing decrypted credentials for merging
+      // Get existing decrypted credentials for merging ({} when they cannot be decrypted)
       const existingCreds = await this.credentialService.getDecryptedCredentials(channel);
 
       // Update platform-specific config (JSON columns only)
@@ -322,9 +322,10 @@ export class ChannelService implements IChannelIntegrationService {
       // Update JSON columns
       const hasConfigChange = request.lineConfig || request.facebookConfig || request.whatsappConfig;
       if (hasConfigChange) {
-        // If no new credentials provided, keep existing
-        if (!newCredentials.accessToken && !newCredentials.secret && !newCredentials.appSecret) {
-          newCredentials = existingCreds;
+        // A new secret is saved next to the old ones; if those cannot be read, saving would erase them
+        if (credentialsChanged && channel.credentials && Object.keys(existingCreds).length === 0
+          && Object.values(newCredentials).some((value) => !value)) {
+          return { success: false, error: '無法解密現有的頻道憑證，請一次填寫所有憑證欄位後再儲存' };
         }
 
         const jsonColumns = await this.credentialService.buildJsonColumns(
@@ -335,7 +336,8 @@ export class ChannelService implements IChannelIntegrationService {
           existingStats
         );
         updateData.config = jsonColumns.config;
-        updateData.credentials = jsonColumns.credentials;
+        // Without a new secret the stored ciphertext stays as it is
+        if (credentialsChanged) updateData.credentials = jsonColumns.credentials;
         updateData.webhookConfig = jsonColumns.webhookConfig;
         updateData.stats = jsonColumns.stats;
       }
