@@ -219,6 +219,13 @@ changePasswordHandler.post('/change-password', changePasswordAuth, async (c) => 
       }, HTTP_STATUS.NOT_FOUND);
     }
 
+    if (member.passwordPolicy === 'unchangeable') {
+      return c.json({
+        success: false,
+        error: '此帳號的密碼不允許自行變更，請聯絡管理員'
+      }, HTTP_STATUS.FORBIDDEN);
+    }
+
     if (!usingTempPasswordToken) {
       // Verify current password using bcrypt
       const isCurrentPasswordValid = await verifyPassword(data.currentPassword!, member.passwordHash);

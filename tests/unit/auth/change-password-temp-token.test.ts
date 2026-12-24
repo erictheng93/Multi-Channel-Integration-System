@@ -219,4 +219,11 @@ describe('change-password temp token auth', () => {
     expect((await submit()).status).toBe(401)
     expect(mocks.updateSet).not.toHaveBeenCalled()
   })
+
+  it("refuses an 'unchangeable' account without touching the password or policy", async () => {
+    mocks.selectLimit.mockResolvedValue([{ id: 'agent-1', passwordHash: 'old-hash', passwordPolicy: 'unchangeable' }])
+
+    expect((await submit()).status).toBe(403)
+    expect(mocks.updateSet).not.toHaveBeenCalled()
+  })
 })
