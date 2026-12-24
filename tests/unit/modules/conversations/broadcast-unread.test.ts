@@ -107,6 +107,16 @@ describe('an agent reply clears unread only once the platform accepted it (0081)
     expect(await unread(db)).toBe(0);
   });
 
+  it('delivery never moves the marker back or lets a broadcast count', async () => {
+    const db = setup();
+    const late = addMsg(db, 'c', 'agent', ago(2000), { sent: 0 });
+    const broadcast = addMsg(db, 'c', 'agent', ago(500), { sent: 0, metadata: BROADCAST });
+    addMsg(db, 'c', 'agent', ago(1000));
+    db.prepare('UPDATE messages SET is_sent = 1 WHERE id IN (?, ?)').run(late, broadcast);
+    expect(markerOf(db)).toBe(ago(1000));
+    expect((await healMessageMarkers(d1Of(db), NOW)).corrected).toBe(0);
+  });
+
   it('brings unread back when the reply is recalled; a system message still counts', async () => {
     const db = setup();
     const id = addMsg(db, 'c', 'agent', ago(2000));

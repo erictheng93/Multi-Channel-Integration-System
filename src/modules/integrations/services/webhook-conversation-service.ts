@@ -341,7 +341,8 @@ export async function isDuplicateMessage(
 /**
  * created_at for an inbound message: the platform's event time, so a retried or dead-letter-replayed
  * message keeps its place in the conversation. It stays `now` when the older time could hide the message:
- *  - an agent/system reply, a read or a close since then would leave it out of unread and 待回覆;
+ *  - an agent/system reply, a read or a close since then would leave it out of unread and 待回覆. Replies are
+ *    read from messages, not last_agent_message_at: one still being delivered moves that marker later (0081);
  *  - a previous Taipei day is beyond what the nightly heal is sure to recount for message_daily_stats.
  * Decided inside the INSERT, so a reply or read cannot slip in between check and write.
  */
@@ -350,7 +351,9 @@ function inboundCreatedAt(conversationId: string, now: string, eventTimeMs?: num
   if (taipeiDateString(eventTimeMs) !== taipeiDateString(Date.parse(now))) return now;
   const at = new Date(eventTimeMs).toISOString();
   return sql<string>`CASE WHEN EXISTS (
-      SELECT 1 FROM conversations WHERE id = ${conversationId} AND (last_agent_message_at >= ${at} OR unread_floor_at >= ${at})
+      SELECT 1 FROM conversations WHERE id = ${conversationId} AND unread_floor_at >= ${at}
+    ) OR EXISTS (
+      SELECT 1 FROM messages WHERE conversation_id = ${conversationId} AND created_at >= ${at} AND sender_type <> 'customer' AND deleted_at IS NULL
     ) OR EXISTS (
       SELECT 1 FROM conversation_read_states WHERE conversation_id = ${conversationId} AND last_read_at >= ${at}
     ) THEN ${now} ELSE ${at} END`;

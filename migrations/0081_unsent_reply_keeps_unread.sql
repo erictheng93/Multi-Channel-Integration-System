@@ -19,12 +19,14 @@
 -- DEPLOY ORDER: apply this migration first (db:migrate), then deploy the Worker right away. The other way
 -- round the new nightly heal can lower a marker that the old triggers never raise again on delivery.
 --
--- The two triggers are re-created from 0080 under the same names (so that re-running 0080 replaces them
--- rather than adding a second set; re-run this file after it). Safe to re-run.
+-- The first two triggers are re-created from 0080 under the same names; re-run this file after re-running
+-- 0080. Delivery has its own trigger because it runs for every reply: it only moves the marker forward,
+-- like an insert, instead of reading the conversation's whole message history. Safe to re-run.
 -- tests/unit/modules/conversations/broadcast-unread.test.ts fails on drift.
 
 DROP TRIGGER IF EXISTS trg_messages_marker_agent_insert;
 DROP TRIGGER IF EXISTS trg_messages_marker_agent_deleted;
+DROP TRIGGER IF EXISTS trg_messages_marker_agent_sent;
 
 CREATE TRIGGER IF NOT EXISTS trg_messages_marker_agent_insert
 AFTER INSERT ON messages
@@ -38,11 +40,24 @@ BEGIN
     AND (last_agent_message_at IS NULL OR last_agent_message_at < NEW.created_at);
 END;
 
--- Also covers delivery (is_sent) and recall, despite the name kept from 0071.
+CREATE TRIGGER IF NOT EXISTS trg_messages_marker_agent_sent
+AFTER UPDATE OF is_sent ON messages
+WHEN NEW.sender_type = 'agent' AND COALESCE(OLD.is_sent, 1) = 0 AND NEW.deleted_at IS NULL
+  AND (NEW.metadata IS NULL OR NEW.metadata NOT LIKE '%"broadcastKeepsUnread"%')
+      AND (NEW.sender_type = 'system' OR (COALESCE(NEW.is_sent, 1) = 1 AND COALESCE(NEW.is_recalled, 0) = 0))
+BEGIN
+  UPDATE conversations
+  SET last_agent_message_at = NEW.created_at
+  WHERE id = NEW.conversation_id
+    AND (last_agent_message_at IS NULL OR last_agent_message_at < NEW.created_at);
+END;
+
+-- Also covers recall and a withdrawn is_sent, despite the name kept from 0071.
 CREATE TRIGGER IF NOT EXISTS trg_messages_marker_agent_deleted
 AFTER UPDATE OF is_sent, is_recalled, deleted_at ON messages
 WHEN NEW.sender_type IN ('agent', 'system')
-  AND (OLD.is_sent IS NOT NEW.is_sent OR OLD.is_recalled IS NOT NEW.is_recalled
+  AND ((COALESCE(OLD.is_sent, 1) = 1 AND NEW.is_sent = 0)
+    OR COALESCE(OLD.is_recalled, 0) <> COALESCE(NEW.is_recalled, 0)
     OR (OLD.deleted_at IS NULL) <> (NEW.deleted_at IS NULL))
 BEGIN
   UPDATE conversations

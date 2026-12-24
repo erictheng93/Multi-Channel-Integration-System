@@ -48,7 +48,8 @@ describe('saveMessage time of a late message', () => {
   });
 
   it.each([
-    ['an agent replied', "UPDATE conversations SET last_agent_message_at = '2026-12-24T05:30:00.000Z'"],
+    ['an agent replied', "INSERT INTO messages (id, conversation_id, sender_type, is_sent, created_at) VALUES ('r', 'conv-1', 'agent', 1, '2026-12-24T05:30:00.000Z')"],
+    ['an agent reply is still being delivered', "INSERT INTO messages (id, conversation_id, sender_type, is_sent, created_at) VALUES ('r', 'conv-1', 'agent', 0, '2026-12-24T05:30:00.000Z')"],
     ['the conversation was closed', "UPDATE conversations SET unread_floor_at = '2026-12-24T05:30:00.000Z'"],
     ['an agent read it', "INSERT INTO conversation_read_states (agent_id, conversation_id, last_read_at) VALUES ('a', 'conv-1', '2026-12-24T05:30:00.000Z')"],
   ])('uses now when %s since the event, so the message stays unread', async (_name, statement) => {
