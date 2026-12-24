@@ -543,48 +543,6 @@ conversationMessagesHandler.put('/:id/messages/read', jwtAuth, async (c) => {
       return c.json({ success: false, error: 'Permission denied' }, HTTP_STATUS.FORBIDDEN);
     }
 
-    const batchSize = 50;
-    let offset = 0;
-
-    while (true) {
-      const result = await c.env.DB.prepare(`
-        SELECT id, read_by
-        FROM messages
-        WHERE conversation_id = ?
-        ORDER BY created_at ASC
-        LIMIT ? OFFSET ?
-      `).bind(conversationId, batchSize, offset).all<{ id: string; read_by: string | null }>();
-      const rows = result.results || [];
-
-      if (rows.length === 0) {
-        break;
-      }
-
-      const now = nowISO();
-      const statements = rows
-        .map((row) => {
-          const readBy = parseReadBy(row.read_by);
-          if (readBy.includes(agentId)) {
-            return null;
-          }
-
-          return c.env.DB
-            .prepare('UPDATE messages SET read_by = ?, updated_at = ? WHERE id = ?')
-            .bind(JSON.stringify([...readBy, agentId]), now, row.id);
-        })
-        .filter((statement): statement is D1PreparedStatement => statement !== null);
-
-      if (statements.length > 0) {
-        await c.env.DB.batch(statements);
-      }
-
-      if (rows.length < batchSize) {
-        break;
-      }
-
-      offset += rows.length;
-    }
-
     // Read state is per-agent (Migration 0060): marking every message read only
     // clears the badge for the agent who did it, not for the whole team.
     const readAt = nowISO();
