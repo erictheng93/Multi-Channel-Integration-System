@@ -6,6 +6,7 @@
       ref="triggerBtnRef"
       class="tag-trigger-btn"
       :class="{ 'has-tags': selectedTags.length > 0 }"
+      :disabled="disabled"
       :aria-label="selectedTags.length > 0 ? `${buttonLabel || ''}，已選 ${selectedTags.length} 個` : (buttonLabel || '新增標籤')"
       @click="togglePanel"
     >
@@ -124,7 +125,7 @@
 
           <!-- 標籤列表 -->
           <div
-            v-if="availableTags.length > 0"
+            v-if="allTags.length > 0"
             class="tags-list"
           >
             <div
@@ -229,7 +230,9 @@ const props = withDefaults(defineProps<Props>(), {
   conversationId: undefined,
   alwaysOpen: false,
   allowCreate: true,
-  buttonLabel: ''
+  buttonLabel: '',
+  knownTags: () => [],
+  disabled: false
 })
 const emit = defineEmits<Emits>()
 const frontendLogger = createLogger('TagSelector')
@@ -237,7 +240,6 @@ import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { createTag, type Tag } from '@/api/tags'
 import { tagCacheService } from '@/services/tagCacheService'
 import { useAuthStore } from '@/stores/auth'
-import { debounce } from '@/utils/debounce'
 
 interface Props {
   modelValue: number[]
@@ -246,6 +248,8 @@ interface Props {
   alwaysOpen?: boolean
   allowCreate?: boolean
   buttonLabel?: string  // 新增：按鈕文字
+  knownTags?: Tag[]  // 已持有的標籤；清單（團隊範圍、100 筆上限）未必包含
+  disabled?: boolean
 }
 
 interface Emits {
@@ -262,14 +266,23 @@ const triggerBtnRef = ref<HTMLElement | null>(null)
 const panelRef = ref<HTMLElement | null>(null)
 const panelStyle = ref<Record<string, string>>({})
 
-// 优化：使用缓存服务获取标签数据
-const availableTags = computed(() => tagCacheService.getAllTags())
+// 优化：使用缓存服务获取标签数据（快取本身非響應式，掛載與開啟面板時重新讀取）
+const availableTags = ref<Tag[]>([])
+const loadTags = async () => {
+  availableTags.value = await tagCacheService.ensureTagsLoaded()
+}
+
+// 清單缺少的已持有標籤仍需顯示並保留，否則儲存時會被靜默移除
+const allTags = computed(() => {
+  const listed = new Set(availableTags.value.map(tag => tag.id))
+  return [...availableTags.value, ...props.knownTags.filter(tag => !listed.has(tag.id))]
+})
 
 // 過濾標籤
 const filteredTags = computed(() => {
-  if (!searchQuery.value) {return availableTags.value}
+  if (!searchQuery.value) {return allTags.value}
   const query = searchQuery.value.toLowerCase()
-  return availableTags.value.filter(
+  return allTags.value.filter(
     tag => tag.name.toLowerCase().includes(query) || tag.description?.toLowerCase().includes(query)
   )
 })
@@ -282,6 +295,7 @@ const togglePanel = () => {
   isOpen.value = !isOpen.value
 
   if (isOpen.value) {
+    void loadTags()
     nextTick(() => {
       calculatePanelPosition()
     })
@@ -372,6 +386,7 @@ const quickCreateTag = async () => {
     if (response.success && response.data) {
       // 乐观更新：立即添加到缓存
       tagCacheService.optimisticAddTag(response.data)
+      availableTags.value = tagCacheService.getAllTags()
 
       selectedTags.value.push(response.data.id)
       searchQuery.value = ''
@@ -383,20 +398,15 @@ const quickCreateTag = async () => {
   }
 }
 
-// 优化：防抖的确认操作（500ms延迟）
-const debouncedConfirm = debounce(() => {
-  emit('update:modelValue', selectedTags.value)
-  const selected = availableTags.value.filter(t => selectedTags.value.includes(t.id))
-  emit('change', selected)
-  frontendLogger.debug('[TagSelector] Tags updated (debounced):', selected.map(t => t.name))
-}, 500)
-
+// 立即送出：延遲送出時若已切換客戶，會把選取結果寫到別的客戶身上
 const handleConfirm = () => {
   if (!props.alwaysOpen) {
     isOpen.value = false
   }
-  // 使用防抖版本，避免快速点击时多次触发
-  debouncedConfirm()
+  emit('update:modelValue', [...selectedTags.value])
+  const selected = allTags.value.filter(t => selectedTags.value.includes(t.id))
+  emit('change', selected)
+  frontendLogger.debug('[TagSelector] Tags updated:', selected.map(t => t.name))
 }
 
 // 取消
@@ -412,9 +422,13 @@ watch(() => props.modelValue, (newVal) => {
   selectedTags.value = [...newVal]
 })
 
+watch(() => props.disabled, (disabled) => {
+  if (disabled) { isOpen.value = false }
+})
+
 // 优化：组件挂载时确保标签已加载
 onMounted(async () => {
-  await tagCacheService.ensureTagsLoaded()
+  await loadTags()
   frontendLogger.debug('[TagSelector] Tags loaded from cache')
 
   // 監聽全局點擊事件（參考指派管理）
@@ -450,6 +464,11 @@ onBeforeUnmount(() => {
   transition: all 0.2s;
   white-space: nowrap;
   user-select: none;
+}
+
+.tag-trigger-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .tag-trigger-btn:hover {
