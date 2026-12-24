@@ -8,5 +8,5 @@ export function safeErrorMessage(error: unknown): string {
     current = current.cause;
   }
   const message = current instanceof Error ? current.message : String(current);
-  return message.replace(/\s*\bparams:[\s\S]*$/, '');
+  return (message.split(/\bparams:/, 1)[0] ?? '').trimEnd();
 }
