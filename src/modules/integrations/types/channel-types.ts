@@ -280,15 +280,6 @@ export interface ChannelHealthStatus {
 }
 
 /**
- * Webhook URL generation options
- */
-export interface WebhookUrlOptions {
-  teamId: number;
-  platform: ChannelPlatform;
-  regenerateToken?: boolean;
-}
-
-/**
  * Channel integration service interface
  */
 export interface ChannelIntegrationService {
@@ -298,7 +289,6 @@ export interface ChannelIntegrationService {
   getChannelsByTeam(teamId: number, platform?: ChannelPlatform): Promise<ChannelIntegration[]>;
   updateChannel(request: ChannelUpdateRequest): Promise<ChannelConfigResponse>;
   deactivateChannel(channelId: number): Promise<boolean>;
-  generateWebhookUrl(options: WebhookUrlOptions): Promise<string>;
   getChannelStatistics(channelId: number): Promise<ChannelStatistics>;
   checkChannelHealth(channelId: number): Promise<ChannelHealthStatus>;
 }
