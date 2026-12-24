@@ -175,4 +175,53 @@ describe('BroadcastSenderService send flow', () => {
       expect(await sender.send('b-1', agent)).toMatchObject({ status: 'completed' });
     });
   });
+
+  describe('large and interrupted sends', () => {
+    const rows = () => fixture.db.select().from(broadcastRecipients);
+    const broadcast = async (id = 'b-1') => (await fixture.db.select().from(broadcasts).where(eq(broadcasts.id, id)))[0]!;
+    const addRecipients = async (count: number) => {
+      for (let i = 0; i < count; i += 10) {
+        await fixture.db.insert(broadcastRecipients).values(Array.from({ length: Math.min(10, count - i) }, (_, j) => ({
+          broadcastId: 'b-1', platform: 'line', platformUserId: `X${i + j}`,
+        })));
+      }
+    };
+
+    it('records each 500-user batch before sending the next', async () => {
+      await addRecipients(599); // 600 with U1
+      const recorded: number[] = [];
+      mocks.multicast.mockImplementation(async () => {
+        recorded.push((await rows()).filter((r) => r.status === 'sent').length);
+        return { success: true, failedUserIds: [] };
+      });
+
+      expect(await sender.send('b-1', actor)).toMatchObject({ status: 'completed', sentCount: 600 });
+      expect(recorded).toEqual([0, 500]);
+    });
+
+    it('does not report delivered recipients as failed when recording them fails', async () => {
+      fixture.sqlite.exec(`CREATE TRIGGER fail_mark BEFORE UPDATE OF status ON broadcast_recipients
+        BEGIN SELECT RAISE(ABORT, 'D1 down'); END`);
+
+      expect(await sender.send('b-1', actor)).toMatchObject({ status: 'partial_failed', sentCount: 0, failedCount: 0 });
+      expect(await rows()).toEqual([expect.objectContaining({ status: 'pending' })]);
+      expect(await fixture.db.select().from(messages)).toHaveLength(1);
+    });
+
+    it('closes an abandoned send without sending, and leaves a recent one alone', async () => {
+      await addRecipients(1);
+      fixture.sqlite.prepare("UPDATE broadcast_recipients SET status = 'sent' WHERE platform_user_id = 'U1'").run();
+      const touched = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
+      fixture.sqlite.prepare("UPDATE broadcasts SET status = 'sending', updated_at = ?").run(touched(5));
+      expect(await sender.finalizeStaleBroadcasts()).toBe(0);
+      expect((await broadcast()).status).toBe('sending');
+
+      const last = touched(31);
+      fixture.sqlite.prepare('UPDATE broadcasts SET updated_at = ?').run(last);
+      expect(await sender.finalizeStaleBroadcasts()).toBe(1);
+      expect(await broadcast()).toMatchObject({ status: 'partial_failed', sentCount: 1, failedCount: 0, sentAt: last });
+      expect((await rows()).map((r) => r.status).sort()).toEqual(['pending', 'sent']);
+      expect(mocks.multicast).not.toHaveBeenCalled();
+    });
+  });
 });

@@ -6,6 +6,7 @@ import {
   LINE_QUOTA_CRON,
   LineQuotaMonitorService,
 } from '@modules/broadcast/services/line-quota-monitor-service';
+import { BroadcastSenderService } from '@modules/broadcast/services/broadcast-sender-service';
 import { recordWsMetricsSnapshot } from '@modules/websocket/services/realtime-metrics-service';
 import { createDbClient } from '@/db/drizzle-factory';
 import { aggregateMessageRollup, healRecentMessageRollup } from '@modules/dashboard/services/message-rollup-service';
@@ -72,7 +73,7 @@ export async function scheduled(
     return;
   }
 
-  const [, , reportStats, rollupResult] = await Promise.allSettled([
+  const [, , reportStats, rollupResult, staleBroadcasts] = await Promise.allSettled([
     handleScheduledEvent(env),
     // One broadcaster request + one insert + 7-day prune; never throws, no DO alarm involved.
     recordWsMetricsSnapshot(env),
@@ -82,7 +83,12 @@ export async function scheduled(
     })(),
     // Fold new messages into message_daily_stats. Reads only messages after the watermark.
     aggregateMessageRollup(env.DB, Date.now()),
+    // Close broadcasts left 'sending' by a request that died. One bounded query; sends nothing.
+    (async () => new BroadcastSenderService(createDbClient(env.DB), env).finalizeStaleBroadcasts())(),
   ]);
+  if (staleBroadcasts.status === 'rejected') {
+    log.error('Stale broadcast finalization failed', {}, staleBroadcasts.reason instanceof Error ? staleBroadcasts.reason : new Error(String(staleBroadcasts.reason)));
+  }
   if (rollupResult.status === 'rejected') {
     log.error('Message rollup aggregation failed', {}, rollupResult.reason instanceof Error ? rollupResult.reason : new Error(String(rollupResult.reason)));
   }
