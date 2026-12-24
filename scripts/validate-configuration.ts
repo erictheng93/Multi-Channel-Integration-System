@@ -62,7 +62,6 @@ function checkPackageJson(): void {
         'bun scripts/guard-production-command.ts drizzle:introspect -- drizzle-kit introspect',
       'db:query':
         'bun scripts/guard-production-command.ts d1:query -- wrangler d1 execute mcis-db --remote',
-      'sync:db:structure': 'bun scripts/sync-database.ts --schema-only',
     };
 
     for (const [scriptName, expectedCommand] of Object.entries(expectedScripts)) {
