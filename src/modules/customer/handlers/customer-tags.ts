@@ -14,7 +14,7 @@ import { tagContracts } from '@shared/api-contracts';
 import { contractJson } from '@/utils/api-contract-response';
 import { customers, tags, customerTags } from '@/db/schema';
 import { createDbClient } from '@/db/drizzle-factory';
-import { sql, eq, and, or, inArray, isNull, isNotNull, asc, desc, count } from 'drizzle-orm';
+import { sql, eq, and, or, inArray, notInArray, isNull, isNotNull, asc, desc, count } from 'drizzle-orm';
 import { WebSocketBroadcastService } from '@/services/websocket-broadcast-service';
 import { ActivityService, ACTIVITY_ACTIONS, RESOURCE_TYPES } from '@modules/activities';
 import { diffChanges } from '@modules/activities/utils/diff-changes';
@@ -282,7 +282,7 @@ export const customerTagsHandler = {
       }
 
       const previousTags = await drizzleDb
-        .select({ id: tags.id, name: tags.name, assignedBy: customerTags.assignedBy, assignedAt: customerTags.assignedAt })
+        .select({ id: tags.id, name: tags.name, isActive: tags.isActive, assignedBy: customerTags.assignedBy, assignedAt: customerTags.assignedAt })
         .from(customerTags)
         .innerJoin(tags, eq(customerTags.tagId, tags.id))
         .where(eq(customerTags.customerId, customerId))
@@ -297,7 +297,11 @@ export const customerTagsHandler = {
       // 刪除與新增放在同一個 batch（單一交易）：新增失敗時保留原有標籤。
       // 每列 3 個綁定參數，分批避免超過 D1 的 100 個上限。
       await drizzleDb.batch([
-        drizzleDb.delete(customerTags).where(eq(customerTags.customerId, customerId)),
+        // GET hides deactivated tags, so the caller cannot know it must send them: keep those
+        drizzleDb.delete(customerTags).where(and(
+          eq(customerTags.customerId, customerId),
+          notInArray(customerTags.tagId, drizzleDb.select({ id: tags.id }).from(tags).where(eq(tags.isActive, false)))
+        )),
         ...chunkItems(tagIds, 30).map(ids => drizzleDb
           .insert(customerTags)
           .values(ids.map(tagId => ({ customerId, tagId, assignedBy: String(assignedBy) }))))
@@ -307,9 +311,10 @@ export const customerTagsHandler = {
       const customerForLog = await drizzleDb.select({ displayName: customers.displayName }).from(customers).where(eq(customers.id, customerId)).limit(1);
       const custName = customerForLog[0]?.displayName || String(customerId);
       const tagsForLog = tagIds.length > 0 ? await drizzleDb.select({ name: tags.name }).from(tags).where(inArray(tags.id, tagIds)).orderBy(tags.id) : [];
-      const tagNames = tagsForLog.map(t => t.name).join(', ');
+      const keptTags = previousTags.filter(t => t.isActive === false);
+      const tagNames = [...tagsForLog, ...keptTags].map(t => t.name).join(', ');
       const previousTagIds = previousTags.map(t => t.id);
-      const newTagIds = [...tagIds].sort((a, b) => a - b);
+      const newTagIds = [...tagIds, ...keptTags.map(t => t.id)].sort((a, b) => a - b);
       if (JSON.stringify(previousTagIds) !== JSON.stringify(newTagIds)) {
         const activityService = new ActivityService(c.env.DB);
         await activityService.logActivity({
