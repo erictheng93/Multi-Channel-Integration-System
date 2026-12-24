@@ -67,9 +67,7 @@ export class FileStorageService {
       };
 
       if (platform === PLATFORMS.LINE && (originalUrl.includes('api.line.me') || originalUrl.includes('api-data.line.me'))) {
-        const hasToken = !!this.env.LINE_CHANNEL_ACCESS_TOKEN;
-        const tokenPrefix = hasToken ? this.env.LINE_CHANNEL_ACCESS_TOKEN.substring(0, 10) + '...' : 'MISSING';
-        console.log(`[FileStorage] LINE auth token status:`, { hasToken, tokenPrefix });
+        console.log(`[FileStorage] LINE auth token status:`, { hasToken: !!this.env.LINE_CHANNEL_ACCESS_TOKEN });
         headers['Authorization'] = `Bearer ${this.env.LINE_CHANNEL_ACCESS_TOKEN}`;
       }
 
