@@ -43,7 +43,8 @@ concurrency:
   # The checkout (PR/push) and the deployed site (schedule/dispatch) are different checks:
   # one must never cancel the other, or a commit ends up "cancelled" and never swept.
   group: responsive-${{ github.ref }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'deployed' || 'checkout' }}
-  # Only a newer PR push makes the older run worthless; every main commit keeps its own result.
+  # Only a newer PR push interrupts a running run. On main, a newer commit still replaces a
+  # waiting run, so a burst of merges is checked at its last commit.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
