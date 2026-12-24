@@ -22,6 +22,7 @@ import { useLoadingState } from '@/composables/useLoadingState'
 import { conversationCache } from '@/utils/conversationCache'
 import type { Message } from '@/types'
 import { createLogger } from '@/utils/logger'
+import { metadataObject } from './messageMetadata'
 
 const frontendLogger = createLogger('useConversationState')
 
@@ -29,17 +30,6 @@ export interface ConversationStateOptions {
   enablePagination?: boolean
   pageSize?: number
   enableProgressiveLoading?: boolean
-}
-
-/** History rows hold metadata as a JSON string. */
-function metadataObject(raw: unknown): Record<string, unknown> {
-  if (typeof raw !== 'string') {return (raw ?? {}) as Record<string, unknown>}
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    return parsed && typeof parsed === 'object' ? parsed as Record<string, unknown> : {}
-  } catch {
-    return {}
-  }
 }
 
 export function useConversationState(

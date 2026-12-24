@@ -71,6 +71,7 @@ function createMockState(messages: Message[] = []): ConversationState {
       }),
       sendMessage: vi.fn().mockResolvedValue(true),
       sendMessageWithAttachments: vi.fn().mockResolvedValue({ success: true }),
+      findByCorrelationId: vi.fn().mockResolvedValue(undefined),
       loading: ref(false),
       error: ref(null),
       hasMore: ref(false),

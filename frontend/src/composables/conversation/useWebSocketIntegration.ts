@@ -194,6 +194,11 @@ export function useWebSocketIntegration(
       const correlationId = msg.message.correlationId ||
         (msg.message.metadata as Record<string, unknown> | undefined)?.correlationId as string | undefined
 
+      // Our own send, still waiting for its response: the echo confirms the bubble
+      if (correlationId && handlers.confirmByEcho(msg.message, correlationId)) {
+        return
+      }
+
       // 檢查是否是本標籤發送的訊息（避免重複）
       // Phase 2: 優先使用 correlationId 進行匹配（更可靠）
       if (handlers.isSentMessage(messageId, correlationId)) {
