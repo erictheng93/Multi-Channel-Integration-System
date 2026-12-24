@@ -71,6 +71,23 @@ describe('DistributedLockService ownership through a real LockCoordinator', () =
 
   const fast = { ttl: 30000, timeout: 200, retryInterval: 10 };
 
+  it('keeps waiting for the whole timeout, not just 50 attempts', async () => {
+    vi.useFakeTimers();
+    try {
+      const service = serviceFor(realCoordinator());
+      const held = await service.acquireLock('res');
+      let acquired = false;
+      const waiting = service.acquireLock('res', { timeout: 8000 }).then(() => { acquired = true; });
+      waiting.catch(() => {});
+      await vi.advanceTimersByTimeAsync(7000);
+      await service.releaseLock(held);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(acquired).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('releases an acquired lock so the resource can be taken again immediately', async () => {
     const service = serviceFor(realCoordinator());
     const lockId = await service.acquireLock('res', fast);
