@@ -6,7 +6,7 @@ import type { Bindings } from '@/types';
 import { jwtAuth, requireManagerOrAdmin } from '@/middleware/auth';
 import { getUserById, verifyJWT, hashPassword, verifyPassword } from '@/utils/auth';
 import { newPasswordError } from '@/utils/auth-password';
-import { bumpTokensValidAfter } from '@/utils/auth-jwt';
+import { bumpTokensValidAfter, isIssuedBeforeTokenEpoch } from '@/utils/auth-jwt';
 import { revokeUserWebSocketSessions } from '@/services/websocket-access-revocation';
 import { createDbClient } from '@/db/drizzle-factory';
 import { and, eq } from 'drizzle-orm';
@@ -61,6 +61,11 @@ async function changePasswordAuth(c: PasswordContext, next: Next): Promise<Respo
     const revoked = await c.env.CACHE.get(`revoked:${payload.jti}`);
     if (revoked) {
       return c.json({ error: 'Password change token has already been used' }, HTTP_STATUS.UNAUTHORIZED);
+    }
+
+    // An admin reset or a completed change kills this token too. A KV failure throws into the catch (401).
+    if (await isIssuedBeforeTokenEpoch(c.env.CACHE, payload)) {
+      return c.json({ error: 'Password change token is no longer valid' }, HTTP_STATUS.UNAUTHORIZED);
     }
 
     const user = await getUserById(c.env.DB, payload.userId);

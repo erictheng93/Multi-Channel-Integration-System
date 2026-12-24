@@ -180,4 +180,43 @@ describe('change-password temp token auth', () => {
     expect(response.status).toBe(401)
     expect(mocks.updateSet).not.toHaveBeenCalled()
   })
+
+  const submit = () => createApp().request('/api/auth/change-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer temp-token' },
+    body: JSON.stringify({ newPassword: 'new-password' })
+  })
+  const epoch = (value: number) => mocks.cacheGet.mockImplementation(
+    async (key: string) => key === 'tokens-valid-after:agent-1' ? String(value) : null
+  )
+  const issuedAt = (iatMs: number) => mocks.verifyJWT.mockResolvedValue({
+    userId: 'agent-1', type: 'temp_password_change', jti: 'temp-jti-1',
+    iat: Math.floor(iatMs / 1000), iatMs
+  })
+
+  it('rejects a temp token issued before an admin reset or a completed change', async () => {
+    issuedAt(1_800_000_000_000)
+    epoch(1_800_000_000_001)
+
+    expect((await submit()).status).toBe(401)
+    expect(mocks.updateSet).not.toHaveBeenCalled()
+  })
+
+  it('accepts a temp token issued right after a reset', async () => {
+    issuedAt(1_800_000_000_002)
+    epoch(1_800_000_000_001)
+
+    expect((await submit()).status).toBe(200)
+  })
+
+  it('fails closed when the token epoch cannot be read', async () => {
+    issuedAt(1_800_000_000_000)
+    mocks.cacheGet.mockImplementation(async (key: string) => {
+      if (key.startsWith('tokens-valid-after:')) throw new Error('KV down')
+      return null
+    })
+
+    expect((await submit()).status).toBe(401)
+    expect(mocks.updateSet).not.toHaveBeenCalled()
+  })
 })
