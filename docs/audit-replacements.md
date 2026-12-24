@@ -30,7 +30,6 @@
 - 前端 `tsx` 可先試將 frontend/package.json 第 37、42–44 行的四個腳本改為 Bun 直接執行，比對輸出、退出碼與檔案副作用。後端 scripts/test-line-connection.ps1 第 175 行仍引用 tsx，且根鎖檔的 drizzle-kit 也依賴它。移除直接宣告未必能清除間接依賴。
 - `vue-draggable-plus` 用於 frontend/src/components/team/MemberListSection.vue 第 290 行與 TeamListSection.vue 第 140 行。若產品接受上下移動按鈕，可共用本機陣列排序函式，測試首尾、鍵盤、權限及儲存失敗回復。保留觸控拖曳時建議沿用套件。
 - `jspdf` 與 `html2canvas` 在 frontend/src/services/pdfExportService.ts 第 309–310 行按需載入。若能接受使用者自行從列印對話框存檔，可改列印 CSS 與 `window.print()`。直接下載、指定檔名或固定分頁仍有需求時保留。以長對話、跨頁圖片與繁體中文作驗收。
-- `lunr` 在 frontend/src/services/messageIndexService.ts 第 13 行。先用真實規模的匿名語料比較建索引耗時、記憶體、查詢 P95、命中率與排序品質。只有在單純子字串搜尋可滿足產品需求且量測通過時，才考慮本機實作。
 
 ## 建議保留與維護
 
