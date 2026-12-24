@@ -27,6 +27,9 @@ function d1(sqlite: SQLite.Database): D1Database {
         async run() { return { success: true, meta: sqlite.prepare(query).run(...params) } }
       }
       return statement
+    },
+    async batch(statements: Array<{ run(): Promise<unknown> }>) {
+      return Promise.all(statements.map(statement => statement.run()))
     }
   } as unknown as D1Database
 }
