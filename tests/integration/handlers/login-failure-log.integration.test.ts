@@ -106,6 +106,22 @@ describe('failed sign-ins', () => {
   })
 })
 
+describe('password as typed', () => {
+  it('signs in with leading and trailing spaces, which count', async () => {
+    db.prepare("UPDATE agents SET password_hash = ? WHERE id = 'a1'").run(await hashPassword('  spaced pass  '))
+    expect((await signIn('amy@x.test', 'spaced pass')).status).toBe(401)
+    const res = await auth.request('/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: ' amy@x.test ', password: '  spaced pass  ' })
+    }, { ...env(), SESSIONS: { put: vi.fn() }, CACHE: { put: vi.fn() } })
+    expect(res.status).toBe(200)
+  })
+
+  it('still rejects an empty password', async () => {
+    expect((await signIn('amy@x.test', '')).status).toBe(400)
+  })
+})
+
 describe('system-written activities', () => {
   it('a customer who unfollows is recorded by name', async () => {
     await processLineUnfollowEvent(env() as never, { type: 'unfollow', source: { type: 'user', userId: 'U1234567890' }, timestamp: 1 } as never)

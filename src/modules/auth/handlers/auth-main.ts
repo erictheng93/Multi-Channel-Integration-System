@@ -250,16 +250,15 @@ authHandler.post('/login', loginRateLimiter, loginAccountCeiling, async (c) => {
   try {
     const { email, password } = await c.req.json<{ email: string; password: string }>();
 
-    // 清理輸入數據 - 移除前後空格
+    // Trim the email only: create/change/reset hash the password exactly as typed
     const cleanEmail = email?.trim();
-    const cleanPassword = password?.trim();
 
-    if (!cleanEmail || !cleanPassword) {
+    if (!cleanEmail || !password) {
       return badRequestResponse(c, 'Email and password are required');
     }
 
     // 優化：使用單次查詢進行完整認證
-    const authResult = await authenticateUser(c.env.DB, cleanEmail, cleanPassword);
+    const authResult = await authenticateUser(c.env.DB, cleanEmail, password);
     const { user, passwordPolicy, accountStatus } = authResult;
 
     // F18: collapse all auth failure branches to a single generic message.
