@@ -218,8 +218,10 @@ export async function multicastLineMessage(
           const errorText = await response.text();
           log.error('LINE Multicast batch failed', { batchIndex: batchIndex + 1, status: response.status, errorText });
 
-          // A 4xx (including 429: rate limit or monthly quota) will not change on an immediate retry.
-          if (response.status < 500) break;
+          // A 4xx will not change on a retry, except a 429 for the rate limit; LINE tells that from the
+          // monthly quota ("You have reached your monthly limit.") only by the message.
+          const rateLimited = response.status === 429 && !/monthly limit/i.test(errorText);
+          if (response.status < 500 && !rateLimited) break;
 
           retryCount++;
           if (retryCount <= maxRetries && retryOnFail) {

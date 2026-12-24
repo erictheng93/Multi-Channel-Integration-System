@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock('@/db/drizzle-factory', () => ({
   createDbClient: () => ({
+    batch: async (queries: unknown[]) => Promise.all(queries),
     select: () => ({ from: async () => state.rows }),
     insert: () => ({
       values: (v: { key: string; value: string }) => {

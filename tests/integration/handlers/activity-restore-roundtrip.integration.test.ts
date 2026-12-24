@@ -306,6 +306,31 @@ describe('restore round trip', () => {
     expect(stubs.events.map(e => e.method)).toContain('broadcastResourceRestoredEvent')
   })
 
+  it('restoring a channel keeps metadata the log does not hold', async () => {
+    const metadata = () => JSON.parse(db.prepare('SELECT config_metadata FROM channel_integrations WHERE id = 5').pluck().get() as string)
+    db.prepare("UPDATE channel_integrations SET config_metadata = '{\"name\":\"Main OA\",\"extra\":1}' WHERE id = 5").run()
+    await send('PUT', '/channels/5', { configMetadata: { name: 'Second', description: 'Shop' } })
+    expect(metadata()).toEqual({ name: 'Second', description: 'Shop', extra: 1 })
+    expect((await restore(lastActivity().id)).status).toBe(200)
+    expect(metadata()).toEqual({ name: 'Main OA', extra: 1 })
+  })
+
+  it('still restores a channel change logged with its whole metadata', async () => {
+    await send('PUT', '/channels/5', { configMetadata: { name: 'Second' } })
+    const { id, details } = lastActivity()
+    const legacy = (state: Record<string, unknown>, configMetadata: string) => {
+      const { name: _n, description: _d, ...rest } = state
+      return { ...rest, configMetadata }
+    }
+    db.prepare('UPDATE activities SET details = ? WHERE id = ?').run(JSON.stringify({
+      ...details,
+      previousState: legacy(details.previousState, '{"name":"Main OA","extra":1}'),
+      newState: legacy(details.newState, '{"name":"Second"}')
+    }), id)
+    expect((await restore(id)).status).toBe(200)
+    expect(db.prepare('SELECT config_metadata FROM channel_integrations WHERE id = 5').pluck().get()).toBe('{"name":"Main OA","extra":1}')
+  })
+
   it('says so when another member now uses the email to restore', async () => {
     await send('PUT', '/members/a1', { email: 'new@x' })
     const activity = lastActivity()

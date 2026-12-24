@@ -153,19 +153,31 @@ export const autoReplySchedule: RestoreHandler = {
 
 export const channelUpdate: RestoreHandler = {
   buildMutation(db, previousState) {
+    // Activities logged before 2026-12-24 hold the whole metadata; later ones only name and description,
+    // merged into what is stored (json_patch drops a key whose value is null)
+    const whole = 'configMetadata' in previousState
+    const metadata = whole
+      ? previousState.configMetadata ?? null
+      : JSON.stringify({ name: previousState.name ?? null, description: previousState.description ?? null })
     return db
-      .prepare('UPDATE channel_integrations SET is_active = ?, config = ?, config_metadata = ?, updated_at = ? WHERE id = ?')
-      .bind(
-        previousState.isActive ? 1 : 0, previousState.config ?? null, previousState.configMetadata ?? null,
-        nowISO(), need(previousState, 'id')
-      )
+      .prepare(`UPDATE channel_integrations
+                   SET is_active = ?, config = ?, updated_at = ?,
+                       config_metadata = ${whole ? '?' : "json_patch(CASE WHEN json_valid(config_metadata) THEN config_metadata ELSE '{}' END, ?)"}
+                 WHERE id = ?`)
+      .bind(previousState.isActive ? 1 : 0, previousState.config ?? null, nowISO(), metadata, need(previousState, 'id'))
   },
   async getCurrentState(db, resourceId) {
     const row = await db
-      .prepare('SELECT is_active, config, config_metadata FROM channel_integrations WHERE id = ?')
+      .prepare(`SELECT is_active, config, config_metadata,
+                       CASE WHEN json_valid(config_metadata) THEN json_extract(config_metadata, '$.name') END AS name,
+                       CASE WHEN json_valid(config_metadata) THEN json_extract(config_metadata, '$.description') END AS description
+                  FROM channel_integrations WHERE id = ?`)
       .bind(resourceId)
-      .first<{ is_active: number; config: string | null; config_metadata: string | null }>()
-    return row && { isActive: Boolean(row.is_active), config: row.config, configMetadata: row.config_metadata }
+      .first<{ is_active: number; config: string | null; config_metadata: string | null; name: string | null; description: string | null }>()
+    return row && {
+      isActive: Boolean(row.is_active), config: row.config, configMetadata: row.config_metadata,
+      name: row.name, description: row.description
+    }
   },
   async afterRestore({ env, previousState }) {
     await env.CACHE.delete(`channel-health:v1:${previousState.id}`)
