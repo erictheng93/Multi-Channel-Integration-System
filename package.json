@@ -75,7 +75,6 @@
     "precheck:all": "bun run check:routes && bun run validate:all"
   },
   "overrides": {
-    "esbuild": "^0.25.9",
     "picomatch": "^4.0.7",
     "postcss": "^8.5.35",
     "rollup": "^4.59.0",
