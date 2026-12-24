@@ -8,6 +8,7 @@
  * VITE_BACKEND_URL silently ships a bundle that crashes on load (Vue never
  * mounts, page stuck at "載入中..."). This wrapper makes that impossible to ship:
  *
+ *   0. refuse a dirty tree, so what ships is what is committed
  *   1. read the expected backend URL from frontend/.env.production (source of truth)
  *   2. build the frontend
  *   3. GUARD: assert the URL is actually baked into dist/ — abort if not
@@ -28,6 +29,16 @@ function fail(message: string): never {
 
 function log(message: string): void {
   console.log(`[deploy:pages] ${message}`)
+}
+
+// 0. Stale or half-merged files would be built into the bundle.
+const status = Bun.spawnSync(['git', 'status', '--porcelain'], { cwd: ROOT, stdout: 'pipe', stderr: 'inherit' })
+if (status.exitCode !== 0) {
+  fail('git status failed, cannot verify that the tree is clean.')
+}
+const dirty = status.stdout.toString().trimEnd()
+if (dirty) {
+  fail(`Working tree has uncommitted changes; commit or remove them first:\n${dirty}`)
 }
 
 // 1. Read expected backend URL from the local production env file.

@@ -132,29 +132,6 @@ node scripts/route-conflict-detector.cjs --json > report.json
 
 ## 部署腳本
 
-### developer-deploy.ps1
-
-開發者快速部署腳本（PowerShell）。
-
-**用法：**
-
-```powershell
-# 完整部署（後端 + 前端）
-.\scripts\developer-deploy.ps1
-
-# 只部署後端
-.\scripts\developer-deploy.ps1 -BackendOnly
-
-# 只部署前端
-.\scripts\developer-deploy.ps1 -FrontendOnly
-
-# 跳過構建，強制部署
-.\scripts\developer-deploy.ps1 -SkipBuild -Force
-
-# 查看幫助
-.\scripts\developer-deploy.ps1 -Help
-```
-
 ### user-deploy.ps1
 
 用戶部署腳本（使用 Terraform）。
