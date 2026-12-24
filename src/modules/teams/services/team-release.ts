@@ -23,15 +23,19 @@ export async function readTeamHoldings(db: D1Database, teamId: number) {
   }
 }
 
-const primaryIds = (members: ReleasedMember[]) => JSON.stringify(members.filter(m => m.isPrimary).map(m => m.agentId))
+const primaryIds = (members: Pick<ReleasedMember, 'agentId' | 'isPrimary'>[]) => JSON.stringify(members.filter(m => m.isPrimary).map(m => m.agentId))
+
+/** Run after deleting memberships: for those that were primary, another remaining team takes its place. */
+export function promoteNextTeam(db: D1Database, removed: Pick<ReleasedMember, 'agentId' | 'isPrimary'>[]): D1PreparedStatement {
+  return db.prepare(`UPDATE agent_teams SET is_primary = 1
+                      WHERE id IN (SELECT MIN(id) FROM agent_teams WHERE agent_id IN (SELECT value FROM json_each(?)) GROUP BY agent_id)`)
+    .bind(primaryIds(removed))
+}
 
 export function releaseTeam(db: D1Database, teamId: number, members: ReleasedMember[], now: string): D1PreparedStatement[] {
   return [
     db.prepare('DELETE FROM agent_teams WHERE team_id = ?').bind(teamId),
-    // Like leaving a primary team: another remaining team takes its place
-    db.prepare(`UPDATE agent_teams SET is_primary = 1
-                 WHERE id IN (SELECT MIN(id) FROM agent_teams WHERE agent_id IN (SELECT value FROM json_each(?)) GROUP BY agent_id)`)
-      .bind(primaryIds(members)),
+    promoteNextTeam(db, members),
     db.prepare(`UPDATE conversations
                    SET assigned_team_id = NULL, status = CASE WHEN status = 'assigned' THEN 'active' ELSE status END, updated_at = ?
                  WHERE assigned_team_id = ?`).bind(now, teamId)

@@ -6,6 +6,7 @@ import { d1Of } from '@tests/helpers/sqlite-d1'
 vi.mock('@/services/websocket-access-revocation', () => ({ revalidateWebSocketAccess: vi.fn() }))
 
 import { AgentTeamsService } from '@modules/teams/services/agent-teams-service'
+import { TeamService } from '@modules/teams/services/team-service'
 
 let db: Database.Database
 let d1: D1Database
@@ -52,5 +53,25 @@ describe('bulk membership writes', () => {
 
     expect(result.errors).toEqual([])
     expect(rows()).toHaveLength(20)
+  })
+
+  it('bulk remove promotes another team only for agents who lost their primary', async () => {
+    const insert = db.prepare('INSERT INTO agent_teams (agent_id, team_id, is_primary) VALUES (?, ?, ?)')
+    insert.run('lost-primary', 1, 1)
+    insert.run('lost-primary', 2, 0)
+    insert.run('lost-primary', 3, 0)
+    insert.run('kept-primary', 1, 0)
+    insert.run('kept-primary', 2, 0)
+    insert.run('kept-primary', 3, 1)
+
+    const result = await new TeamService(d1).bulkRemoveMembers(1, ['lost-primary', 'kept-primary'])
+
+    expect(result.failed).toEqual([])
+    expect(rows()).toEqual([
+      { agent_id: 'kept-primary', team_id: 2, is_primary: 0 },
+      { agent_id: 'kept-primary', team_id: 3, is_primary: 1 },
+      { agent_id: 'lost-primary', team_id: 2, is_primary: 1 },
+      { agent_id: 'lost-primary', team_id: 3, is_primary: 0 }
+    ])
   })
 })
