@@ -367,7 +367,6 @@ export const useWebSocketStore = defineStore('websocket', () => {
         reconnectInterval: RECONNECT_CONFIG.baseDelay,
         maxReconnectAttempts: RECONNECT_CONFIG.maxAttempts,
         heartbeatInterval: RECONNECT_CONFIG.heartbeatInterval,
-        heartbeatTimeout: RECONNECT_CONFIG.heartbeatTimeout,
         deviceId: 'web-global-store',
         clientVersion: '3.0.0'
       })
