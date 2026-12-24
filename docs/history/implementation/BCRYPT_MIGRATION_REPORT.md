@@ -10,11 +10,11 @@
 
 ### 2. bcrypt
 - `agents` bcrypt
- - admin@example.com: $2a$12$AVSzHYOJseo6vVDzX.XFCuuvWMrzImwARka/3AjPbO7VO9lKtwnRG
- - dacagent@example.com: $2a$12$N3XyZSTj.MGEnudWYHdBielDsW7YB5wGssKdab3Po0PrelPBtGqB6
+ - admin@example.com: <BCRYPT_HASH_REDACTED>
+ - dacagent@example.com: <BCRYPT_HASH_REDACTED>
 - `app_users` bcrypt
- - admin@example.com: $2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewdBPj3bp.Gm.YG2
- - agent1@example.com: $2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewdBPj3bp.Gm.YG2
+ - admin@example.com: <BCRYPT_HASH_REDACTED>
+ - agent1@example.com: <BCRYPT_HASH_REDACTED>
 
 ### 3.
 - `verifyPassword()`
@@ -25,10 +25,10 @@
 
 
 - **agents ** bcrypt
- - admin@example.com: $2a$12$AVSzHYOJseo6v... (bcrypt)
- - dacagent@example.com: $2a$12$N3XyZSTj.MGEn... (bcrypt)
+ - admin@example.com: <BCRYPT_HASH_REDACTED> (bcrypt)
+ - dacagent@example.com: <BCRYPT_HASH_REDACTED> (bcrypt)
 - **app_users ** bcrypt
- - admin@example.com: $2a$12$LQv3c1yqBWVHx... (bcrypt)
+ - admin@example.com: <BCRYPT_HASH_REDACTED> (bcrypt)
 
 
 ```bash
@@ -54,8 +54,8 @@ wrangler d1 execute mcis-db --remote --file=./update-passwords-simple.sql
 - ****: dacagent@example.com / <AGENT_PASSWORD>
 
 ### bcrypt
-- ****: admin@example.com / admin123
-- ****: agent1@example.com / admin123
+- ****: admin@example.com / <REDACTED>
+- ****: agent1@example.com / <REDACTED>
 
 
 1. ****

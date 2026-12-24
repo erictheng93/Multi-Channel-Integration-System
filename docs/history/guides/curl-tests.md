@@ -19,12 +19,12 @@ curl http://localhost:8787/api
 # Admin
 curl -X POST http://localhost:8787/api/auth/login \
  -H "Content-Type: application/json" \
- -d '{"username":"admin","password":"admin123"}'
+ -d '{"username":"admin","password":"<REDACTED>"}'
 
 # Agent
 curl -X POST http://localhost:8787/api/auth/login \
  -H "Content-Type: application/json" \
- -d '{"username":"agent1","password":"agent123"}'
+ -d '{"username":"agent1","password":"<REDACTED>"}'
 ```
 
 
@@ -97,7 +97,7 @@ curl -X POST http://localhost:8787/api/auth/register \
  -d '{
  "username":"testuser",
  "email":"test@example.com",
- "password":"test123",
+ "password":"<REDACTED>",
  "displayName":"",
  "role":"agent",
  "teamId":1
@@ -116,7 +116,7 @@ curl -s http://localhost:8787/health | jq '.'
 echo " Admin ..."
 RESPONSE=$(curl -s -X POST http://localhost:8787/api/auth/login \
  -H "Content-Type: application/json" \
- -d '{"username":"admin","password":"admin123"}')
+ -d '{"username":"admin","password":"<REDACTED>"}')
 
 echo $RESPONSE | jq '.'
 
@@ -160,7 +160,7 @@ Write-Host ": $($health.status)" -ForegroundColor Yellow
 Write-Host " ..." -ForegroundColor Green
 $loginData = @{
  username = "admin"
- password = "admin123"
+ password = "<REDACTED>"
 } | ConvertTo-Json
 
 $loginResponse = Invoke-RestMethod -Uri "$BASE_URL/api/auth/login" -Method POST -Body $loginData -ContentType "application/json"
@@ -197,7 +197,7 @@ curl -s $BASE_URL/health | jq '.status'
 echo " ..."
 RESPONSE=$(curl -s -X POST $BASE_URL/api/auth/login \
  -H "Content-Type: application/json" \
- -d '{"username":"admin","password":"admin123"}')
+ -d '{"username":"admin","password":"<REDACTED>"}')
 
 if echo $RESPONSE | jq -e '.success' > /dev/null; then
  TOKEN=$(echo $RESPONSE | jq -r '.data.token')

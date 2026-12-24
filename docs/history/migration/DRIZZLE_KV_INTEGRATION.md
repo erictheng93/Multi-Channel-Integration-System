@@ -81,7 +81,7 @@ bun run dev
 POST /api/auth/login
 {
  "username": "admin",
- "password": "admin123"
+ "password": "<REDACTED>"
 }
 
 

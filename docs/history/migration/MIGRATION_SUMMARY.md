@@ -189,7 +189,7 @@ npm run dev
 - `src/utils/` -
 
 
-- `admin` / `admin123`
+- `admin` / `<REDACTED>`
 - AB
 - LINE Facebook
 -

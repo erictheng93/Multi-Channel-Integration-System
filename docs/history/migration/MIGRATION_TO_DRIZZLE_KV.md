@@ -104,7 +104,7 @@ npm run dev
 # API
 curl -X POST http://localhost:8787/api/auth/login \
  -H "Content-Type: application/json" \
- -d '{"username":"admin","password":"admin123"}'
+ -d '{"username":"admin","password":"<REDACTED>"}'
 
 # API
 curl -X GET http://localhost:8787/api/conversations \
@@ -134,7 +134,7 @@ SELECT COUNT(*) FROM agents;
 # KV Session
 curl -X POST http://localhost:8787/api/auth/login \
  -H "Content-Type: application/json" \
- -d '{"username":"admin","password":"admin123"}'
+ -d '{"username":"admin","password":"<REDACTED>"}'
 
 
 curl -X GET http://localhost:8787/api/conversations/conv-123
