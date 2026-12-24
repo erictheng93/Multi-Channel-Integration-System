@@ -139,7 +139,8 @@ class ApiClient {
           }
           const outcome = await this.requestRefresh()
           if (outcome === 'cookie-refreshed') {
-            localStorage.setItem(REFRESHED_AT_KEY, String(Date.now()))
+            // Full storage must not reach the catch below: refreshing twice is the reuse we avoid
+            try { localStorage.setItem(REFRESHED_AT_KEY, String(Date.now())) } catch { /* other tabs refresh themselves */ }
           }
           return outcome
         }

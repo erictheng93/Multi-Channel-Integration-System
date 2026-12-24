@@ -398,7 +398,7 @@ export class WebSocketClient {
 
       // Handle system messages
       if (message.type === 'heartbeat' || message.type === 'pong') {
-          this.handlers.onHeartbeat?.()
+        this.handlers.onHeartbeat?.()
         return
       }
 
