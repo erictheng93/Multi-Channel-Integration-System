@@ -9,6 +9,7 @@ const logActivityMock = vi.fn();
 
 vi.mock('@/db/drizzle-factory', () => ({
   createDbClient: vi.fn(() => ({
+    batch: async (queries: unknown[]) => Promise.all(queries),
     insert: insertMock,
     select: selectMock
   }))

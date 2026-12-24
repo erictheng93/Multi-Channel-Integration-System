@@ -33,8 +33,24 @@ describe('multicastLineMessage retries', () => {
     expect(new Set(retryKeys()).size).toBe(1);
   });
 
-  it.each([400, 401, 429])('does not retry a %s', async (status) => {
-    fetchMock.mockResolvedValue(new Response('{}', { status }));
+  it('retries a rate-limit 429 with the same key', async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response('{"message":"The API rate limit has been exceeded. Try again later."}', { status: 429 }))
+      .mockResolvedValueOnce(new Response('{}', { status: 200 }));
+    expect(await send()).toMatchObject({ success: true, successCount: 2 });
+    expect(new Set(retryKeys()).size).toBe(1);
+  });
+
+  it('gives up on a rate limit that does not clear', async () => {
+    fetchMock.mockImplementation(async () => new Response('{"message":"The API rate limit has been exceeded. Try again later."}', { status: 429 }));
+    expect(await send()).toMatchObject({ success: false, failedUserIds: ['U1', 'U2'] });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it.each([
+    [400, '{}'], [401, '{}'], [429, '{"message":"You have reached your monthly limit."}']
+  ])('does not retry a %s %s', async (status, body) => {
+    fetchMock.mockResolvedValue(new Response(body, { status }));
     const result = await send();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(result).toMatchObject({ success: false, failedUserIds: ['U1', 'U2'] });

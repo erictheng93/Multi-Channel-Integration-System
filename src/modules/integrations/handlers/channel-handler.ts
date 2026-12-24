@@ -43,19 +43,26 @@ function sanitizeChannelForResponse(channel: ChannelIntegration): ContractChanne
   return { ...safe, configMetadata: parseConfigMetadata(channel.configMetadata) } as unknown as ContractChannelIntegration;
 }
 
+/** The metadata the activity log may hold. Callers can store any other key, so its value may be a secret. */
+function loggableMetadata(channel: ChannelIntegration) {
+  const { name, description } = parseConfigMetadata(channel.configMetadata) ?? {};
+  const text = (value: unknown) => typeof value === 'string' ? value : null;
+  return { name: text(name), description: text(description) };
+}
+
 /** What the activity log may show of a channel: no credentials, no webhook config. */
 function loggableChannel(channel: ChannelIntegration): Record<string, unknown> {
   const { channelId, pageId, phoneNumber, businessAccountId } = parseChannelConfig(channel.config);
   return {
-    ...parseConfigMetadata(channel.configMetadata),
+    ...loggableMetadata(channel),
     isActive: channel.isActive, channelId, pageId, phoneNumber, businessAccountId
   };
 }
 
 /** What a restore writes back; credentials are never recorded, so changing them cannot be undone. */
 function channelRestore(before: ChannelIntegration, previous: Partial<ChannelIntegration>, after: ChannelIntegration) {
-  const state = ({ isActive, config, configMetadata }: ChannelIntegration) => ({
-    isActive: Boolean(isActive), config: config ?? null, configMetadata: configMetadata ?? null
+  const state = (channel: ChannelIntegration) => ({
+    isActive: Boolean(channel.isActive), config: channel.config ?? null, ...loggableMetadata(channel)
   });
   return reversibleDetails({
     restoreHandler: 'channel.update',
@@ -70,7 +77,7 @@ function channelActivity(c: Context, channel: ChannelIntegration) {
     resourceType: RESOURCE_TYPES.INTEGRATION,
     resourceId: String(channel.id),
     details: {
-      channelName: parseConfigMetadata(channel.configMetadata)?.name,
+      channelName: loggableMetadata(channel).name ?? undefined,
       platform: channel.platform,
       teamId: channel.teamId
     }

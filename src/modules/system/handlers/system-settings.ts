@@ -188,31 +188,21 @@ export const updateSettings = async (c: Context<{ Bindings: Bindings }>) => {
       return badRequestResponse(c, `Settings not allowed here (credentials are stored separately): ${rejectedKeys.join(', ')}`)
     }
 
+    // One batch is one transaction, so the values read are the ones these writes replace even when
+    // another admin saves at the same time
+    const [storedRows] = await drizzleDb.batch([
+      drizzleDb.select().from(systemSettings),
+      ...flatSettings.map(({ key, value }) => drizzleDb
+        .insert(systemSettings)
+        .values({ key, value, updatedAt: nowISO() })
+        .onConflictDoUpdate({ target: systemSettings.key, set: { value, updatedAt: nowISO() } }))
+    ])
+
     // Only the submitted (allowlisted) keys are looked up here, so no other stored row can reach the log
-    const stored = new Map(
-      (await drizzleDb.select().from(systemSettings)).map(({ key, value }) => [key, value])
-    )
+    const stored = new Map(storedRows.map(({ key, value }) => [key, value]))
     const changed = flatSettings.filter(({ key, value }) => stored.get(key) !== value)
     const previous = Object.fromEntries(changed.map(({ key }) => [key, stored.get(key) ?? null]))
     const updated = Object.fromEntries(changed.map(({ key, value }) => [key, value]))
-
-    // Update settings using upsert
-    for (const { key, value } of flatSettings) {
-      await drizzleDb
-        .insert(systemSettings)
-        .values({
-          key,
-          value,
-          updatedAt: nowISO()
-        })
-        .onConflictDoUpdate({
-          target: systemSettings.key,
-          set: {
-            value,
-            updatedAt: nowISO()
-          }
-        })
-    }
 
     // Bust the KV cache so the new recall window takes effect on the next send
     if (flatSettings.some(({ key }) => key === RECALL_WINDOW_SETTING_KEY)) {

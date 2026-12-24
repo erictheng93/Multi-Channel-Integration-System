@@ -162,6 +162,17 @@ describe('activity log coverage', () => {
     expect(JSON.stringify(row)).not.toMatch(new RegExp(`${secret}|ENCRYPTED`))
   })
 
+  it('channel metadata other than name and description never reaches the log', async () => {
+    const [stored, sent] = [crypto.randomUUID(), crypto.randomUUID()]
+    channel.row.configMetadata = JSON.stringify({ name: 'Main OA', token: stored })
+    expect((await send('PUT', '/channels/5', { configMetadata: { description: 'Shop', token: sent } })).status).toBe(200)
+    expect((await send('DELETE', '/channels/5')).status).toBe(200)
+
+    expect(logged()).toHaveLength(2)
+    expect(logged()[0].details.changes).toEqual([{ field: 'description', new: 'Shop' }])
+    expect(JSON.stringify(logged())).not.toMatch(new RegExp(`${stored}|${sent}`))
+  })
+
   it('a failed channel update logs nothing; deactivating logs the channel', async () => {
     channel.updateFails = true
     expect((await send('PUT', '/channels/5', { isActive: false })).status).toBe(400)
@@ -223,6 +234,13 @@ describe('activity log coverage', () => {
       { field: 'general.timezone', old: 'Asia/Tokyo', new: 'UTC' },
       { field: 'advanced.recallWindowSeconds', new: '30' }
     ])
+  })
+
+  it('settings saved at the same time each log the value they replaced', async () => {
+    await Promise.all(['UTC', 'Asia/Taipei'].map(timezone => send('PUT', '/settings', { general: { timezone } })))
+    const [first, second] = logged().map(row => row.details.changes[0])
+    expect(first.old).toBe('Asia/Tokyo')
+    expect(second.old).toBe(first.new)
   })
 
   it('customer tags record the tags that were replaced', async () => {
