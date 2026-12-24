@@ -223,5 +223,24 @@ describe('BroadcastSenderService send flow', () => {
       expect((await rows()).map((r) => r.status).sort()).toEqual(['pending', 'sent']);
       expect(mocks.multicast).not.toHaveBeenCalled();
     });
+
+    it.each([
+      ['a live send', 1, 'rejected'],
+      ['a stale row', 60, 'completed'],
+    ])('counts the undelivered recipients of %s against the quota', async (_name, minutesAgo, outcome) => {
+      fixture.sqlite.prepare('UPDATE broadcasts SET content = ? WHERE id = ?').run('文字', 'b-1');
+      await fixture.db.insert(broadcasts).values({
+        id: 'b-2', title: '其他', content: 'x', tagIds: '[1]', createdBy: 'agent-1', status: 'sending',
+        updatedAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+      });
+      await fixture.db.insert(broadcastRecipients).values({ broadcastId: 'b-2', platform: 'line', platformUserId: 'U2' });
+      // 1000 quota, reserve 200, used 798: room for exactly one of the two recipients
+      mocks.quota.mockResolvedValue({ success: true, type: 'limited', value: 1000 });
+      mocks.usage.mockResolvedValue({ success: true, totalUsage: 799 });
+
+      const result = await sender.send('b-1', actor).then((s) => s.status, () => 'rejected');
+
+      expect(result).toBe(outcome);
+    });
   });
 });

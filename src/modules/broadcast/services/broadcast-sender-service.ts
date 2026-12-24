@@ -160,8 +160,9 @@ export class BroadcastSenderService {
       // support-reply reserve (or its quota cannot be read), nothing is sent and the broadcast goes back
       // to draft with every recipient still pending, so the agent can resend it later unchanged.
       let quotaBlockedCount = 0;
+      const inFlight = await this.pendingOnOtherSends(broadcastId);
       for (const group of tokenGroups.sendable) {
-        if (!(await this.hasQuota(group.token, group.recipients.length))) {
+        if (!(await this.hasQuota(group.token, group.recipients.length + (inFlight.get(group.token) ?? 0)))) {
           quotaBlockedCount += group.recipients.length;
         }
       }
@@ -400,6 +401,24 @@ export class BroadcastSenderService {
 
     const credentials = await this.credentialService.getDecryptedCredentials(integration);
     return credentials.accessToken ?? null;
+  }
+
+  /** Recipients other live sends have yet to deliver, per channel token: LINE usage does not include them yet. */
+  private async pendingOnOtherSends(broadcastId: string): Promise<Map<string, number>> {
+    const rows = await this.db
+      .select({ resolvedTeamId: broadcastRecipients.resolvedTeamId })
+      .from(broadcastRecipients)
+      .innerJoin(broadcasts, eq(broadcasts.id, broadcastRecipients.broadcastId))
+      .where(and(
+        eq(broadcasts.status, 'sending'),
+        ne(broadcasts.id, broadcastId),
+        // A stale row must not hold quota forever
+        gte(broadcasts.updatedAt, staleSendingCutoff(Date.now())),
+        eq(broadcastRecipients.status, 'pending'),
+        eq(broadcastRecipients.platform, 'line')
+      ));
+    const { sendable } = await this.resolveTokenGroups(rows);
+    return new Map(sendable.map((group) => [group.token, group.recipients.length]));
   }
 
   /** LINE counts one message per recipient per request, whatever the number of message objects. */
