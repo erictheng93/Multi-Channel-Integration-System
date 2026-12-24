@@ -17,13 +17,17 @@ export const MARKER_HEAL_WINDOW_DAYS = 2;
  */
 export const BROADCAST_KEEPS_UNREAD_KEY = 'broadcastKeepsUnread';
 
-/** True when the agent / system message `alias` ends the unread state of earlier customer messages. */
+/**
+ * True when the agent / system message `alias` ends the unread state of earlier customer messages.
+ * An agent reply only once the platform accepted it and while it is not recalled (migration 0081).
+ */
 export function endsUnreadSql(alias: string): string {
-  return `(${alias}.metadata IS NULL OR ${alias}.metadata NOT LIKE '%"${BROADCAST_KEEPS_UNREAD_KEY}"%')`;
+  return `(${alias}.metadata IS NULL OR ${alias}.metadata NOT LIKE '%"${BROADCAST_KEEPS_UNREAD_KEY}"%')
+      AND (${alias}.sender_type = 'system' OR (COALESCE(${alias}.is_sent, 1) = 1 AND COALESCE(${alias}.is_recalled, 0) = 0))`;
 }
 
 /**
- * The definition of conversations.last_agent_message_at, used by the heal; the triggers of migration 0080
+ * The definition of conversations.last_agent_message_at, used by the heal; the triggers of migration 0081
  * carry the same SQL. Live unread queries read the column instead of repeating it.
  */
 export function lastAgentMessageExpression(convIdRef: string): string {

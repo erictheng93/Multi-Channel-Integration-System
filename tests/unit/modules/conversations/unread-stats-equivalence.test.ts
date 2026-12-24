@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { fastUnreadAggregate, getUnreadAggregate, legacyUnreadAggregate } from '@/modules/conversations/services/unread-stats-service';
 import { healMessageMarkers, lastAgentMessageExpression } from '@/modules/conversations/services/message-markers-service';
-import { createDashboardDb, d1Of, readMigration, MIGRATION_MARKERS, MIGRATION_BROADCAST_UNREAD, addCustomer, addConv, addMsg } from '../../../helpers/sqlite-d1';
+import { createDashboardDb, d1Of, readMigration, MIGRATION_MARKERS, MIGRATION_BROADCAST_UNREAD, MIGRATION_SENT_UNREAD, addCustomer, addConv, addMsg } from '@tests/helpers/sqlite-d1';
 
 const NOW = Date.parse('2026-10-29T10:00:00.000Z');
 const DAY = 24 * 3600_000;
@@ -54,6 +54,11 @@ function mutate(db: Database.Database, rnd: () => number): void {
     else if (r < 0.6) { addMsg(db, conv, 'agent', at, { sent: rnd() < 0.8 ? 1 : 0 }); }
     else if (r < 0.65) { addMsg(db, conv, 'agent', at, { metadata: '{"broadcastId":"b","broadcastKeepsUnread":true}' }); }
     else if (r < 0.7) { addMsg(db, conv, 'system', at); }
+    else if (r < 0.76) {
+      // delivery succeeds, or a reply is recalled
+      const column = r < 0.73 ? 'is_sent' : 'is_recalled';
+      db.prepare(`UPDATE messages SET ${column} = 1 WHERE id = (SELECT id FROM messages WHERE conversation_id = ? AND sender_type = 'agent' ORDER BY created_at DESC LIMIT 1)`).run(conv);
+    }
     else if (r < 0.85) {
       const row = db.prepare('SELECT id FROM messages WHERE conversation_id = ? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1').get(conv) as { id: string } | undefined;
       if (row) { db.prepare('UPDATE messages SET deleted_at = ? WHERE id = ?').run(iso(NOW), row.id); }
@@ -90,6 +95,7 @@ describe('GET /conversations/stats unread aggregate: fast path equals the full q
     seed(db, rnd);
     db.exec(readMigration(MIGRATION_MARKERS));
     db.exec(readMigration(MIGRATION_BROADCAST_UNREAD));
+    db.exec(readMigration(MIGRATION_SENT_UNREAD));
     // 0071 backfilled with the old rule; production has no flagged rows yet at that point, the seed does.
     db.exec(`UPDATE conversations SET last_agent_message_at = ${lastAgentMessageExpression('conversations.id')}`);
 

@@ -74,6 +74,7 @@ export const MIGRATION_LATE_REPLY = '0075_awaiting_rederive_on_late_reply.sql';
 export const MIGRATION_ACKS = '0076_signoff_acknowledgements.sql';
 export const MIGRATION_PRE_CLOSE = '0077_awaiting_ignores_pre_close_messages.sql';
 export const MIGRATION_BROADCAST_UNREAD = '0080_broadcast_keeps_unread.sql';
+export const MIGRATION_SENT_UNREAD = '0081_unsent_reply_keeps_unread.sql';
 
 /** Base tables as they exist before migrations 0069/0070 (only the columns the dashboard reads). */
 export function createBaseSchema(db: Database.Database): void {
@@ -118,6 +119,7 @@ export function createDashboardDb(options: SchemaOptions = {}): Database.Databas
   if (options.markers || options.hygiene) {
     db.exec(readMigration(MIGRATION_MARKERS));
     db.exec(readMigration(MIGRATION_BROADCAST_UNREAD));
+    db.exec(readMigration(MIGRATION_SENT_UNREAD));
   }
   if (options.hygiene) {
     db.exec('CREATE TABLE IF NOT EXISTS agents (id TEXT PRIMARY KEY, email TEXT, password_hash TEXT, display_name TEXT, role TEXT, is_active INTEGER, created_at TEXT, updated_at TEXT)');
