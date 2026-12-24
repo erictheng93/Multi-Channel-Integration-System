@@ -121,6 +121,8 @@ export function useVirtualList(options: UseVirtualListOptions) {
   const virtualizer = useVirtualizer({
     get count() { return virtualItems.value.length },
     getScrollElement: () => scrollContainer.value || null,
+    // Measured heights belong to the message, not to its index, which shifts when history is prepended
+    getItemKey: (index) => virtualItems.value[index]?.id ?? index,
     estimateSize: () => 100,
     overscan: 5,
     measureElement: (element) => element?.getBoundingClientRect().height || 100,
