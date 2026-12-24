@@ -14,7 +14,7 @@
  * Queue Consumer -> LINE API -> WebSocket Status Update
  */
 
-import type { Bindings, LineMessageQueuePayload, LineMessageQueueResult, MediaProcessingPayload, LineQueuePayload, LineWebhookEventPayload } from '@/types/bindings';
+import type { Bindings, LineMessageQueuePayload, LineMessageQueueResult, MediaProcessingPayload, FacebookMediaProcessingPayload, LineQueuePayload, LineWebhookEventPayload } from '@/types/bindings';
 import { processLineMessage, processLineFollowEvent, processLineUnfollowEvent } from '@/modules/integrations/handlers/line-event-processor';
 import type { LineReplyMessage } from '@/types';
 import { pushLineMessage, createTextMessage, createImageMessage, createFileFlexMessage } from '@/utils/line';
@@ -24,7 +24,8 @@ import { messages } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import { nowMs } from '@/utils/timestamp'
 import { createContextLogger } from '@/utils/logger'
-import { processLineMedia } from '@/modules/integrations/services/webhook-media-service';
+import { safeErrorMessage } from '@/utils/safe-error-message'
+import { processFacebookMedia, processLineMedia } from '@/modules/integrations/services/webhook-media-service';
 import { announceMediaStored } from '@/modules/integrations/services/media-update-notifier';
 import { processShopeePush } from '@/modules/integrations/handlers/shopee-event-processor';
 
@@ -85,7 +86,7 @@ export class LineMessageQueueConsumer {
           message.ack();
         } else if (payload.type === 'media_processing') {
           mediaBefore = true;
-          await this.processMediaMessage(payload as MediaProcessingPayload);
+          await this.processMediaMessage(payload);
           message.ack();
           log.info('Media processing completed', { messageId: payload.messageId });
         } else {
@@ -101,7 +102,7 @@ export class LineMessageQueueConsumer {
         }
       } catch (error) {
         const messageId = ('messageId' in message.body && message.body.messageId) || 'unknown';
-        log.error('Error processing queue message', { messageId }, error instanceof Error ? error : String(error));
+        log.error('Error processing queue message', { messageId }, safeErrorMessage(error));
         message.retry({ delaySeconds: retryDelaySeconds(message.attempts) });
       }
     }
@@ -118,15 +119,18 @@ export class LineMessageQueueConsumer {
     const deferred: Promise<unknown>[] = [];
     const defer = (p: Promise<unknown>) => { deferred.push(p); };
 
-    if (event.type === 'message' && event.message) {
-      await processLineMessage(this.env, event, defer, payload.replayed);
-    } else if (event.type === 'follow') {
-      await processLineFollowEvent(this.env, event);
-    } else if (event.type === 'unfollow') {
-      await processLineUnfollowEvent(this.env, event);
+    try {
+      if (event.type === 'message' && event.message) {
+        await processLineMessage(this.env, event, defer, payload.replayed);
+      } else if (event.type === 'follow') {
+        await processLineFollowEvent(this.env, event);
+      } else if (event.type === 'unfollow') {
+        await processLineUnfollowEvent(this.env, event);
+      }
+    } finally {
+      // A throw retries the event, but the broadcast already started must still finish
+      await Promise.allSettled(deferred);
     }
-
-    await Promise.allSettled(deferred);
   }
 
   /**
@@ -334,31 +338,32 @@ export class LineMessageQueueConsumer {
 
   /**
    * Process a media processing message
-   * Downloads file from LINE API, stores in R2, creates file_attachments,
+   * Downloads file from LINE or Facebook, stores in R2, creates file_attachments,
    * and broadcasts message_updated via WebSocket
    */
-  private async processMediaMessage(payload: MediaProcessingPayload): Promise<void> {
-    const { messageId, conversationId, lineMessageId, lineMessageType, fileName } = payload;
+  private async processMediaMessage(payload: MediaProcessingPayload | FacebookMediaProcessingPayload): Promise<void> {
+    const { messageId, conversationId } = payload;
+    const sourceId = payload.platform === 'facebook' ? payload.platformFileId : payload.lineMessageId;
 
-    log.info('Processing media from queue', { messageId, lineMessageId, lineMessageType, fileName });
+    log.info('Processing media from queue', { messageId, sourceId });
 
-    // Step 1: Download from LINE API + upload to R2 + insert file_attachments
-    const fileAttachmentData = await processLineMedia(
-      this.env, messageId, lineMessageId, lineMessageType, fileName
-    );
+    // Step 1: Download + upload to R2 + insert file_attachments
+    const fileAttachmentData = payload.platform === 'facebook'
+      ? await processFacebookMedia(this.env, messageId, payload.mediaUrl, payload.attachmentType, payload.platformFileId, payload.title)
+      : await processLineMedia(this.env, messageId, payload.lineMessageId, payload.lineMessageType, payload.fileName);
 
     // Too large to archive: already noted on the message, retrying cannot help
     if (fileAttachmentData === null) {return;}
 
     if (fileAttachmentData.length === 0) {
-      // processLineMedia returns [] on failure — let queue retry
-      throw new Error(`Media processing failed for LINE message ${lineMessageId}`);
+      // [] means failure — let queue retry
+      throw new Error(`Media processing failed for ${sourceId}`);
     }
 
     // Step 2: Tell the conversation list and any open conversation view
     await announceMediaStored(this.env, this.broadcastService, conversationId, messageId, fileAttachmentData);
 
-    log.info('Media processing complete', { messageId, lineMessageId, attachments: fileAttachmentData.length });
+    log.info('Media processing complete', { messageId, sourceId, attachments: fileAttachmentData.length });
   }
 }
 

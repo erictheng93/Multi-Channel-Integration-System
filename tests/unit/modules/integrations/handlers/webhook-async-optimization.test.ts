@@ -4,7 +4,7 @@
  * - Auto-reply stays inline: the LINE replyToken expires, so it must run before the handler returns.
  * - The WebSocket broadcast is deferred: a slow broadcast never holds the webhook.
  * - LINE media goes to LINE_MESSAGE_QUEUE (one queue message per file), never inline.
- * - Facebook media is downloaded in a deferred task.
+ * - Facebook media goes to the same queue (one queue message per file).
  * - Redelivered platform messages skip the whole pipeline.
  *
  * Customer creation and its distributed lock live in webhook-customer-service (tested there).
@@ -59,10 +59,10 @@ vi.mock('@modules/integrations/services/webhook-conversation-service', () => ({
 }));
 
 const mockProcessLineMedia = vi.fn();
-const mockProcessFacebookMedia = vi.fn();
+const mockFindMessageMissingMedia = vi.fn();
 vi.mock('@modules/integrations/services/webhook-media-service', () => ({
   processLineMedia: (...args: unknown[]) => mockProcessLineMedia(...args),
-  processFacebookMedia: (...args: unknown[]) => mockProcessFacebookMedia(...args),
+  findMessageMissingMedia: (...args: unknown[]) => mockFindMessageMissingMedia(...args),
 }));
 
 const mockFindOrCreateCustomer = vi.fn();
@@ -94,7 +94,7 @@ const fbCustomer = { id: 2, platform: 'facebook', platformUserId: 'fb-user-123',
 function createEnv() {
   return {
     DB: {},
-    LINE_MESSAGE_QUEUE: { send: vi.fn().mockResolvedValue(undefined) },
+    LINE_MESSAGE_QUEUE: { send: vi.fn().mockResolvedValue(undefined), sendBatch: vi.fn().mockResolvedValue(undefined) },
   };
 }
 
@@ -130,12 +130,12 @@ describe('webhook inbound pipeline', () => {
     mockFindOrCreateConversation.mockResolvedValue({ id: 'conv-1', customerId: 1, assignedTeamId: 1, status: 'active' });
     mockIsDuplicateMessage.mockResolvedValue(false);
     mockSaveMessage.mockResolvedValue('msg-1');
+    mockFindMessageMissingMedia.mockResolvedValue(null);
     mockAutoReplyEvaluate.mockResolvedValue({ matched: false });
     mockRetryAutoReply.mockResolvedValue({ matched: false });
     mockLogActivity.mockResolvedValue({ id: 'activity-1' });
     mockBroadcastNewMessage.mockResolvedValue({ conversationBroadcast: true, globalBroadcast: true });
     mockBroadcastMessageEvent.mockResolvedValue(true);
-    mockProcessFacebookMedia.mockResolvedValue(undefined);
   });
 
   describe('LINE processLineMessage', () => {
@@ -200,14 +200,32 @@ describe('webhook inbound pipeline', () => {
 
       expect(env.LINE_MESSAGE_QUEUE.send).not.toHaveBeenCalled();
       expect(mockSaveMessage).toHaveBeenCalledTimes(2);
+      expect(mockSaveMessage.mock.calls[0]?.[10]).toBe(1742342399000); // LINE event time
     });
 
-    it('a failed media enqueue does not fail the webhook (the message is already saved)', async () => {
+    it('a failed media enqueue fails the event, after the other side effects, so it is retried', async () => {
       const env = createEnv();
       env.LINE_MESSAGE_QUEUE.send.mockRejectedValue(new Error('queue down'));
+      const defer = vi.fn();
 
-      await expect(processLineMessage(env as never, lineEvent({ id: 'img', type: 'image' }), vi.fn())).resolves.toBeUndefined();
+      await expect(processLineMessage(env as never, lineEvent({ id: 'img', type: 'image' }), defer)).rejects.toThrow('queue down');
       expect(mockSaveMessage).toHaveBeenCalledTimes(1);
+      expect(mockAutoReplyEvaluate).toHaveBeenCalledTimes(1);
+      expect(defer).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([false, true])('queues the media again for a stored message without a file (replayed: %s)', async (replayed) => {
+      mockIsDuplicateMessage.mockResolvedValue(true);
+      mockFindMessageMissingMedia.mockResolvedValue({ id: 'msg-1', conversationId: 'conv-1' });
+      const env = createEnv();
+
+      await processLineMessage(env as never, lineEvent({ id: 'img', type: 'image' }), vi.fn(), replayed);
+
+      expect(env.LINE_MESSAGE_QUEUE.send).toHaveBeenCalledWith(expect.objectContaining({
+        type: 'media_processing', messageId: 'msg-1', conversationId: 'conv-1', lineMessageId: 'img', lineMessageType: 'image',
+      }));
+      expect(mockSaveMessage).not.toHaveBeenCalled();
+      expect(mockRetryAutoReply).toHaveBeenCalledTimes(replayed ? 0 : 1);
     });
 
     it('skips the whole pipeline for a redelivered message but retries its auto-reply', async () => {
@@ -252,30 +270,26 @@ describe('webhook inbound pipeline', () => {
 
       expect(defer).toHaveBeenCalledTimes(1);
       expect(mockSaveMessage).toHaveBeenCalledWith(
-        expect.anything(), 'conv-1', 2, 'hello from facebook', 'text', 'mid-fb-1', 'Test FB User', null, 'facebook', expect.any(Object)
+        expect.anything(), 'conv-1', 2, 'hello from facebook', 'text', 'mid-fb-1', 'Test FB User', null, 'facebook', expect.any(Object), 1742342399000
       );
       expect(mockBroadcastNewMessage).toHaveBeenCalledWith(expect.objectContaining({
         conversationId: 'conv-1',
         message: expect.objectContaining({ id: 'msg-1', platform: 'facebook', senderType: 'customer' }),
       }));
-      expect(mockProcessFacebookMedia).not.toHaveBeenCalled();
     });
 
-    it('downloads an image attachment in a deferred task, then announces the processed media', async () => {
-      const { defer, settle } = collectDeferred();
+    it('queues an image attachment instead of downloading it in the webhook', async () => {
       const messaging = fbMessaging({ mid: 'mid-fb-img-1', attachments: [{ type: 'image', payload: { url: 'https://example.com/image.jpg' } }] });
-      mockProcessFacebookMedia.mockResolvedValue({ id: 'att-1' });
+      const env = createEnv();
+      const defer = vi.fn();
 
-      await processFacebookMessage(createEnv() as never, messaging, defer);
-      expect(defer).toHaveBeenCalledTimes(2); // broadcast + media
-      await settle();
+      await processFacebookMessage(env as never, messaging, defer);
 
-      expect(mockProcessFacebookMedia).toHaveBeenCalledWith(
-        expect.anything(), 'msg-1', 'https://example.com/image.jpg', 'image', 'mid-fb-img-1', undefined
-      );
-      expect(mockBroadcastMessageEvent).toHaveBeenCalledWith(expect.objectContaining({
-        type: 'message_updated', messageId: 'msg-1', data: { file_attachments: [{ id: 'att-1' }] },
-      }));
+      expect(defer).toHaveBeenCalledTimes(1); // broadcast only
+      expect(env.LINE_MESSAGE_QUEUE.sendBatch).toHaveBeenCalledWith([{ body: expect.objectContaining({
+        type: 'media_processing', platform: 'facebook', messageId: 'msg-1', conversationId: 'conv-1',
+        mediaUrl: 'https://example.com/image.jpg', attachmentType: 'image', platformFileId: 'mid-fb-img-1',
+      }) }]);
     });
 
     it('skips the whole pipeline for a redelivered message', async () => {

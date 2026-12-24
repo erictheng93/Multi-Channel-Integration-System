@@ -18,6 +18,7 @@ interface ShopeePush {
   shop_id?: unknown;
   code?: unknown;
   data?: unknown;
+  timestamp?: unknown;
 }
 
 /** The webchat payload is not documented to us yet: only the fields read below are trusted, all optional. */
@@ -158,10 +159,11 @@ export async function processShopeePush(env: Bindings, rawBody: string): Promise
 
   const parsed = parseShopeeWebchat(shopId, push.data);
   if (!parsed) return;
-  await saveShopeeMessage(env, shopId, channel.teamId, parsed);
+  // Push time, in seconds
+  await saveShopeeMessage(env, shopId, channel.teamId, parsed, typeof push.timestamp === 'number' ? push.timestamp * 1000 : undefined);
 }
 
-async function saveShopeeMessage(env: Bindings, shopId: number, teamId: number, msg: ParsedShopeeMessage): Promise<void> {
+async function saveShopeeMessage(env: Bindings, shopId: number, teamId: number, msg: ParsedShopeeMessage, eventTimeMs?: number): Promise<void> {
   const platformMessageId = shopeePlatformMessageId(shopId, msg.messageId);
   // EARLY DEDUPE (same contract as LINE/Facebook): a redelivery must not touch the conversation.
   if (await isDuplicateMessage(env, platformMessageId, 'shopee')) return;
@@ -179,7 +181,7 @@ async function saveShopeeMessage(env: Bindings, shopId: number, teamId: number, 
   const saved: { duplicate?: boolean } = {};
   const messageId = await saveMessage(
     env, conversation.id, customer.id, msg.content, msg.messageType, platformMessageId,
-    customer.displayName || null, msg.metadata, 'shopee', saved
+    customer.displayName || null, msg.metadata, 'shopee', saved, eventTimeMs
   );
   // Lost the insert race to a concurrent redelivery: that request notifies and broadcasts.
   if (saved.duplicate) return;

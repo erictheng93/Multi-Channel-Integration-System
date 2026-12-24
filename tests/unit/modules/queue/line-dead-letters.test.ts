@@ -9,6 +9,7 @@ vi.mock('@/modules/integrations/services/webhook-media-service', () => ({
 import { alertWebhookFailure } from '@/utils/webhook-alert';
 import { notifyAdmins } from '@/utils/admin-notification';
 import { queue } from '@/runtime/worker-handlers';
+import { listDeadLetters } from '@/modules/queue/services/dead-letter-service';
 import { notifyDeadLetters } from '@/modules/queue/handlers/line-message-dlq';
 import { LineMessageQueueConsumer } from '@/modules/queue/handlers/line-message-queue';
 
@@ -19,7 +20,10 @@ const put = vi.fn(async (key: string, value: string, options?: { metadata?: { st
 const env = {
   CACHE: {
     put,
-    get: async (key: string) => kv.get(key)?.value ?? null,
+    get: async (key: string, type?: 'json') => {
+      const value = kv.get(key)?.value ?? null;
+      return type === 'json' && value ? JSON.parse(value) : value;
+    },
     list: async ({ prefix }: { prefix: string }) => ({
       keys: [...kv].filter(([name]) => name.startsWith(prefix)).map(([name, { metadata }]) => ({ name, metadata })),
     }),
@@ -35,6 +39,15 @@ describe('LINE queue failures', () => {
     kv.clear();
   });
   afterEach(() => vi.useRealTimers());
+
+  it('counts a dead-lettered Facebook attachment as a Facebook failure', async () => {
+    const message = { ...deadLetter(), body: { type: 'media_processing', platform: 'facebook', mediaUrl: 'https://cdn/x', attachmentType: 'image' } };
+    await queue({ queue: 'line-message-dlq', messages: [message] } as never, env);
+
+    expect(alertWebhookFailure).toHaveBeenCalledWith(env, expect.objectContaining({ platform: 'facebook' }));
+    const [item] = (await listDeadLetters(env)).items;
+    expect(item).toMatchObject({ customerName: 'Facebook 客戶', preview: '對話附件 [圖片]', replayable: true });
+  });
 
   it('retries with a delay that grows with the attempt count', async () => {
     const delays: number[] = [];

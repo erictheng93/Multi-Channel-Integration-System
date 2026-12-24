@@ -9,6 +9,8 @@ import type { Bindings } from '@/types';
 import { createContextLogger } from '@/utils/logger';
 import { isLiveTeam } from '@/utils/live-team';
 import { nowISO } from '@/utils/timestamp';
+import { taipeiDateString } from '@/utils/taipei-time';
+import { safeErrorMessage } from '@/utils/safe-error-message';
 import { DistributedLockService } from '@/services/distributed-lock-service';
 import { isUniqueConstraintError } from '@/utils/unique-constraint';
 import {
@@ -224,12 +226,12 @@ export async function findOrCreateConversation(
           return created;
         } catch (convError) {
           log.error(`${platformLabel} Webhook: Failed to create conversation`, {
-            error: convError instanceof Error ? convError.message : 'Unknown error',
+            error: safeErrorMessage(convError),
             conversationId,
             customerId,
             timestamp
           });
-          throw new Error(`Failed to create conversation: ${convError}`);
+          throw new Error(`Failed to create conversation: ${safeErrorMessage(convError)}`, { cause: convError });
         }
       },
       { ttl: 10000, timeout: 5000 }
@@ -337,6 +339,24 @@ export async function isDuplicateMessage(
 }
 
 /**
+ * created_at for an inbound message: the platform's event time, so a retried or dead-letter-replayed
+ * message keeps its place in the conversation. It stays `now` when the older time could hide the message:
+ *  - an agent/system reply, a read or a close since then would leave it out of unread and 待回覆;
+ *  - a previous Taipei day is beyond what the nightly heal is sure to recount for message_daily_stats.
+ * Decided inside the INSERT, so a reply or read cannot slip in between check and write.
+ */
+function inboundCreatedAt(conversationId: string, now: string, eventTimeMs?: number) {
+  if (typeof eventTimeMs !== 'number' || !(eventTimeMs > 0) || eventTimeMs >= Date.parse(now)) return now;
+  if (taipeiDateString(eventTimeMs) !== taipeiDateString(Date.parse(now))) return now;
+  const at = new Date(eventTimeMs).toISOString();
+  return sql<string>`CASE WHEN EXISTS (
+      SELECT 1 FROM conversations WHERE id = ${conversationId} AND (last_agent_message_at >= ${at} OR unread_floor_at >= ${at})
+    ) OR EXISTS (
+      SELECT 1 FROM conversation_read_states WHERE conversation_id = ${conversationId} AND last_read_at >= ${at}
+    ) THEN ${now} ELSE ${at} END`;
+}
+
+/**
  * Save a new message to the database.
  * Returns the generated messageId, or the winning row's id when a concurrent redelivery
  * inserted the same platform message first (`outcome.duplicate` is then set, so only the
@@ -352,7 +372,8 @@ export async function saveMessage(
   displayName: string | null,
   mediaData: unknown,
   platform: Platform,
-  outcome?: { duplicate?: boolean }
+  outcome?: { duplicate?: boolean },
+  eventTimeMs?: number
 ): Promise<string> {
   const drizzleDb = createDbClient(env.DB);
   const platformLabel = platform.toUpperCase();
@@ -386,14 +407,15 @@ export async function saveMessage(
         deliveryStatus: 'delivered',
         metadata: mediaData ? JSON.stringify(mediaData) : null,
         senderName: displayName || null,
-        createdAt: timestamp
+        createdAt: inboundCreatedAt(conversationId, timestamp, eventTimeMs)
       });
 
     try {
       await drizzleDb
         .update(conversations)
         .set({
-          lastMessageAt: timestamp,
+          // Only forward: a late message must not move the conversation back in the list
+          lastMessageAt: sql`MAX(COALESCE(last_message_at, ''), (SELECT created_at FROM messages WHERE id = ${messageId}))`,
           updatedAt: timestamp
         })
         .where(eq(conversations.id, conversationId));
@@ -438,13 +460,13 @@ export async function saveMessage(
       return messageId;
     }
     log.error(`${platformLabel} Webhook: Failed to create message`, {
-      error: messageError instanceof Error ? messageError.message : 'Unknown error',
+      error: safeErrorMessage(messageError),
       messageId,
       conversationId,
       customerId,
       platformMessageId
     });
-    throw new Error(`Failed to create message: ${messageError}`);
+    throw new Error(`Failed to create message: ${safeErrorMessage(messageError)}`, { cause: messageError });
   }
 
   return messageId;

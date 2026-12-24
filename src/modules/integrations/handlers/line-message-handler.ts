@@ -10,6 +10,8 @@ import { createContextLogger } from '@/utils/logger';
 
 import { findOrCreateConversation, isDuplicateMessage, notifyNewConversation, saveMessage } from '../services/webhook-conversation-service';
 import { nowMs } from '@/utils/timestamp';
+import { safeErrorMessage } from '@/utils/safe-error-message';
+import { findMessageMissingMedia } from '../services/webhook-media-service';
 import {
   evaluate as autoReplyEvaluate,
   retryAutoReplyForPlatformMessage,
@@ -41,6 +43,27 @@ async function storeLineReplyToken(env: Bindings, conversationId: string, replyT
   }
 }
 
+const MEDIA_TYPES = new Set(['image', 'video', 'audio', 'file']);
+
+// Each file gets its own queue message → own Worker invocation → no resource contention.
+// Throws when the queue refuses it: the retried event queues it again from the duplicate branch.
+async function enqueueLineMedia(
+  env: Bindings,
+  job: { messageId: string; conversationId: string; teamId?: number },
+  message: NonNullable<LineEvent['message']>,
+  lineMessageType: string
+) {
+  await env.LINE_MESSAGE_QUEUE.send({
+    type: 'media_processing' as const,
+    ...job,
+    lineMessageId: message.id,
+    lineMessageType,
+    fileName: message.fileName,
+    enqueuedAt: Date.now(),
+  });
+  log.debug('Enqueued media processing', { messageId: job.messageId, lineMessageId: message.id, type: lineMessageType });
+}
+
 // Process LINE message events
 /** `replayed`: an admin put an old event back on the queue, so no auto-reply may reach the customer. */
 export async function processLineMessage(env: Bindings, event: LineEvent, defer: DeferFn = () => {}, replayed = false) {
@@ -70,27 +93,34 @@ export async function processLineMessage(env: Bindings, event: LineEvent, defer:
         platformMessageId: message.id,
         userIdPrefix: userId.substring(0, 10),
       });
-      if (replayed) return;
-      try {
-        const retryResult = await retryAutoReplyForPlatformMessage(env, {
-          platform: 'line',
-          platformMessageId: message.id,
-          replyToken: event.replyToken || null,
-          platformUserId: userId,
-        });
-        if (retryResult.matched) {
-          log.info('LINE Webhook: Duplicate message auto-reply recovery evaluated', {
+      if (!replayed) {
+        try {
+          const retryResult = await retryAutoReplyForPlatformMessage(env, {
+            platform: 'line',
             platformMessageId: message.id,
-            ruleId: retryResult.ruleId,
-            replyMethod: retryResult.replyMethod,
-            error: retryResult.error || 'none',
+            replyToken: event.replyToken || null,
+            platformUserId: userId,
+          });
+          if (retryResult.matched) {
+            log.info('LINE Webhook: Duplicate message auto-reply recovery evaluated', {
+              platformMessageId: message.id,
+              ruleId: retryResult.ruleId,
+              replyMethod: retryResult.replyMethod,
+              error: retryResult.error || 'none',
+            });
+          }
+        } catch (retryError) {
+          log.warn('LINE Webhook: Duplicate message auto-reply recovery failed', {
+            platformMessageId: message.id,
+            error: retryError instanceof Error ? retryError.message : String(retryError),
           });
         }
-      } catch (retryError) {
-        log.warn('LINE Webhook: Duplicate message auto-reply recovery failed', {
-          platformMessageId: message.id,
-          error: retryError instanceof Error ? retryError.message : String(retryError),
-        });
+      }
+      // The first attempt may have stored the message and then failed to queue its media
+      const mediaType = message.fileName ? 'file' : message.type;
+      const missing = MEDIA_TYPES.has(mediaType) ? await findMessageMissingMedia(env, message.id) : null;
+      if (missing) {
+        await enqueueLineMedia(env, { messageId: missing.id, conversationId: missing.conversationId }, message, mediaType);
       }
       return;
     }
@@ -246,7 +276,8 @@ export async function processLineMessage(env: Bindings, event: LineEvent, defer:
       user.displayName || null,
       mediaData,
       'line',
-      saved
+      saved,
+      event.timestamp
     );
 
     // Notify only once the first message is stored, so agents never see an alert for an empty conversation.
@@ -329,29 +360,9 @@ export async function processLineMessage(env: Bindings, event: LineEvent, defer:
       }
     })());
 
-    // B+C. Media processing via Queue (replaces defer for reliability)
-    // Each file gets its own queue message → own Worker invocation → no resource contention
+    // B+C. Media processing via Queue (replaces defer for reliability). Last side effect, so a throw skips nothing.
     if (mediaData && correctedMessageType !== 'location' && correctedMessageType !== 'sticker') {
-      try {
-        await env.LINE_MESSAGE_QUEUE.send({
-          type: 'media_processing' as const,
-          messageId,
-          conversationId: convId,
-          teamId: convTeamId ?? undefined,
-          lineMessageId: message.id,
-          lineMessageType: correctedMessageType,
-          fileName: message.fileName,
-          enqueuedAt: Date.now(),
-        });
-        log.debug('Enqueued media processing', { messageId, lineMessageId: message.id, type: correctedMessageType });
-      } catch (queueErr) {
-        log.error('Failed to enqueue media processing', {
-          messageId,
-          lineMessageId: message.id,
-          error: queueErr instanceof Error ? queueErr.message : String(queueErr)
-        });
-        // Non-critical: message is already saved, frontend has metadata fallback
-      }
+      await enqueueLineMedia(env, { messageId, conversationId: convId, teamId: convTeamId ?? undefined }, message, correctedMessageType);
     }
 
     // E. No activity entry per message: the messages table already has it
@@ -364,7 +375,7 @@ export async function processLineMessage(env: Bindings, event: LineEvent, defer:
     logSecurely('LINE', userId, messageContent.length);
   } catch (error) {
     log.error('Error processing LINE message', {
-      error: error instanceof Error ? error.message : 'Unknown error',
+      error: safeErrorMessage(error),
       userIdPrefix: userId.slice(0, 8),
       messageType: event.message?.type
     });

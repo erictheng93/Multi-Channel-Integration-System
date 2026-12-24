@@ -30,7 +30,7 @@ export async function handleLineDeadLetters(
   batch: MessageBatch<LineQueuePayload>,
   env: Bindings
 ): Promise<void> {
-  const stored = new Map<'line' | 'shopee', string[]>();
+  const stored = new Map<'line' | 'facebook' | 'shopee', string[]>();
 
   for (const message of batch.messages) {
     const type = message.body?.type ?? 'outbound_message';
@@ -43,7 +43,8 @@ export async function handleLineDeadLetters(
       const metadata: DeadLetterMeta = { storedAt: Date.now() };
       await env.CACHE.put(key, JSON.stringify(message.body), { expirationTtl: DLQ_PAYLOAD_TTL_SECONDS, metadata });
       message.ack();
-      const platform = type === 'shopee_webhook_event' ? 'shopee' : 'line';
+      const platform = type === 'shopee_webhook_event' ? 'shopee'
+        : message.body.type === 'media_processing' && message.body.platform === 'facebook' ? 'facebook' : 'line';
       stored.set(platform, [...(stored.get(platform) ?? []), key]);
       log.error('Dead-lettered event kept in KV', { key, type });
     } catch (error) {

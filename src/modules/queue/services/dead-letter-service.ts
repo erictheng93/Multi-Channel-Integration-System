@@ -41,6 +41,11 @@ function describe(payload: LineQueuePayload): Described {
     return { platform: 'line', preview, replayable, lineUserId: event.source?.userId };
   }
   if (payload.type === 'media_processing') {
+    if (payload.platform === 'facebook') {
+      // DeadLetterItem has no 'facebook' platform: the name is what keeps the card from saying LINE
+      const label = payload.title || MESSAGE_LABELS[payload.attachmentType] || '';
+      return { platform: 'line', preview: `對話附件 ${label}`.trim(), replayable, customerName: 'Facebook 客戶' };
+    }
     return { platform: 'line', preview: `對話附件 ${payload.fileName ?? MESSAGE_LABELS[payload.lineMessageType] ?? ''}`.trim(), replayable };
   }
   if (payload.type === 'shopee_webhook_event') {

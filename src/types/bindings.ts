@@ -283,6 +283,7 @@ export interface LineMessageAttachment {
  */
 export interface MediaProcessingPayload {
   type: 'media_processing';
+  platform?: undefined;        // LINE (jobs queued before Facebook media used the queue have no field)
   messageId: string;           // DB message ID (for file_attachments.messageId)
   conversationId: string;      // For WebSocket message_updated broadcast
   teamId?: number;             // For team-scoped broadcast
@@ -290,6 +291,19 @@ export interface MediaProcessingPayload {
   lineMessageType: string;     // 'image' | 'file' | 'video' | 'audio'
   fileName?: string;           // Original filename (LINE file messages only)
   enqueuedAt: number;          // Timestamp for tracking
+}
+
+/** One Facebook attachment to download; a message with several files queues one job each. */
+export interface FacebookMediaProcessingPayload {
+  type: 'media_processing';
+  platform: 'facebook';
+  messageId: string;
+  conversationId: string;
+  mediaUrl: string;            // Facebook CDN URL: customer content, never log it
+  attachmentType: string;      // 'image' | 'file' | 'video' | 'audio'
+  platformFileId: string;      // `mid`, `mid_1`, ...: the file_attachments row id
+  title?: string;
+  enqueuedAt: number;
 }
 
 /**
@@ -333,6 +347,7 @@ export interface ShopeeWebhookEventPayload {
 export type LineQueuePayload =
   | (LineMessageQueuePayload & { type?: 'outbound_message' })
   | MediaProcessingPayload
+  | FacebookMediaProcessingPayload
   | LineWebhookEventPayload
   | ShopeeWebhookEventPayload
   | HealthProbePayload;
