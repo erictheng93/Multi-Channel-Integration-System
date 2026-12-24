@@ -167,7 +167,8 @@ describe('MessageDeliveryService.deliver', () => {
     expect(dbMocks.pushLineMessage).toHaveBeenCalledWith(
       'line-token',
       'line-user-1',
-      [{ type: 'text', text: 'hello' }]
+      [{ type: 'text', text: 'hello' }],
+      expect.any(String)
     );
     expect(dbMocks.updateSet).toHaveBeenCalledWith(expect.objectContaining({
       isSent: true,
@@ -346,7 +347,8 @@ describe('MessageDeliveryService.deliver', () => {
             hero: { type: 'image', url: 'https://files.test/contract.pdf' },
           },
         },
-      ]
+      ],
+      expect.any(String)
     );
     expect(dbMocks.updateSet).toHaveBeenCalledWith(expect.objectContaining({
       isSent: true,
@@ -421,6 +423,57 @@ describe('MessageDeliveryService.deliver', () => {
     await expect(new MessageDeliveryService(makeEnv()).deliver('msg-1')).resolves.toBeUndefined();
   });
 
+  describe('failures and reruns', () => {
+    const written = () => dbMocks.updateSet.mock.calls.map(c => c[0]).filter(v => v?.deliveryStatus);
+    const broadcasted = () => dbMocks.broadcastMessageEvent.mock.calls.map(c => c[0].data.deliveryStatus);
+    // The first select of deliver() (the message row) fails once.
+    const failingLoad = () => [{ get then() { throw new Error('d1 blip'); } }] as never[];
+
+    it('throws to a retrying caller, writing nothing, when it fails before any platform call', async () => {
+      dbMocks.selectResults = failingLoad();
+      await expect(new MessageDeliveryService(makeEnv()).deliver('msg-1', { throwIfUnsent: true })).rejects.toThrow('d1 blip');
+      expect(dbMocks.updateSet).not.toHaveBeenCalled();
+      expect(dbMocks.pushLineMessage).not.toHaveBeenCalled();
+    });
+
+    it('marks the row failed and broadcasts it for a caller that does not retry', async () => {
+      dbMocks.selectResults = [...failingLoad(), makeMessage({ metadata: '{"platform":"line","attachmentIds":["a"]}' })];
+      await expect(new MessageDeliveryService(makeEnv()).deliver('msg-1')).resolves.toBeUndefined();
+      expect(written()).toEqual([expect.objectContaining({ deliveryStatus: 'failed', isSent: false })]);
+      expect(JSON.parse(written()[0].metadata)).toEqual({ platform: 'line', attachmentIds: ['a'], error: 'd1 blip' });
+      expect(broadcasted()).toEqual(['failed']);
+    });
+
+    it('never claims failed for an accepted message when the status write fails', async () => {
+      // third select: no replyToken to claim
+      dbMocks.selectResults = [makeMessage({ metadata: '{"platform":"line"}' }), makeConversationData(), undefined];
+      dbMocks.updateWhere.mockRejectedValueOnce(new Error('d1 blip'));
+      await new MessageDeliveryService(makeEnv()).deliver('msg-1', { throwIfUnsent: true });
+      expect(written().map(v => v.deliveryStatus)).toEqual(['sent', 'sent']);
+      expect(broadcasted()).toEqual(['sent']);
+      expect(dbMocks.pushLineMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('neither throws nor writes failed when every status write fails after the send', async () => {
+      dbMocks.selectResults = [makeMessage(), makeConversationData(), undefined];
+      dbMocks.updateWhere.mockRejectedValue(new Error('d1 down'));
+      await expect(new MessageDeliveryService(makeEnv()).deliver('msg-1', { throwIfUnsent: true })).resolves.toBeUndefined();
+      expect(written().some(v => v.deliveryStatus === 'failed')).toBe(false);
+      expect(broadcasted()).toEqual(['sent']);
+    });
+
+    it('pushes a rerun of the same message with the same retry key', async () => {
+      for (const id of ['msg-1', 'msg-1', 'msg-2']) {
+        dbMocks.selectResults = [makeMessage({ id }), makeConversationData()];
+        await new MessageDeliveryService(makeEnv()).deliver(id);
+      }
+      const keys = dbMocks.pushLineMessage.mock.calls.map(c => c[3] as string);
+      expect(keys[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/);
+      expect(keys[1]).toBe(keys[0]);
+      expect(keys[2]).not.toBe(keys[0]);
+    });
+  });
+
   describe('LINE replyToken claim', () => {
     // The claim is a compare-and-swap: its select (the last one deliver() makes) reads the token,
     // then the first update(...).where(...).returning clears it; later updates are plain awaits.
@@ -479,7 +532,7 @@ describe('MessageDeliveryService.deliver', () => {
       await new MessageDeliveryService(makeEnv()).deliver('msg-1');
 
       expect(dbMocks.sendLineReply).toHaveBeenCalledTimes(1);
-      expect(dbMocks.pushLineMessage).toHaveBeenCalledWith('line-token', 'line-user-1', [{ type: 'text', text: 'hello' }]);
+      expect(dbMocks.pushLineMessage).toHaveBeenCalledWith('line-token', 'line-user-1', [{ type: 'text', text: 'hello' }], expect.any(String));
       const update = dbMocks.updateSet.mock.calls.find(c => c[0]?.deliveryStatus)?.[0] as { deliveryStatus: string; metadata: string };
       expect(update.deliveryStatus).toBe('sent');
       expect((JSON.parse(update.metadata) as Record<string, unknown>).lineDeliveryMethod).toBe('reply_fallback_push');

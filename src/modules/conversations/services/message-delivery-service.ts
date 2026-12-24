@@ -23,6 +23,51 @@ import { LINE_PREVIEW_IMAGE_MAX_BYTES, LINE_REPLY_TOKEN_SAFE_WINDOW_MS } from '@
 
 const log = createContextLogger('MessageDeliveryService');
 
+const STATUS_WRITE_ATTEMPTS = 3;
+
+/** Bounded retry for the D1 writes that must not be lost to one transient error. */
+export async function retryWrite<T>(write: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await write();
+    } catch (error) {
+      if (attempt >= STATUS_WRITE_ATTEMPTS) throw error;
+      await new Promise(resolve => setTimeout(resolve, 200 * attempt));
+    }
+  }
+}
+
+/**
+ * X-Line-Retry-Key for one push batch: the same for every run of the same message, so a rerun
+ * after an interrupted delivery gets 409 from LINE instead of delivering twice.
+ */
+async function lineRetryKey(messageId: string, batch: number): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${messageId}:${batch}`));
+  const hex = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+type MessageRow = typeof messages.$inferSelect;
+
+type DeliveryOutcome = {
+  isSent: boolean;
+  deliveryStatus: 'sent' | 'failed' | 'partial';
+  platformMessageId: string | null;
+  error?: string;
+  /** Extra keys merged into the stored metadata */
+  metadata?: Record<string, unknown>;
+};
+
+function parseMetadata(row: MessageRow): Record<string, unknown> {
+  if (!row.metadata) return {};
+  try {
+    return JSON.parse(row.metadata) as Record<string, unknown>;
+  } catch {
+    log.warn('Failed to parse stored message metadata', { messageId: row.id });
+    return {};
+  }
+}
+
 type CustomerConversationMessageUpdate = {
   file_attachments?: unknown[];
   deliveryStatus?: 'sent' | 'failed' | 'partial';
@@ -81,10 +126,13 @@ export class MessageDeliveryService {
    *
    * Idempotent by message state: skips when the message is already sent or
    * recalled, so a racing recall or a duplicate alarm can never double-send.
+   *
+   * With throwIfUnsent (a caller that retries), an error before any platform call is thrown
+   * and the row is left as it is. Otherwise, and always after a platform call, it never throws.
    */
-  async deliver(messageId: string): Promise<void> {
-    let conversationId: string | null = null;
-    let agentSenderId: string | null = null;
+  async deliver(messageId: string, options: { throwIfUnsent?: boolean } = {}): Promise<void> {
+    let row: MessageRow | undefined;
+    let platformAttempted = false;
 
     try {
       log.info('Starting delivery', { messageId });
@@ -101,8 +149,7 @@ export class MessageDeliveryService {
         return;
       }
 
-      conversationId = msg.conversationId;
-      agentSenderId = msg.agentSenderId;
+      row = msg;
 
       // Idempotency guard: a recalled message must never reach the platform;
       // an already-sent message must never be sent twice.
@@ -126,21 +173,13 @@ export class MessageDeliveryService {
         .limit(1);
 
       if (!conversationData?.customer) {
-        log.error('Customer not found for delivery', { messageId, conversationId: msg.conversationId });
-        return;
+        throw new Error('Customer not found for delivery');
       }
       const { customer } = conversationData;
 
       // Stored metadata carries the client metadata plus platform info and
       // the attachment ids requested at send time (createPendingMessage).
-      let storedMetadata: Record<string, unknown> = {};
-      if (msg.metadata) {
-        try {
-          storedMetadata = JSON.parse(msg.metadata) as Record<string, unknown>;
-        } catch {
-          log.warn('Failed to parse stored message metadata', { messageId });
-        }
-      }
+      const storedMetadata = parseMetadata(msg);
       const attachmentIds: string[] = Array.isArray(storedMetadata.attachmentIds)
         ? storedMetadata.attachmentIds.filter((v): v is string => typeof v === 'string')
         : [];
@@ -313,6 +352,8 @@ export class MessageDeliveryService {
               log.debug('Sending batch', { batchNumber, batches, batchSize: batch.length });
 
               let sendSuccess = false;
+              const retryKey = await lineRetryKey(messageId, batchNumber);
+              platformAttempted = true;
               if (i === 0 && replyToken) {
                 sendSuccess = await sendLineReply(this.bindings.LINE_CHANNEL_ACCESS_TOKEN, replyToken, batch);
                 replyBatchStatus = sendSuccess ? 'reply' : 'reply_fallback_push';
@@ -322,7 +363,8 @@ export class MessageDeliveryService {
                 sendSuccess = await pushLineMessage(
                   this.bindings.LINE_CHANNEL_ACCESS_TOKEN,
                   customer.platformUserId,
-                  batch
+                  batch,
+                  retryKey
                 );
               }
 
@@ -369,6 +411,7 @@ export class MessageDeliveryService {
             });
           }
         } catch (lineError) {
+          if (!platformAttempted) throw lineError;
           errorMessage = lineError instanceof Error ? lineError.message : 'LINE API error';
           log.error('LINE API error', {}, lineError instanceof Error ? lineError : String(lineError));
         }
@@ -379,6 +422,7 @@ export class MessageDeliveryService {
         )
         try {
           if (content?.trim() && !(attachmentIds.length && isFileOnlyContent)) {
+            platformAttempted = true
             platformMessageId = (await facebook.sendMessage(recipient, content)).messageId
           }
           if (attachmentIds.length) {
@@ -394,6 +438,7 @@ export class MessageDeliveryService {
               }
               const media = file.mimeType?.split('/')[0]
               const type = media === 'image' || media === 'audio' || media === 'video' ? media : 'file'
+              platformAttempted = true
               const result = await facebook.sendMessage(recipient, {
                 recipient: { id: recipient },
                 message: { attachment: { type, payload: { url } } },
@@ -402,6 +447,7 @@ export class MessageDeliveryService {
             }
           }
         } catch (error) {
+          if (!platformAttempted) throw error
           errorMessage = error instanceof Error ? error.message : 'Facebook Send API failed'
         }
         isSent = platformMessageId !== null
@@ -413,6 +459,7 @@ export class MessageDeliveryService {
           ? await this.db.select().from(fileAttachments).where(inArray(fileAttachments.id, attachmentIds))
           : [];
         // Same "file-only caption" rule as LINE: a caption that only names the attachment is not sent as text.
+        platformAttempted = true;
         const result = await sendShopeeReply(this.bindings, customer.platformUserId, {
           text: isFileOnlyContent && attachmentsData.length > 0 ? undefined : content ?? undefined,
           images: attachmentsData
@@ -435,105 +482,119 @@ export class MessageDeliveryService {
         log.warn('No outbound sender for platform', { messageId, platform: customer.platform });
       }
 
-      // Update Message Status
-      await this.db.update(messages).set({
+      const written = await this.recordOutcome(msg, {
+        isSent,
+        deliveryStatus,
+        platformMessageId,
+        error: errorMessage,
+        metadata: {
+          ...(lineDeliveryMethod && { lineDeliveryMethod }),
+          ...(shopeeRequestIds.length > 0 && { shopeeRequestIds })
+        }
+      });
+      // Nothing was sent and nothing recorded: let a retrying caller come back.
+      if (!written && !platformAttempted && options.throwIfUnsent) throw new Error('Delivery outcome not recorded');
+
+    } catch (error) {
+      log.error('Delivery failed', { messageId }, error instanceof Error ? error : String(error));
+      if (options.throwIfUnsent && !platformAttempted) throw error;
+      await this.markFailed(messageId, error instanceof Error ? error.message : String(error), row);
+    }
+  }
+
+  /**
+   * Mark an undelivered message failed (visible and resendable) and broadcast it. Never throws.
+   * Returns false when the row could not be written.
+   */
+  async markFailed(messageId: string, reason: string, known?: MessageRow): Promise<boolean> {
+    try {
+      const row = known ?? await retryWrite(async () =>
+        this.db.select().from(messages).where(eq(messages.id, messageId)).get());
+      if (!row || row.isSent || row.isRecalled) return true;
+      return await this.recordOutcome(row, {
+        isSent: false,
+        deliveryStatus: 'failed',
+        platformMessageId: null,
+        error: reason
+      });
+    } catch (error) {
+      log.error('Failed to persist delivery failure status', { messageId }, error instanceof Error ? error : String(error));
+      return false;
+    }
+  }
+
+  /**
+   * Persist and broadcast what really happened. Never throws: a failed write is retried a few
+   * times, and an accepted message is never rewritten as failed. Returns false if nothing was written.
+   */
+  private async recordOutcome(row: MessageRow, outcome: DeliveryOutcome): Promise<boolean> {
+    const messageId = row.id;
+    const { isSent, deliveryStatus, platformMessageId, error: errorMessage } = outcome;
+
+    let written = false;
+    try {
+      const update = {
         isSent,
         deliveryStatus,
         platformMessageId,
         ...(isSent && { sentAt: nowISO() }),
         metadata: JSON.stringify({
-          ...storedMetadata,
-          ...(lineDeliveryMethod && { lineDeliveryMethod }),
-          ...(shopeeRequestIds.length > 0 && { shopeeRequestIds }),
+          ...parseMetadata(row),
+          ...outcome.metadata,
           ...(errorMessage && { error: errorMessage })
         })
-      }).where(eq(messages.id, messageId));
+      };
+      await retryWrite(async () => this.db.update(messages).set(update).where(
+        isSent ? eq(messages.id, messageId) : and(eq(messages.id, messageId), eq(messages.isSent, false))
+      ));
+      written = true;
+    } catch (error) {
+      log.error('Failed to persist delivery status', { messageId, deliveryStatus }, error instanceof Error ? error : String(error));
+    }
 
+    try {
       // First human reply: stamped only once the platform accepted the message
       // (covers the immediate path and the recall-window alarm path). The
       // message's own createdAt is used so the metric measures when the agent
       // answered, not the recall-window hold.
       if (isSent) {
-        await stampFirstResponse(this.db, msg.conversationId, msg.createdAt ?? nowISO());
+        await stampFirstResponse(this.db, row.conversationId, row.createdAt ?? nowISO());
         // The reply triggers cleared 待回覆 only now; the list has no message event for this.
-        await broadcastWaitMarker(this.bindings, msg.conversationId);
+        await broadcastWaitMarker(this.bindings, row.conversationId);
       }
-
-      // Broadcast Update
-      const broadcastService = new WebSocketBroadcastService(this.bindings);
-      await broadcastService.broadcastMessageEvent({
-        type: 'message_updated',
-        conversationId: msg.conversationId,
-        messageId: messageId,
-        agentId: msg.agentSenderId || '',
-        data: {
-          deliveryStatus,
-          isSent,
-          platformMessageId,
-          timestamp: nowISO()
-        },
-        priority: 'normal'
+    } catch (error) {
+      log.warn('Post-delivery update failed (non-fatal)', {
+        messageId,
+        error: error instanceof Error ? error.message : String(error)
       });
-      await this.notifyCustomerConversationMessageUpdated(msg.conversationId, messageId, {
+    }
+
+    try {
+      const data = {
         deliveryStatus,
         isSent,
         platformMessageId,
         timestamp: nowISO(),
         ...(errorMessage && { error: errorMessage })
+      };
+      const broadcastService = new WebSocketBroadcastService(this.bindings);
+      await broadcastService.broadcastMessageEvent({
+        type: 'message_updated',
+        conversationId: row.conversationId,
+        messageId,
+        agentId: row.agentSenderId || '',
+        data,
+        priority: 'normal'
       });
+      await this.notifyCustomerConversationMessageUpdated(row.conversationId, messageId, data);
       log.info('Broadcasted message update', { deliveryStatus });
-
     } catch (error) {
-      log.error('Delivery failed', { messageId }, error instanceof Error ? error : String(error));
-      try {
-        await this.db.update(messages).set({
-          deliveryStatus: 'failed',
-          metadata: JSON.stringify({ error: String(error) })
-        }).where(eq(messages.id, messageId));
-      } catch (persistError) {
-        log.error(
-          'Failed to persist delivery failure status',
-          { messageId },
-          persistError instanceof Error ? persistError : String(persistError)
-        );
-      }
-
-      // Mirror the success-path broadcast so the FE can transition the message
-      // out of 'pending' on outer-catch failures. Wrapped in its own try/catch —
-      // we're already on the outer-catch path, any additional throw would
-      // surface in waitUntil as an unhandled error.
-      if (conversationId) {
-        try {
-          const broadcastService = new WebSocketBroadcastService(this.bindings);
-          await broadcastService.broadcastMessageEvent({
-            type: 'message_updated',
-            conversationId,
-            messageId,
-            agentId: agentSenderId || '',
-            data: {
-              deliveryStatus: 'failed',
-              isSent: false,
-              platformMessageId: null,
-              error: error instanceof Error ? error.message : String(error),
-              timestamp: nowISO()
-            },
-            priority: 'normal'
-          });
-          await this.notifyCustomerConversationMessageUpdated(conversationId, messageId, {
-            deliveryStatus: 'failed',
-            isSent: false,
-            platformMessageId: null,
-            error: error instanceof Error ? error.message : String(error),
-            timestamp: nowISO()
-          });
-        } catch (broadcastError) {
-          log.warn('Failed to broadcast catch-path failure (non-fatal)', {
-            messageId,
-            error: broadcastError instanceof Error ? broadcastError.message : String(broadcastError)
-          });
-        }
-      }
+      log.warn('Failed to broadcast delivery status (non-fatal)', {
+        messageId,
+        error: error instanceof Error ? error.message : String(error)
+      });
     }
+    return written;
   }
 
   private async notifyCustomerConversationMessageUpdated(

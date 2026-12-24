@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const deliver = vi.fn()
+const markFailed = vi.fn(async () => true)
 vi.mock('../../../src/modules/conversations/services/message-delivery-service', () => ({
-  MessageDeliveryService: class { deliver = deliver },
+  MessageDeliveryService: class { deliver = deliver; markFailed = markFailed },
 }))
 
-import { DelayedMessageScheduler } from '../../../src/durable-objects/DelayedMessageScheduler'
-import { handleCatastrophicError } from '../../../src/durable-objects/delayed-message/retry-handler'
-import { restoreState } from '../../../src/durable-objects/delayed-message/schedule-manager'
+import { DelayedMessageScheduler } from '@/durable-objects/DelayedMessageScheduler'
+import { handleCatastrophicError } from '@/durable-objects/delayed-message/retry-handler'
+import { restoreState } from '@/durable-objects/delayed-message/schedule-manager'
 
 function harness(extra: Array<[string, unknown]> = [], failDlq = false, withMessage = true) {
   let alarm: number | null = null
@@ -77,6 +78,32 @@ describe('DelayedMessageScheduler alarm chain', () => {
     expect(runs).toBe(4)
     expect(h.values.has('msg:m1')).toBe(false)
     expect(h.values.has('dlq:m1')).toBe(true)
+    expect(deliver).toHaveBeenCalledWith('m1', { throwIfUnsent: true })
+    expect(markFailed).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps trying, with a hard stop, while the row cannot be marked failed', async () => {
+    deliver.mockRejectedValue(new Error('infra down'))
+    markFailed.mockClear().mockResolvedValue(false)
+    const h = harness()
+    await h.ready()
+    let runs = 0
+    do { await h.fire(); runs++ } while (h.alarm() !== null && runs < 20)
+    expect(runs).toBe(10)
+    expect(h.alarm()).toBeNull()
+    expect(h.values.has('msg:m1')).toBe(false)
+    markFailed.mockResolvedValue(true)
+  })
+
+  it('drops the dead letter of an earlier attempt once the message is delivered', async () => {
+    deliver.mockReset().mockRejectedValueOnce(new Error('blip')).mockResolvedValue(undefined)
+    const h = harness()
+    await h.ready()
+    await h.fire()
+    expect(h.values.has('dlq:m1')).toBe(true)
+    await h.fire()
+    expect(h.values.has('dlq:m1')).toBe(false)
+    expect(h.alarm()).toBeNull()
   })
 
   it('stops once the message is delivered', async () => {
