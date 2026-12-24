@@ -326,7 +326,12 @@ function createDrizzleMock() {
       }
       mockDbState.updateCalled = true;
       if (mockDbState.dbError) return Promise.reject(mockDbState.dbError);
-      return Promise.resolve();
+      const targeted = conditions.map(collectConditionText).join(' ').split(' ');
+      return Object.assign(Promise.resolve(), {
+        returning: () => Promise.resolve(
+          visibleConversationIds.filter((id) => targeted.includes(id)).map((id) => ({ id, status: 'assigned' }))
+        ),
+      });
     }),
   };
 

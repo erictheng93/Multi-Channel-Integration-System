@@ -43,6 +43,24 @@ function activityMeta(c: Context, user: ActivityActor) {
   };
 }
 
+// Assign / unassign / transfer never reopen: closed stays closed, decided in SQL so a concurrent close is safe.
+const KEEP_CLOSED_STATUS_SQL = "CASE WHEN status = 'closed' THEN status ELSE ? END";
+
+/**
+ * Goes right after the UPDATE in the same batch: if the row is closed, the activity logged just before says so,
+ * and drops previousState.status so an undo restores the assignment without touching the status.
+ */
+function keepClosedInLog(db: D1Database, conversationId: string): D1PreparedStatement {
+  return db
+    .prepare(
+      `UPDATE activities
+          SET details = json_set(json_remove(details, '$.previousState.status'), '$.newState.status', 'closed')
+        WHERE id = last_insert_rowid()
+          AND EXISTS (SELECT 1 FROM conversations WHERE id = ? AND status = 'closed')`
+    )
+    .bind(conversationId);
+}
+
 // 指派對話到團隊 (僅支援團隊指派，個人指派已移除)
 conversationAssignmentHandler.post('/:id/assign', jwtAuth, async (c) => {
   try {
@@ -102,11 +120,7 @@ conversationAssignmentHandler.post('/:id/assign', jwtAuth, async (c) => {
       updated_at: timestamp
     };
 
-    log.info('Assign API updating conversation', {
-      conversationId,
-      teamId,
-      status: 'assigned'
-    });
+    log.info('Assign API updating conversation', { conversationId, teamId });
 
     const capture = new ActivityCapture(c.env.DB);
     const statements = [
@@ -126,11 +140,12 @@ conversationAssignmentHandler.post('/:id/assign', jwtAuth, async (c) => {
         .prepare(
           `UPDATE conversations
            SET assigned_team_id = ?,
-               status = ?,
+               status = ${KEEP_CLOSED_STATUS_SQL},
                updated_at = ?
            WHERE id = ?`
         )
-        .bind(teamId, 'assigned', timestamp, conversationId)
+        .bind(teamId, 'assigned', timestamp, conversationId),
+      keepClosedInLog(c.env.DB, conversationId)
     ];
 
     log.debug('Assign API database batch prepared');
@@ -159,6 +174,22 @@ conversationAssignmentHandler.post('/:id/assign', jwtAuth, async (c) => {
 
     log.debug('Assign API database batch completed');
 
+    // Note: Individual agent notifications removed - only team assignment is supported now
+
+    // FIX: 获取并返回完整的对话对象
+    log.debug('Assign API fetching updated conversation with JOIN', {
+      conversationId,
+      expectedTeamId: teamId
+    });
+
+    const [updatedConversation] = await drizzleDb
+      .select({ conversations: publicConversationColumns, teams, customers })
+      .from(conversations)
+      .leftJoin(teams, eq(conversations.assignedTeamId, teams.id))
+      .leftJoin(customers, eq(conversations.customerId, customers.id))  //  FIX: Add customer JOIN
+      .where(eq(conversations.id, conversationId))
+      .limit(1);
+
     // WebSocket Broadcasting: Conversation Assignment
     try {
 
@@ -169,6 +200,7 @@ conversationAssignmentHandler.post('/:id/assign', jwtAuth, async (c) => {
         userId: String(user.id),
         data: {
           assignedTeamId: teamId,
+          status: updatedConversation?.conversations.status,
           // Note: assignedUserId removed - only team assignment
           assignedTeamName,
           assignedBy: {
@@ -185,22 +217,6 @@ conversationAssignmentHandler.post('/:id/assign', jwtAuth, async (c) => {
     } catch (broadcastError) {
       log.warn('WebSocket: Assignment broadcast failed, continuing with fallback', { error: broadcastError instanceof Error ? broadcastError.message : String(broadcastError) });
     }
-
-    // Note: Individual agent notifications removed - only team assignment is supported now
-
-    // FIX: 获取并返回完整的对话对象
-    log.debug('Assign API fetching updated conversation with JOIN', {
-      conversationId,
-      expectedTeamId: teamId
-    });
-
-    const [updatedConversation] = await drizzleDb
-      .select({ conversations: publicConversationColumns, teams, customers })
-      .from(conversations)
-      .leftJoin(teams, eq(conversations.assignedTeamId, teams.id))
-      .leftJoin(customers, eq(conversations.customerId, customers.id))  //  FIX: Add customer JOIN
-      .where(eq(conversations.id, conversationId))
-      .limit(1);
 
     log.debug('Assign API JOIN query result', {
       hasResult: !!updatedConversation,
@@ -347,11 +363,12 @@ conversationAssignmentHandler.post('/:id/unassign', jwtAuth, async (c) => {
         .prepare(
           `UPDATE conversations
            SET assigned_team_id = NULL,
-               status = ?,
+               status = ${KEEP_CLOSED_STATUS_SQL},
                updated_at = ?
            WHERE id = ?`
         )
-        .bind('active', timestamp, conversationId)
+        .bind('active', timestamp, conversationId),
+      keepClosedInLog(c.env.DB, conversationId)
     ];
 
     if (reason) {
@@ -387,6 +404,15 @@ conversationAssignmentHandler.post('/:id/unassign', jwtAuth, async (c) => {
       throw dbError;
     }
 
+    // 獲取並返回更新後的完整對話對象
+    const [updatedConversation] = await drizzleDb
+      .select({ conversations: publicConversationColumns, teams, customers })
+      .from(conversations)
+      .leftJoin(teams, eq(conversations.assignedTeamId, teams.id))
+      .leftJoin(customers, eq(conversations.customerId, customers.id))
+      .where(eq(conversations.id, conversationId))
+      .limit(1);
+
     // WebSocket Broadcasting: Conversation Unassignment
     try {
       const broadcastService = new WebSocketBroadcastService(c.env);
@@ -397,6 +423,7 @@ conversationAssignmentHandler.post('/:id/unassign', jwtAuth, async (c) => {
         data: {
           previousTeamId: previousAssignment.teamId,
           previousTeamName: previousAssignment.teamName,
+          status: updatedConversation?.conversations.status,
           // Note: previousUserId removed - only team assignment is supported now
           unassignedBy: {
             id: user.id,
@@ -412,15 +439,6 @@ conversationAssignmentHandler.post('/:id/unassign', jwtAuth, async (c) => {
     } catch (broadcastError) {
       log.warn('WebSocket: Unassignment broadcast failed, continuing', { error: broadcastError instanceof Error ? broadcastError.message : String(broadcastError) });
     }
-
-    // 獲取並返回更新後的完整對話對象
-    const [updatedConversation] = await drizzleDb
-      .select({ conversations: publicConversationColumns, teams, customers })
-      .from(conversations)
-      .leftJoin(teams, eq(conversations.assignedTeamId, teams.id))
-      .leftJoin(customers, eq(conversations.customerId, customers.id))
-      .where(eq(conversations.id, conversationId))
-      .limit(1);
 
     const conversationData: unknown = {
       ...updatedConversation?.conversations,
@@ -527,12 +545,7 @@ conversationAssignmentHandler.post('/:id/transfer', jwtAuth, async (c) => {
       updated_at: timestamp
     };
 
-    log.info('Transfer API updating conversation', {
-      conversationId,
-      fromTeamId,
-      toTeamId,
-      status: 'active'
-    });
+    log.info('Transfer API updating conversation', { conversationId, fromTeamId, toTeamId });
 
     const capture = new ActivityCapture(c.env.DB);
     const statements = [
@@ -558,11 +571,12 @@ conversationAssignmentHandler.post('/:id/transfer', jwtAuth, async (c) => {
         .prepare(
           `UPDATE conversations
            SET assigned_team_id = ?,
-               status = ?,
+               status = ${KEEP_CLOSED_STATUS_SQL},
                updated_at = ?
            WHERE id = ?`
         )
         .bind(toTeamId, 'active', timestamp, conversationId),
+      keepClosedInLog(c.env.DB, conversationId),
       c.env.DB
         .prepare(
           `INSERT INTO conversation_transfers
