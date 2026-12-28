@@ -28,9 +28,12 @@ const fail = (c: AppContext, status: 400 | 401 | 403 | 502 | 503, error: string,
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** Network, 5xx and rate limits clear by themselves; every other Shopee answer (auth gone included) will repeat. */
+/** Temporary Shopee trouble, which it may report with HTTP 200. Whole words only, so error_timestamp is not a timeout. */
+const TRANSIENT_CODE = /rate_?limit|too_many|(?:^|[._])(?:server|busy|inner|system|network|time_?out)(?:$|[._])/i;
+
+/** Network, 5xx and temporary codes clear by themselves; every other Shopee answer (auth gone included) will repeat. */
 const isTransient = ({ status, code }: ShopeeApiError): boolean =>
-  status === 0 || status === 429 || status >= 500 || /rate_?limit|too_many/i.test(code);
+  status === 0 || status === 429 || status >= 500 || TRANSIENT_CODE.test(code);
 
 export const shopeeOrdersProxyRouter = new Hono<{ Bindings: Bindings }>();
 
@@ -61,7 +64,11 @@ shopeeOrdersProxyRouter.post('/orders-proxy', async (c) => {
   }
 
   try {
-    const accessToken = await getValidAccessToken(c.env, SHOP_ID);
+    const token = getValidAccessToken(c.env, SHOP_ID);
+    // A refresh rotates the refresh token: it must be stored even if the caller disconnects, or the shop loses auth.
+    // The catch only keeps this second branch handled; the await below still reports the failure.
+    c.executionCtx.waitUntil(token.catch(() => {}));
+    const accessToken = await token;
     return c.json(await getShopResource(app, { accessToken, shopId: SHOP_ID }, path, query));
   } catch (error) {
     if (error instanceof ShopeeReauthRequiredError) {
