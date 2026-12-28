@@ -724,7 +724,6 @@ function clearAll() {
 .pill-label {
   flex: none;
   font-weight: 500;
-  opacity: 0.75;
 }
 
 .pill-value {
