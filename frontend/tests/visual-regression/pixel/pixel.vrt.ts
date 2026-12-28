@@ -118,12 +118,12 @@ test.describe('pixel visual regression', () => {
    *
    * This asserts a handful of load-bearing design-system tokens actually made it
    * to the browser, sampled from the computed styles of real rendered nodes:
-   *   - iOS accent colours on the global button system
+   *   - approved colours on the global button system
    *   - a `@layer components` rule that is defined in style.css but used nowhere
    *     in `src/` (`.btn-warning`), which Tailwind's content-scanning would
    *     otherwise purge — this is exactly the trap the harness Tailwind config
    *     exists to close
-   *   - `@apply`-derived geometry on a component's scoped style (`.team-card`)
+   *   - token-derived geometry on a real component (`.team-card`, --ui-r-group)
    *   - SOURCE COVERAGE, via a utility that exists only in a harness fixture.
    *     This is the check that fails if the fixture-widening mechanism is lost —
    *     `content` widening on Tailwind 3, `@source` injection on Tailwind 4. The
@@ -151,19 +151,19 @@ test.describe('pixel visual regression', () => {
         // Purge canary: defined in style.css, referenced nowhere in src/.
         warningBg: read(`${stage('buttons-variants')} .btn-warning`, 'background-color'),
         btnRadius: read(`${stage('buttons-variants')} .btn-primary`, 'border-radius'),
-        // `@apply ... rounded-2xl ...` inside TeamCard's scoped style.
+        // A component surface sized by the --ui-r-group token.
         teamCardRadius: read(`${stage('team-card-active')} .team-card`, 'border-radius'),
         // Source-coverage probe: a utility used only by a harness fixture.
         probeTracking: read('[data-vrt-source-probe] span', 'letter-spacing'),
       }
     })
 
-    expect(sample.primaryBg, 'btn-primary must be iOS system blue').toBe('rgb(0, 122, 255)')
-    expect(sample.dangerBg, 'btn-danger must be iOS system red').toBe('rgb(255, 59, 48)')
-    expect(sample.successBg, 'btn-success must be iOS system green').toBe('rgb(52, 199, 89)')
+    expect(sample.primaryBg, 'btn-primary must be the accessible system blue (--ui-accent)').toBe('rgb(0, 102, 204)')
+    expect(sample.dangerBg, 'btn-danger must be the soft red tint (--ui-red-soft)').toBe('rgba(255, 59, 48, 0.12)')
+    expect(sample.successBg, 'btn-success must be the accessible green').toBe('rgb(31, 122, 53)')
     expect(sample.warningBg, 'btn-warning must be iOS system orange').toBe('rgb(255, 149, 0)')
     expect(sample.btnRadius, '.btn radius must be 12px').toBe('12px')
-    expect(sample.teamCardRadius, '.team-card @apply rounded-2xl must be 16px').toBe('16px')
+    expect(sample.teamCardRadius, '.team-card must use the 18px --ui-r-group radius').toBe('18px')
 
     // `normal` means `tracking-[0.3125em]` was never generated, i.e. the
     // compiler is not scanning the harness fixtures for candidates. Every
