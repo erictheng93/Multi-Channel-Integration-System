@@ -156,6 +156,21 @@ export async function getShopInfo(cfg: ShopeeAppConfig, accessToken: string, sho
   };
 }
 
+/**
+ * Signed shop-level GET. Business params are appended after signing: Shopee's signature does not cover them.
+ * The caller must keep the signing params (sign, shop_id, ...) out of `params`.
+ */
+export async function getShopResource(
+  cfg: ShopeeAppConfig,
+  shop: { accessToken: string; shopId: number },
+  path: string,
+  params: Record<string, string>,
+): Promise<Record<string, unknown>> {
+  const url = new URL(await signedUrl(cfg, path, shop));
+  for (const [key, value] of Object.entries(params)) {url.searchParams.append(key, value);}
+  return call(url.toString());
+}
+
 // shortcut: the SellerChat docs are permission-gated until the Chat API is granted ("You have no permission of this
 // document"), so the fields below follow Shopee's public v2 SDK conventions. Verify against the docs once granted.
 export type ShopeeChatMessage = { type: 'text'; text: string } | { type: 'image'; imageUrl: string };

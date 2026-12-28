@@ -153,6 +153,7 @@ Full type list: `src/types/bindings.ts`.
 - `LINE_CHANNEL_ACCESS_TOKEN`, `LINE_CHANNEL_SECRET`, `LINE_BOT_BASIC_ID` - LINE Messaging API
 - `FB_PAGE_ACCESS_TOKEN`, `FB_APP_SECRET`, `FB_VERIFY_TOKEN` - Facebook Messenger (`FACEBOOK_PAGE_ACCESS_TOKEN` / `FACEBOOK_APP_SECRET` are accepted as aliases, `src/middleware/resource.ts`)
 - `SHOPEE_ENV`, `SHOPEE_PARTNER_ID`, `SHOPEE_PARTNER_KEY`, `SHOPEE_PUSH_PARTNER_KEY`, `SHOPEE_PUSH_CALLBACK_URL` - Shopee Open Platform
+- `SHOPEE_ORDERS_PROXY_SECRET` - Optional; Bearer secret for the read-only Shopee orders proxy, used only by the Odoo order import (endpoint disabled when unset)
 - `ADDITIONAL_ALLOWED_ORIGINS` - Comma-separated extra CORS origins (`src/config/cors.ts`)
 
 **Cloudflare Bindings (defined in wrangler.toml):**

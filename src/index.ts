@@ -37,6 +37,7 @@ import { apiMetricsMiddleware } from './middleware/api-metrics';
 import { globalErrorHandler } from './middleware/error-handler';
 import { registerPreRegistryRoutes } from './routes/pre-registry-routes';
 import { shopeeOAuthRouter } from '@modules/integrations/handlers/shopee-oauth';
+import { shopeeOrdersProxyRouter } from '@modules/integrations/handlers/shopee-orders-proxy';
 
 const app = new Hono<{ Bindings: Bindings }>();
 
@@ -115,6 +116,8 @@ if (!routeValidation.valid) {
 
 // Shopee OAuth: P1 public callback + P2 admin authorize-url (jwtAuth + requireAdmin inside the router)
 app.route('/api/integrations/shopee', shopeeOAuthRouter);
+// Read-only Shopee orders proxy for the Odoo import script; its own Bearer secret, no JWT
+app.route('/api/integrations/shopee', shopeeOrdersProxyRouter);
 
 registerPreRegistryRoutes(app);
 
