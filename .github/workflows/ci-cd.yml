@@ -387,7 +387,10 @@ jobs:
         if: ${{ !cancelled() }}
         uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
-          directory: ./frontend/coverage
+          # Not lcov.info: its paths are relative to frontend/, so src/utils/logger.ts
+          # would be credited to the backend file of the same name.
+          files: ./frontend/coverage/coverage-final.json
+          disable_search: true
           use_oidc: true
           fail_ci_if_error: true
         continue-on-error: true
