@@ -195,18 +195,18 @@ const handleClick = () => {
 }
 
 .platform-instagram {
-  background: linear-gradient(45deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%);
-  color: white;
+  background: var(--ui-p-rose);
+  color: var(--ui-p-rose-ink);
 }
 
 .platform-whatsapp {
-  background: #25d366;
-  color: white;
+  background: var(--ui-p-mint);
+  color: var(--ui-p-mint-ink);
 }
 
 .platform-telegram {
-  background: #0088cc;
-  color: white;
+  background: var(--ui-p-sky);
+  color: var(--ui-p-sky-ink);
 }
 
 .platform-unknown {
