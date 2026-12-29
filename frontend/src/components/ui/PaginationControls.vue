@@ -132,7 +132,7 @@ const endItem = computed(() => {
 
 .page-btn.active {
   background: var(--ui-accent-soft);
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
   font-weight: 600;
 }
 

@@ -713,7 +713,7 @@ const more = computed(() => sheet.value.agents.length - SHOWN_AGENTS)
 
 .sh-src {
   font-weight: 600;
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
   text-decoration: none;
   overflow-wrap: anywhere;
 }

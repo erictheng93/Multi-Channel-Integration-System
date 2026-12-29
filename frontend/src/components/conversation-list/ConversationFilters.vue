@@ -689,7 +689,7 @@ function clearAll() {
 }
 
 .is-expanded .trigger-icon {
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 
 .trigger-placeholder {
@@ -717,7 +717,7 @@ function clearAll() {
   padding: 0 10px;
   border-radius: 999px;
   background: var(--ui-accent-soft);
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
   font-size: 13px;
 }
 
@@ -748,7 +748,7 @@ function clearAll() {
   padding: 0 8px;
   border-radius: 999px;
   background: var(--ui-accent-soft);
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
   font-size: 11.5px;
   font-weight: 600;
   cursor: pointer;
@@ -798,7 +798,7 @@ function clearAll() {
 }
 
 .trigger-stats.unread .stat-num {
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 
 .trigger-filter-label {
@@ -926,7 +926,7 @@ function clearAll() {
 }
 
 .field-tag-btn.active {
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
   font-weight: 600;
 }
 
@@ -966,7 +966,7 @@ function clearAll() {
 
 .tag-dropdown-clear {
   cursor: pointer;
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
   font-weight: 600;
 }
 
@@ -1007,7 +1007,7 @@ function clearAll() {
 .tag-check {
   width: 14px;
   height: 14px;
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 
 @keyframes dropdown-pop {

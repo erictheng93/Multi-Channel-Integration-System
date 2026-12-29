@@ -374,7 +374,7 @@ onUnmounted(() => {
 .timeline-item__restore-zone .btn {
   background: var(--ui-accent-soft);
   font-weight: 600;
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 .timeline-item__restore-zone .ui-pill {
   grid-column: 1;

@@ -192,7 +192,7 @@ function replyText(rule: AutoReplyRule): string {
   background: transparent;
   font-size: 14px;
   font-weight: 600;
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
   cursor: pointer;
 }
 

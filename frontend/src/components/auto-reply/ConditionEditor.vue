@@ -149,7 +149,7 @@ function handleAdd(): void {
 .condition-type-label {
   font-size: 13px;
   font-weight: 600;
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 
 .condition-value {

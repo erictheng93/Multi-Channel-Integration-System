@@ -285,7 +285,7 @@ const members = computed(() => {
 }
 .ins-legend dt.lg-on {
   background: var(--ui-accent-soft);
-  color: var(--ui-accent-ink, var(--ui-accent));
+  color: var(--ui-accent-ink);
 }
 .ins-legend dd {
   margin: 6px 0 0;

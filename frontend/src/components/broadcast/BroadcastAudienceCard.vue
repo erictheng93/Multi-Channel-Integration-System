@@ -206,7 +206,7 @@ const notes = computed(() => {
 
 .formula b {
   font-weight: 600;
-  color: var(--ui-accent-ink, var(--ui-accent));
+  color: var(--ui-accent-ink);
 }
 
 .is-skip b {
@@ -214,7 +214,7 @@ const notes = computed(() => {
 }
 
 .is-send b {
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 
 .is-send span {

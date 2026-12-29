@@ -161,7 +161,7 @@
 }
 
 .status-delivered {
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 
 .status-failed {

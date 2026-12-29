@@ -440,7 +440,7 @@ const ariaLabel = computed(() => {
 }
 
 .rb-pin.accent {
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 
 .rb-pin.future {
@@ -493,7 +493,7 @@ const ariaLabel = computed(() => {
 }
 
 .rb-legend li.accent {
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 
 .rb-legend li.future {

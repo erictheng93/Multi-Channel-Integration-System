@@ -98,6 +98,7 @@
     /* WCAG AA: #007AFF is 4.0:1 on white and with white text; #0066CC is 5.6:1 */
     --ui-accent: #0066cc;
     --ui-accent-soft: rgba(0, 102, 204, 0.07); /* keeps --ui-accent text >= 4.5:1 on it, also over the grey canvas */
+    --ui-accent-ink: #0066cc; /* accent as text; same as --ui-accent here, lighter in dark */
     --ui-green: #34c759;
     --ui-green-soft: rgba(52, 199, 89, 0.14);
     --ui-green-ink: #18732f; /* 5.2:1 on --ui-green-soft */
@@ -203,6 +204,7 @@
     --ui-field-edge: #6e6e73;
     --ui-accent: #0a84ff;
     --ui-accent-soft: rgba(10, 132, 255, 0.18);
+    --ui-accent-ink: #64b0ff; /* #0a84ff is 3.8:1 on the soft fill; this is 6:1 (5:1 on --ui-sel-bg) */
     --ui-green: #30d158;
     --ui-green-soft: rgba(48, 209, 88, 0.18);
     --ui-green-ink: #30d158;
@@ -255,7 +257,7 @@
   [data-section='workspace'] {
     --section-hue: var(--ui-blue);
     --section-hue-soft: var(--ui-accent-soft);
-    --section-ink: var(--ui-accent);
+    --section-ink: var(--ui-accent-ink);
   }
   [data-section='growth'] {
     --section-hue: var(--ui-orange);
@@ -437,7 +439,7 @@
   /* Ghost - transparent, accent text */
   .btn-ghost {
     background-color: transparent;
-    color: var(--ui-accent);
+    color: var(--ui-accent-ink);
   }
   .btn-ghost:hover:not(:disabled) {
     background-color: var(--ui-accent-soft);
@@ -1169,7 +1171,7 @@
   .ui-chip.is-on,
   .ui-chip[aria-pressed='true'] {
     background: var(--ui-accent-soft);
-    color: var(--ui-accent);
+    color: var(--ui-accent-ink);
     font-weight: 600;
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-accent) 26%, transparent);
   }
@@ -1467,7 +1469,7 @@
   }
   .ui-empty-art.is-accent {
     background: var(--ui-accent-soft);
-    color: var(--ui-accent);
+    color: var(--ui-accent-ink);
   }
   .ui-empty-art.is-orange {
     background: var(--ui-orange-soft);

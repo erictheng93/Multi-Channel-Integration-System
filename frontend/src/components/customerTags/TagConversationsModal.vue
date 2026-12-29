@@ -580,7 +580,7 @@ function formatDate(dateStr: string): string {
 
 .status-active {
   background: var(--ui-accent-soft);
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 
 .status-pending {

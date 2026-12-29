@@ -381,7 +381,7 @@ const formattedTime = computed(() => {
 /* One accent for "needs you" (unread); the type is the glyph, not a colour. Read rows go quiet grey. */
 .notification-unread .notification-icon {
   background: var(--ui-accent-soft);
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 
 /* Unread is a faint wash across the row plus the dot by the time (no hard edge bar); a wash this light does not read as a selection */
