@@ -251,7 +251,7 @@ onUnmounted(() => controller.cleanup())
 }
 
 .settings-message.is-info {
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 
 /* Page transition */

@@ -228,7 +228,7 @@ const line = computed(() => {
   border: 0;
   border-radius: 999px;
   background: var(--ui-accent-soft);
-  color: var(--ui-accent-ink, var(--ui-accent));
+  color: var(--ui-accent-ink);
   font: 600 20px / 1.3 var(--ui-font-display);
   letter-spacing: -0.02em;
   text-align: left;

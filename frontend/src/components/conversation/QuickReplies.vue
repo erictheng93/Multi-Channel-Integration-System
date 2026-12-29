@@ -159,7 +159,7 @@ const handleSelect = (reply: QuickReply) => {
   border-radius: 50%;
   background: var(--ui-surface);
   box-shadow: var(--ui-shadow-pill);
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
   cursor: pointer;
 }
 
@@ -211,7 +211,7 @@ const handleSelect = (reply: QuickReply) => {
   border: 0;
   border-radius: 999px;
   background: var(--ui-accent-soft);
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
   font-size: 13px;
   font-weight: 500;
   text-align: left;

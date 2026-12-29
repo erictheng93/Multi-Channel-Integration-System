@@ -776,7 +776,7 @@ defineExpose({
 .customer-badges :deep(.status-assigned),
 .customer-badges :deep(.status-in-progress) {
   background: var(--ui-accent-soft);
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 
 .customer-badges :deep(.status-closed) {
@@ -867,7 +867,7 @@ defineExpose({
 
 .assign-action-btn.has-assignment {
   background: var(--ui-accent-soft);
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 
 .assign-action-btn.opened {

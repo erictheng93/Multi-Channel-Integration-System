@@ -304,7 +304,7 @@ function methodBadgeClass(method: string): string {
 
 .trigger-badge--keyword {
   background: var(--ui-accent-soft);
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 
 .trigger-badge--off_hours {

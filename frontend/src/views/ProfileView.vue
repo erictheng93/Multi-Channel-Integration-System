@@ -836,7 +836,7 @@ watch(
   margin-bottom: -12px;
   border: 0;
   background: transparent;
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
@@ -978,7 +978,7 @@ watch(
   background: var(--ui-accent-soft);
   font-size: 13px;
   font-weight: 700;
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 
 /* access: one ladder per team, my rung filled (the same three steps for every team) */
@@ -1040,7 +1040,7 @@ watch(
   font-size: 13px;
   font-style: normal;
   font-weight: 700;
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 
 .team-role {
@@ -1385,7 +1385,7 @@ watch(
   box-shadow: inset 0 0.5px 0 var(--ui-sep);
   font-size: 15px;
   font-weight: 600;
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
   text-decoration: none;
 }
 

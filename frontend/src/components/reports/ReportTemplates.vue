@@ -347,7 +347,7 @@ onMounted(() => {
 }
 
 .tpl-props div:last-child dd {
-  color: var(--ui-accent-ink, var(--ui-accent));
+  color: var(--ui-accent-ink);
 }
 
 .tpl-hist {
@@ -400,7 +400,7 @@ onMounted(() => {
 }
 
 .tpl-hrow:hover .tpl-hname {
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 
 .tpl-actions {

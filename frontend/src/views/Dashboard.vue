@@ -1224,7 +1224,7 @@ onBeforeUnmount(() => {
 
 .ico-tile.tone-assign {
   background: var(--ui-accent-soft);
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 
 .ico-tile.tone-broadcast {

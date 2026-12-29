@@ -682,3 +682,36 @@ describe('Apple-native button system in src/style.css', () => {
     )
   })
 })
+
+describe('accent text on the soft accent fill', () => {
+  const css = readTextFile(APP_STYLESHEET_PATH)
+  // The --ui-* block is the one that defines --ui-canvas, once per theme.
+  const uiBlock = (selector: string): string =>
+    css.split(`${selector} {`).slice(1).map(rest => rest.slice(0, rest.indexOf('\n  }'))).find(body => body.includes('--ui-canvas:')) ?? ''
+  const token = (block: string, name: string): number[] => {
+    const value = new RegExp(`${name}: ([^;]+);`).exec(block)?.[1] ?? ''
+    const hex = /^#([0-9a-f]{6})$/i.exec(value)?.[1]
+    const channels = hex
+      ? [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16))
+      : (value.match(/[\d.]+/g) ?? []).map(Number)
+    expect(channels.length, `${name} is missing or not a plain colour`).toBeGreaterThanOrEqual(3)
+    return channels
+  }
+  const luminance = (rgb: number[]): number => {
+    const [r = 0, g = 0, b = 0] = rgb.map(v => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+
+  it.each([':root', "[data-theme='dark']"])('--ui-accent-ink is at least 4.5:1 in %s', selector => {
+    const block = uiBlock(selector)
+    const ink = luminance(token(block, '--ui-accent-ink'))
+    const [r = 0, g = 0, b = 0, alpha = 1] = token(block, '--ui-accent-soft')
+
+    for (const surface of ['--ui-canvas', '--ui-surface', '--ui-surface-2']) {
+      const under = token(block, surface)
+      const fill = luminance([r, g, b].map((v, i) => v * alpha + (under[i] ?? 0) * (1 - alpha)))
+      const ratio = (Math.max(ink, fill) + 0.05) / (Math.min(ink, fill) + 0.05)
+      expect(ratio, `accent ink on the soft fill over ${surface}`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+})

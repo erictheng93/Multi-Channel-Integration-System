@@ -234,7 +234,7 @@ function dayColorClass(dayOfWeek: number): string {
 }
 
 .day-label--saturday {
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 
 .time-input {

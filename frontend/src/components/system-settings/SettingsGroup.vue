@@ -50,7 +50,7 @@ defineProps<{
 .group-head :deep(a) {
   font-size: 13px;
   font-weight: 600;
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
   text-decoration: none;
 }
 

@@ -171,7 +171,7 @@ table
 text-2xl
 text-3xl
 text-[1.375rem]
-text-[var(--ui-accent)]
+text-[var(--ui-accent-ink)]
 text-[var(--ui-faint)]
 text-[var(--ui-green-ink)]
 text-[var(--ui-indigo)]

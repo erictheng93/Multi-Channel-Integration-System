@@ -560,7 +560,7 @@ watch(() => props.show, (isShow) => {
 .info-eyebrow {
   font-size: var(--ui-t-cap);
   font-weight: 600;
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 
 .info-title {
@@ -647,7 +647,7 @@ watch(() => props.show, (isShow) => {
 
 .segment.active .segment-icon {
   opacity: 1;
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 
 .segment-label {

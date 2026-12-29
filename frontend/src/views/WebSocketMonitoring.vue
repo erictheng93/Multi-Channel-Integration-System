@@ -1112,7 +1112,7 @@ function formatTime(timestamp: number) {
   height: 34px;
   border-radius: 11px;
   background: var(--ui-accent-soft);
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 
 .al .ic.warning {

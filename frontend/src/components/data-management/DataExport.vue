@@ -1004,7 +1004,7 @@ async function runExport() {
 
 .fmt-ico.blue {
   background: var(--ui-accent-soft);
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 
 .fmt-ico.green {

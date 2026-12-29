@@ -600,7 +600,7 @@ const updateOption = (key: string, value: unknown) => {
   flex: none;
   font-size: 13px;
   font-weight: 600;
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 
 .adv-chev {

@@ -86,13 +86,13 @@ export function groupActivitiesByDate(activities: ActivityLog[]): ActivityDateGr
 const ACTION_ICON_MAP: Record<string, ActionIconStyle> = {
   'user_login': {
     bgClass: 'bg-[var(--ui-accent-soft)]',
-    colorClass: 'text-[var(--ui-accent)]',
+    colorClass: 'text-[var(--ui-accent-ink)]',
     icon: LoginIcon,
   },
   'user_login_failed': { bgClass: 'bg-[var(--ui-red-soft)]', colorClass: 'text-[var(--ui-red-ink)]', icon: LoginIcon },
   'user_logout': {
     bgClass: 'bg-[var(--ui-accent-soft)]',
-    colorClass: 'text-[var(--ui-accent)]',
+    colorClass: 'text-[var(--ui-accent-ink)]',
     icon: LogoutIcon,
   },
   'message_send': {
@@ -211,10 +211,10 @@ const ACTION_ICON_MAP: Record<string, ActionIconStyle> = {
   'member_remove': { bgClass: 'bg-[var(--ui-teal-soft)]', colorClass: 'text-[var(--ui-teal)]', icon: UserPlusIcon },
   'team_member_update': { bgClass: 'bg-[var(--ui-teal-soft)]', colorClass: 'text-[var(--ui-teal)]', icon: UserPlusIcon },
   'team_member_remove': { bgClass: 'bg-[var(--ui-teal-soft)]', colorClass: 'text-[var(--ui-teal)]', icon: UserPlusIcon },
-  'customer_create': { bgClass: 'bg-[var(--ui-accent-soft)]', colorClass: 'text-[var(--ui-accent)]', icon: UserIcon },
-  'customer_update': { bgClass: 'bg-[var(--ui-accent-soft)]', colorClass: 'text-[var(--ui-accent)]', icon: UserIcon },
-  'customer_followed': { bgClass: 'bg-[var(--ui-accent-soft)]', colorClass: 'text-[var(--ui-accent)]', icon: UserIcon },
-  'customer_unfollowed': { bgClass: 'bg-[var(--ui-accent-soft)]', colorClass: 'text-[var(--ui-accent)]', icon: UserIcon },
+  'customer_create': { bgClass: 'bg-[var(--ui-accent-soft)]', colorClass: 'text-[var(--ui-accent-ink)]', icon: UserIcon },
+  'customer_update': { bgClass: 'bg-[var(--ui-accent-soft)]', colorClass: 'text-[var(--ui-accent-ink)]', icon: UserIcon },
+  'customer_followed': { bgClass: 'bg-[var(--ui-accent-soft)]', colorClass: 'text-[var(--ui-accent-ink)]', icon: UserIcon },
+  'customer_unfollowed': { bgClass: 'bg-[var(--ui-accent-soft)]', colorClass: 'text-[var(--ui-accent-ink)]', icon: UserIcon },
   'delayed_message_schedule': { bgClass: 'bg-[var(--ui-green-soft)]', colorClass: 'text-[var(--ui-green-ink)]', icon: ClockIcon },
   'delayed_message_cancel': { bgClass: 'bg-[var(--ui-green-soft)]', colorClass: 'text-[var(--ui-green-ink)]', icon: ClockIcon },
 }

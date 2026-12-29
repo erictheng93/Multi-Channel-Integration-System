@@ -375,7 +375,7 @@ const triggerTypeLabel = computed(() => {
 
 .rule-card__trigger-badge--keyword {
   background: var(--ui-accent-soft);
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 
 .rule-card__trigger-badge--off_hours {
@@ -417,7 +417,7 @@ const triggerTypeLabel = computed(() => {
   background: var(--ui-accent-soft);
   font-size: 13px;
   font-weight: 600;
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
   font-variant-numeric: tabular-nums;
 }
 

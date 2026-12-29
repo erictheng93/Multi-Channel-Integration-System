@@ -136,7 +136,7 @@ onBeforeUnmount(() => {
 .hrn-icon {
   display: inline-flex;
   flex-shrink: 0;
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 
 .hrn-text {

@@ -738,7 +738,7 @@ const goBack = () => {
 
 .guess .ico {
   flex: none;
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 
 .nf-actions {
@@ -802,7 +802,7 @@ const goBack = () => {
   height: 32px;
   border-radius: 10px;
   background: color-mix(in srgb, var(--tone) 14%, var(--ui-surface-2));
-  color: color-mix(in srgb, var(--tone) 78%, #000);
+  color: color-mix(in srgb, var(--tone) 78%, var(--ui-pill-shade));
 }
 
 .find-ico :deep(svg) {
@@ -851,7 +851,7 @@ const goBack = () => {
   border: 0;
   border-radius: 999px;
   background: transparent;
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;

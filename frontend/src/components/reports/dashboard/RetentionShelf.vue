@@ -422,7 +422,7 @@ const rows = computed(() => live.value.map(r => {
 
 .sh-tick.is-today {
   font-weight: 700;
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 
 .sh-rows {

@@ -466,7 +466,7 @@ function onCustomEndChange(event: Event) {
 .filter-select--active {
   background-color: var(--ui-accent-soft);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-accent) 40%, transparent);
-  color: var(--ui-accent);
+  color: var(--ui-accent-ink);
   font-weight: 600;
 }
 
