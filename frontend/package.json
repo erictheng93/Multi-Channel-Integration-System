@@ -64,9 +64,9 @@
     "cross-spawn": "^7.1.1",
     "dompurify": "^3.5.2",
     "flatted": "^3.4.2",
-    "glob": "^14.0.9",
+    "glob": "^15.0.20",
     "js-cookie": "^3.0.8",
-    "minimatch": "^11.0.12",
+    "minimatch": "^11.0.31",
     "picomatch": "^4.0.7",
     "postcss": "^8.5.35",
     "vite": "^8.4.6"
