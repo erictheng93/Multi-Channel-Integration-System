@@ -25,6 +25,7 @@ vi.mock('@/api/team', () => {
 vi.mock('@/stores/team', () => {
   return {
     useTeamStore: vi.fn(() => ({
+      teams: [],
       updateTeamLocal: vi.fn().mockReturnValue(true)
     }))
   }
@@ -82,6 +83,7 @@ describe('useTeamForm', () => {
 
     // Setup default store responses
     vi.mocked(useTeamStore).mockReturnValue({
+      teams: [],
       updateTeamLocal: mockUpdateTeamLocal
     } as any)
 
@@ -485,6 +487,64 @@ describe('useTeamForm', () => {
 
       expect(observer).toHaveBeenCalledTimes(2)
       expect(observer.mock.calls[1][0]).toHaveProperty('name')
+    })
+  })
+
+  describe('optimistic update', () => {
+    const typed = { name: 'New Name', description: 'New Desc' }
+
+    function setup() {
+      const team = { id: 1, name: 'Test Team', description: 'Test Description' }
+      vi.mocked(useTeamStore).mockReturnValue({
+        teams: [team],
+        updateTeamLocal: (_id: number, data: Partial<typeof team>) => {
+          if (data.name !== undefined) {team.name = data.name}
+          if (data.description !== undefined) {team.description = data.description}
+          return true
+        }
+      } as any)
+      let finish!: (_value: any) => void
+      let fail!: (_error: Error) => void
+      vi.mocked(teamApi.updateTeam).mockReturnValue(new Promise((resolve, reject) => {
+        finish = resolve
+        fail = reject
+      }))
+      const form = useTeamForm()
+      form.initForm(team)
+      Object.assign(form.formData, typed)
+      return { team, form, finish: (v: any) => finish(v), fail: (e: Error) => fail(e) }
+    }
+
+    it('applies the change before the server answers', async () => {
+      const { team, form, finish } = setup()
+      const onApplied = vi.fn()
+      const done = form.submitForm(1, onApplied)
+      await vi.waitFor(() => expect(onApplied).toHaveBeenCalled())
+      expect(team).toMatchObject(typed)
+      expect(mockShowSuccess).not.toHaveBeenCalled()
+      finish({ success: true })
+      expect(await done).toBe(true)
+    })
+
+    it.each(['rejected', 'thrown'])('restores the old values and keeps the input when %s', async (kind) => {
+      const { team, form, finish, fail } = setup()
+      const done = form.submitForm(1)
+      await vi.waitFor(() => expect(teamApi.updateTeam).toHaveBeenCalled())
+      if (kind === 'thrown') {fail(new Error('x'))} else {finish({ success: false })}
+      expect(await done).toBe(false)
+      expect(team).toMatchObject({ name: 'Test Team', description: 'Test Description' })
+      expect(form.formData).toMatchObject(typed)
+      expect(mockShowError).toHaveBeenCalled()
+    })
+
+    it('does not overwrite a newer value on failure', async () => {
+      const { team, form, finish } = setup()
+      const done = form.submitForm(1)
+      await vi.waitFor(() => expect(teamApi.updateTeam).toHaveBeenCalled())
+      team.name = 'From WebSocket'
+      finish({ success: false })
+      await done
+      expect(team).toMatchObject({ name: 'From WebSocket', description: 'Test Description' })
     })
   })
 })

@@ -131,10 +131,10 @@
         <button
           type="button"
           class="btn btn-primary"
-          :disabled="!canSubmit || submitting"
+          :disabled="!canSubmit"
           @click="handleSubmit"
         >
-          {{ submitting ? '新增中...' : `新增 (${selectedMemberIds.size})` }}
+          新增 ({{ selectedMemberIds.size }})
         </button>
       </div>
     </template>
@@ -158,6 +158,7 @@ import HamsterLoader from '@/components/ui/HamsterLoader.vue'
 import { XIcon, CheckIcon } from '@/components/icons'
 import { useSelectMemberToTeam } from '@/composables/team-management'
 import type { AvailableMember, TeamRoleInTeam } from '@/composables/team-management'
+import type { AddMembersResult } from '@/composables/team-management/useSelectMemberToTeam'
 
 interface Props {
   /** Modal visibility */
@@ -177,8 +178,13 @@ interface Emits {
   /** Close modal */
   (_e: 'close'): void
 
-  /** Members added successfully */
-  (_e: 'members-added'): void
+  /** Submitted: show the members now, then settle with the result */
+  (
+    _e: 'adding',
+    _members: AvailableMember[],
+    _role: TeamRoleInTeam,
+    _result: Promise<AddMembersResult>
+  ): void
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -197,7 +203,6 @@ const selectedMemberIds = ref<Set<string>>(new Set())
 
 // Computed
 const loading = computed(() => selectMember.loading.value)
-const submitting = computed(() => selectMember.submitting.value)
 const filteredMembers = computed<AvailableMember[]>(() => {
   let members = selectMember.availableMembers.value.filter(
     member => !props.currentMemberIds.includes(member.id)
@@ -217,16 +222,20 @@ const filteredMembers = computed<AvailableMember[]>(() => {
 })
 
 const canSubmit = computed(() => {
-  return selectedMemberIds.value.size > 0 && !submitting.value
+  return selectedMemberIds.value.size > 0
 })
+
+// Selection of a failed submit, restored when the parent reopens the modal
+let restore: { ids: string[]; role: TeamRoleInTeam } | null = null
 
 // Watch visibility to load data
 watch(() => props.visible, async (visible) => {
   if (visible && props.teamId) {
     // Reset state
     searchQuery.value = ''
-    selectedRole.value = 'member'
-    selectedMemberIds.value = new Set()
+    selectedRole.value = restore?.role ?? 'member'
+    selectedMemberIds.value = new Set(restore?.ids)
+    restore = null
 
     // Load available members
     await selectMember.openModal(props.teamId, props.teamName, props.currentMemberIds)
@@ -261,7 +270,7 @@ function handleClose() {
   emit('close')
 }
 
-async function handleSubmit() {
+function handleSubmit() {
   if (!canSubmit.value) {
     return
   }
@@ -270,12 +279,22 @@ async function handleSubmit() {
   selectMember.selectedMemberIds.value = selectedMemberIds.value
   selectMember.selectedRole.value = selectedRole.value
 
-  const success = await selectMember.submitAddMembers()
+  const ids = Array.from(selectedMemberIds.value)
+  const role = selectedRole.value
+  const picked = selectMember.availableMembers.value.filter(m => ids.includes(m.id))
 
-  if (success) {
-    emit('members-added')
-    emit('close')
-  }
+  const result = selectMember.submitAddMembers().then(outcome => {
+    if (outcome.retry) {
+      if (props.visible) {
+        selectedMemberIds.value = new Set([...selectedMemberIds.value, ...ids])
+      } else {
+        restore = { ids, role }
+      }
+    }
+    return outcome
+  })
+  emit('adding', picked, role, result)
+  emit('close')
 }
 
 // Icon components

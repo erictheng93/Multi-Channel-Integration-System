@@ -1,6 +1,6 @@
 <template>
   <Modal
-    :show="visible"
+    :show="visible && !isLoading"
     title="批量編輯成員"
     size="xl"
     @close="handleClose"
@@ -127,7 +127,7 @@
           :disabled="isLoading || !hasAnyChanges || !isAllFormsValid"
           @click="handleSubmit"
         >
-          {{ isLoading ? '儲存中...' : `儲存變更 (${changedMemberCount})` }}
+          儲存變更 ({{ changedMemberCount }})
         </button>
       </div>
     </template>
@@ -149,6 +149,7 @@
  * - Virtual scrolling for 10+ members (performance optimization)
  * - Individual form state per member
  * - Deferred save mode for all changes
+ * - Hidden while saving; comes back with the edits if nothing was saved
  */
 
 import { ref, computed, watch } from 'vue'

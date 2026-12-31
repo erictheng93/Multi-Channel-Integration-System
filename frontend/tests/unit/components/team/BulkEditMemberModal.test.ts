@@ -312,16 +312,16 @@ describe('BulkEditMemberModal', () => {
       expect(saveButton.attributes('disabled')).toBeDefined()
     })
 
-    it('should disable save button when loading', () => {
-      mockHasAnyChanges.value = true
+    it('should hide while saving and come back if the save failed', async () => {
+      const wrapper = mount(BulkEditMemberModal, { props: defaultProps })
+
       mockIsLoading.value = true
+      await wrapper.vm.$nextTick()
+      expect(wrapper.find('[data-testid="modal"]').exists()).toBe(false)
 
-      const wrapper = mount(BulkEditMemberModal, {
-        props: defaultProps
-      })
-
-      const saveButton = wrapper.find('.btn-primary')
-      expect(saveButton.attributes('disabled')).toBeDefined()
+      mockIsLoading.value = false
+      await wrapper.vm.$nextTick()
+      expect(wrapper.find('[data-testid="modal"]').exists()).toBe(true)
     })
 
     it('should disable save button when forms are invalid', () => {
@@ -348,17 +348,6 @@ describe('BulkEditMemberModal', () => {
       const saveButton = wrapper.find('.btn-primary')
       // When enabled, disabled attribute should not be present (returns undefined or empty string depending on browser)
       expect(saveButton.attributes('disabled')).toBeFalsy()
-    })
-
-    it('should show loading text on save button when loading', () => {
-      mockIsLoading.value = true
-      mockHasAnyChanges.value = true
-
-      const wrapper = mount(BulkEditMemberModal, {
-        props: defaultProps
-      })
-
-      expect(wrapper.find('.btn-primary').text()).toContain('儲存中')
     })
 
     it('should show changed count on save button', () => {

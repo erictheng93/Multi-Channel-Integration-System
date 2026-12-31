@@ -24,7 +24,9 @@ import { ROLES } from '@/constants/roles'
 // Use vi.hoisted to create mocks that are available during vi.mock hoisting
 const { mockTeamStore, mockToast, mockBatchEditMembers } = vi.hoisted(() => ({
   mockTeamStore: {
-    updateMemberLocal: vi.fn()
+    updateMemberLocal: vi.fn(),
+    shiftMemberCount: vi.fn(),
+    loadMembers: vi.fn()
   },
   mockToast: {
     showSuccess: vi.fn(),
@@ -691,15 +693,13 @@ describe('useBulkMemberEdit', () => {
       expect(result.undoExpiresAt).toBe('2024-01-01T00:01:00Z')
     })
 
-    it('should show success toast on successful save', async () => {
+    // The page shows the one success toast, with the undo action
+    it('should leave the success toast to the page', async () => {
       composable.updateMemberForm('member-1', 'displayName', 'Changed')
 
       await composable.saveAllChanges(currentUserId)
 
-      expect(mockToast.showSuccess).toHaveBeenCalledWith(
-        '批量編輯成功',
-        expect.stringContaining('已成功更新')
-      )
+      expect(mockToast.showSuccess).not.toHaveBeenCalled()
     })
 
     it('should handle API error', async () => {

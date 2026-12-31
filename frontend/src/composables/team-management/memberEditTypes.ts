@@ -29,13 +29,6 @@ export interface PendingTeamChange {
   teamName?: string
 }
 
-export interface MemberEditSnapshot {
-  originalData: MemberEditFormData
-  currentTeams: AgentTeamMembership[]
-  pendingChanges: PendingTeamChange[]
-  memberId: string
-}
-
 export type PasswordMatchStatus = 'idle' | 'mismatch' | 'match'
 
 export interface UseMemberEditFormReturn {

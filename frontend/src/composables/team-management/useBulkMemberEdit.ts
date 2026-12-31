@@ -19,6 +19,7 @@ import type { TeamMember, AgentTeamMembership } from '@/types'
 import { teamApi } from '@/api/team'
 import { useToast } from '@/composables/useToast'
 import { useTeamStore } from '@/stores/team'
+import { applyMemberEdit } from './memberEditOptimistic'
 
 /**
  * Individual member edit state
@@ -130,6 +131,8 @@ export interface UseBulkMemberEditReturn {
  */
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
+const noop = () => {}
+
 /**
  * Bulk Member Edit Composable
  *
@@ -153,7 +156,7 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
  * ```
  */
 export function useBulkMemberEdit(): UseBulkMemberEditReturn {
-  const { showSuccess, showError } = useToast()
+  const { showError } = useToast()
   const teamStore = useTeamStore()
 
   // ==================== State ====================
@@ -363,7 +366,8 @@ export function useBulkMemberEdit(): UseBulkMemberEditReturn {
     }
 
     state.currentTeams = [...teams]
-    state.pendingTeamChanges = []
+    // Team selectors remount (scrolling, reopening after a failed save); keep the user's picks
+    if (!state.teamsLoaded) {state.pendingTeamChanges = []}
     state.teamsLoaded = true
   }
 
@@ -464,6 +468,7 @@ export function useBulkMemberEdit(): UseBulkMemberEditReturn {
     undoExpiresAt?: string
   }> {
     const errors: string[] = []
+    let undoAll: () => void = noop
     isLoading.value = true
 
     try {
@@ -542,64 +547,62 @@ export function useBulkMemberEdit(): UseBulkMemberEditReturn {
         return { success: false, updatedCount: 0, errors, undoToken: undefined, undoExpiresAt: undefined }
       }
 
+      // Show the edits before asking the server
+      const sent = batchMembers.map(({ memberId, profile, teamChanges }) => {
+        const state = memberStates.value.get(memberId)
+        const add = teamChanges?.add ?? []
+        const remove = teamChanges?.remove ?? []
+        const applied = applyMemberEdit(teamStore, memberId, {
+          profile: profile && { name: profile.displayName, email: profile.email, role: profile.role },
+          add: state?.pendingTeamChanges.filter(c => c.type === 'add'),
+          remove,
+          knownTeams: state?.currentTeams
+        })
+        const name = state?.originalMember.name || state?.originalMember.loginId || memberId
+        const undo = () => {
+          applied.undoProfile()
+          add.forEach(applied.undoAdd)
+          remove.forEach(applied.undoRemove)
+        }
+        return { memberId, name, add, remove, applied, undo }
+      })
+      undoAll = () => sent.forEach(entry => entry.undo())
+
       // Single batch API call
       const response = await teamApi.batchEditMembers(batchMembers)
 
-      if (!response.success) {
-        showError('批量編輯失敗', response.error || '未知錯誤')
-        return { success: false, updatedCount: 0, errors: [response.error || '未知錯誤'], undoToken: undefined, undoExpiresAt: undefined }
-      }
-
       const data = response.data
-      if (!data) {
-        showError('批量編輯失敗', '回應資料異常')
-        return { success: false, updatedCount: 0, errors: ['回應資料異常'], undoToken: undefined, undoExpiresAt: undefined }
+      if (!response.success || !data) {
+        undoAll()
+        const reason = response.success ? '回應資料異常' : response.error || '未知錯誤'
+        showError('批量編輯失敗', reason)
+        return { success: false, updatedCount: 0, errors: [reason], undoToken: undefined, undoExpiresAt: undefined }
       }
       const updatedCount = data.successCount
 
-      // Collect errors from failed results
-      for (const result of data.results) {
-        if (!result.success && result.error) {
-          const state = memberStates.value.get(result.memberId)
-          const memberName = state?.originalMember.name || state?.originalMember.loginId || result.memberId
-          errors.push(`${memberName}: ${result.error}`)
+      // Undo only what the server did not apply
+      let uncertain = false
+      for (const { memberId, name, add, remove, applied, undo } of sent) {
+        const result = data.results.find(r => r.memberId === memberId)
+        if (!result?.success) {
+          undo()
+          uncertain = true
+          errors.push(`${name}: ${result?.error || '更新失敗'}`)
+          continue
+        }
+        for (const teamId of add.filter(id => !result.teamsAdded.includes(id))) {
+          applied.undoAdd(teamId)
+          uncertain = true
+          errors.push(`${name}: 加入團隊「${applied.teamName(teamId)}」失敗`)
+        }
+        for (const teamId of remove.filter(id => !result.teamsRemoved.includes(id))) {
+          applied.undoRemove(teamId)
+          uncertain = true
+          errors.push(`${name}: 離開團隊「${applied.teamName(teamId)}」失敗`)
         }
       }
-
-      // Update local store for successful updates
-      for (const result of data.results) {
-        if (result.success) {
-          const state = memberStates.value.get(result.memberId)
-          if (state) {
-            // Update profile in store
-            if (result.profileUpdated) {
-              teamStore.updateMemberLocal(result.memberId, {
-                displayName: state.formData.displayName.trim(),
-                email: state.formData.email.trim(),
-                role: state.formData.role
-              })
-            }
-
-            // Update teams in store
-            if (result.teamsAdded.length > 0 || result.teamsRemoved.length > 0) {
-              const displayTeams = getDisplayTeams(result.memberId)
-              teamStore.updateMemberLocal(result.memberId, {
-                teams: displayTeams.map(t => ({
-                  teamId: t.teamId,
-                  teamName: t.teamName,
-                  roleInTeam: t.roleInTeam,
-                  isPrimary: t.isPrimary,
-                  joinedAt: t.joinedAt
-                }))
-              })
-            }
-          }
-        }
-      }
-
-      if (updatedCount > 0) {
-        showSuccess('批量編輯成功', `已成功更新 ${updatedCount} 位成員`)
-      }
+      // A failed member may have been partly written
+      if (uncertain) {void teamStore.loadMembers({ silent: true })}
 
       if (errors.length > 0) {
         showError('部分更新失敗', errors.join('\n'))
@@ -614,6 +617,8 @@ export function useBulkMemberEdit(): UseBulkMemberEditReturn {
       }
     } catch (error) {
       console.error('Batch edit error:', error)
+      undoAll()
+      if (undoAll !== noop) {void teamStore.loadMembers({ silent: true })}
       const errorMsg = error instanceof Error ? error.message : '批量編輯失敗'
       showError('批量編輯失敗', errorMsg)
       return {

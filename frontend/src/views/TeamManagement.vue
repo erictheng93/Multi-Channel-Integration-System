@@ -10,7 +10,7 @@
           <RefreshButton
             class="act-compact act-refresh"
             :loading="loading"
-            @refresh="controller.refresh"
+            @refresh="controller.refresh()"
           />
           <button
             type="button"
@@ -109,7 +109,7 @@
         @toggle-status="controller.team.toggleTeamStatus"
         @remove-team="controller.team.removeTeam"
         @member-updated="controller.team.handleMemberUpdated"
-        @team-updated="controller.refresh"
+        @team-updated="controller.refresh({ silent: true })"
         @sort-change="handleTeamSortChange"
         @sort-toggle="teamSorting.toggleSortOrder"
         @sort-mode-change="teamSortMode.setSortMode"
@@ -316,8 +316,7 @@ const handleBulkEditSaved = (payload: BulkEditSavedPayload) => {
     controller.member.toggleSelectionMode()
   }
 
-  // Refresh data to ensure UI is up to date
-  controller.refresh()
+  let undoRequested = false
 
   // Show undo toast if undo token is available
   if (payload.undoToken) {
@@ -330,15 +329,16 @@ const handleBulkEditSaved = (payload: BulkEditSavedPayload) => {
         actionText: '復原',
         onAction: async () => {
           try {
-            if (!payload.undoToken) {
+            if (!payload.undoToken || undoRequested) {
               return
             }
+            undoRequested = true
             const response = await teamApi.undoBatchEdit(payload.undoToken)
 
             if (response.success && response.data) {
               showSuccess('已復原', `已成功恢復 ${response.data.restoredCount} 位成員的資料`)
               // Refresh to reflect restored data
-              controller.refresh()
+              void controller.refresh({ silent: true })
             } else {
               showError('復原失敗', response.error || '無法恢復成員資料')
             }

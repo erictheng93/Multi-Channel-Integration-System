@@ -37,10 +37,13 @@ export const useTeamStore = defineStore('team', () => {
     adminCount: members.value.filter(m => m.role === 'admin').length
   }))
 
-  const loadMembers = async () => {
+  // silent: refetch behind the rendered list, which `loading` would replace with a loader
+  const loadMembers = async ({ silent = false } = {}) => {
     try {
-      loadingCounter++
-      loading.value = true
+      if (!silent) {
+        loadingCounter++
+        loading.value = true
+      }
       error.value = null
       const response = await teamApi.getMembers()
       if (response.success && response.data) {
@@ -52,17 +55,21 @@ export const useTeamStore = defineStore('team', () => {
       error.value = (err as Error)?.message || '載入成員列表失敗'
       console.error('載入成員失敗:', err)
     } finally {
-      loadingCounter--
-      if (loadingCounter === 0) {
-        loading.value = false
+      if (!silent) {
+        loadingCounter--
+        if (loadingCounter === 0) {
+          loading.value = false
+        }
       }
     }
   }
 
-  const loadTeams = async () => {
+  const loadTeams = async ({ silent = false } = {}) => {
     try {
-      loadingCounter++
-      loading.value = true
+      if (!silent) {
+        loadingCounter++
+        loading.value = true
+      }
       error.value = null
       const response = await teamApi.getTeams()
       if (response.success && response.data) {
@@ -74,9 +81,38 @@ export const useTeamStore = defineStore('team', () => {
       error.value = (err as Error)?.message || '載入團隊列表失敗'
       console.error('載入團隊失敗:', err)
     } finally {
-      loadingCounter--
-      if (loadingCounter === 0) {
-        loading.value = false
+      if (!silent) {
+        loadingCounter--
+        if (loadingCounter === 0) {
+          loading.value = false
+        }
+      }
+    }
+  }
+
+  // A delta, so it composes with other in-flight changes to the same team
+  const shiftMemberCount = (teamId: number, delta: number) => {
+    const count = teams.value.find(t => t.id === teamId)?.memberCount
+    if (count !== undefined) {updateTeamLocal(teamId, { memberCount: Math.max(0, count + delta) })}
+  }
+
+  // Removes the members at once; the returned function puts the named ones back where they were
+  const removeLocal = (ids: string[]) => {
+    const order = members.value.map(m => m.id)
+    const removed = members.value.filter(m => ids.includes(m.id))
+    const shiftCounts = (member: TeamMember, delta: number) =>
+      member.teams?.forEach(t => shiftMemberCount(t.teamId, delta))
+    members.value = members.value.filter(m => !ids.includes(m.id))
+    removed.forEach(m => shiftCounts(m, -1))
+
+    return (restoreIds: string[]) => {
+      for (const member of removed) {
+        // A refetch may already have brought the member back, with its own counts
+        if (!restoreIds.includes(member.id) || members.value.some(m => m.id === member.id)) {continue}
+        const before = new Set(order.slice(0, order.indexOf(member.id)))
+        const at = members.value.reduce((next, m, i) => (before.has(m.id) ? i + 1 : next), 0)
+        members.value.splice(at, 0, member)
+        shiftCounts(member, 1)
       }
     }
   }
@@ -132,12 +168,11 @@ export const useTeamStore = defineStore('team', () => {
       const response = await teamApi.updateMemberRole(memberId, role)
 
       if (!response.success) {
-        member.role = originalRole
-        error.value = '更新角色失敗'
         throw new Error('更新角色失敗')
       }
     } catch (err: unknown) {
-      member.role = originalRole
+      const current = members.value.find(m => m.id === memberId)
+      if (current?.role === role) {current.role = originalRole}
       error.value = (err as Error)?.message || '更新角色失敗'
       console.error('更新角色失敗:', err)
       throw err
@@ -167,12 +202,12 @@ export const useTeamStore = defineStore('team', () => {
           }))
         }
       } else {
-        member.status = originalStatus
-        error.value = '更新狀態失敗'
         throw new Error('更新狀態失敗')
       }
     } catch (err: unknown) {
-      member.status = originalStatus
+      // By id: a refetch replaces the objects while the request is in flight
+      const current = members.value.find(m => m.id === memberId)
+      if (current?.status === status) {current.status = originalStatus}
       error.value = (err as Error)?.message || '更新狀態失敗'
       console.error('更新狀態失敗:', err)
       throw err
@@ -187,21 +222,18 @@ export const useTeamStore = defineStore('team', () => {
       throw new Error('找不到該成員')
     }
 
-    const originalMembers = [...members.value]
-    members.value = members.value.filter(m => m.id !== memberId)
+    const restore = removeLocal([memberId])
     error.value = null
 
     try {
       const response = await teamApi.removeMember(memberId)
 
       if (!response.success) {
-        members.value = originalMembers
-        error.value = '移除成員失敗'
         throw new Error('移除成員失敗')
       }
       return response.data
     } catch (err: unknown) {
-      members.value = originalMembers
+      restore([memberId])
       error.value = (err as Error)?.message || '移除成員失敗'
       console.error('移除成員失敗:', err)
       throw err
@@ -241,8 +273,7 @@ export const useTeamStore = defineStore('team', () => {
   }
 
   const bulkDeleteMembers = async (memberIds: string[], reason?: string) => {
-    const originalMembers = [...members.value]
-    members.value = members.value.filter(m => !memberIds.includes(m.id))
+    const restore = removeLocal(memberIds)
     error.value = null
     deselectAllMembers()
     isSelectionMode.value = false
@@ -251,14 +282,14 @@ export const useTeamStore = defineStore('team', () => {
       const response = await teamApi.bulkDeleteMembers(memberIds, reason)
 
       if (!response.success || !response.data) {
-        members.value = originalMembers
-        error.value = response.error || '批量刪除失敗'
         throw new Error(response.error || '批量刪除失敗')
       }
 
+      // success:true can still carry accounts the server did not delete
+      restore(response.data.failed?.map(f => f.memberId) ?? [])
       return response.data
     } catch (err: unknown) {
-      members.value = originalMembers
+      restore(memberIds)
       error.value = (err as Error)?.message || '批量刪除失敗'
       console.error('批量刪除失敗:', err)
       throw err
@@ -312,7 +343,6 @@ export const useTeamStore = defineStore('team', () => {
     policy: 'changeable' | 'unchangeable' | 'must_change';
   }) => {
     try {
-      loading.value = true
       error.value = null
       const response = await teamApi.resetPasswordWithPolicy(memberId, data)
       if (!response.success) {
@@ -323,8 +353,6 @@ export const useTeamStore = defineStore('team', () => {
       error.value = (err as Error)?.message || '設定密碼失敗'
       console.error('設定密碼失敗:', err)
       throw err
-    } finally {
-      loading.value = false
     }
   }
 
@@ -459,6 +487,6 @@ export const useTeamStore = defineStore('team', () => {
     bulkDeleteMembers, bulkUpdateMembers,
 
     setupWebSocketListeners,
-    updateMemberLocal, updateTeamLocal
+    updateMemberLocal, updateTeamLocal, shiftMemberCount
   }
 })
