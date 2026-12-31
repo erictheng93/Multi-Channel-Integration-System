@@ -27,6 +27,13 @@ export interface AvailableMember {
   isActive: boolean
 }
 
+export interface AddMembersResult {
+  /** Members that did not join */
+  failedIds: string[]
+  /** Nothing was added: offer the same selection again */
+  retry: boolean
+}
+
 export interface UseSelectMemberToTeamReturn {
   // Modal State
   isModalOpen: Ref<boolean>
@@ -37,7 +44,6 @@ export interface UseSelectMemberToTeamReturn {
   availableMembers: Ref<AvailableMember[]>
   filteredMembers: ComputedRef<AvailableMember[]>
   loading: Ref<boolean>
-  submitting: Ref<boolean>
 
   // Selection State
   selectedMemberIds: Ref<Set<string>>
@@ -54,7 +60,7 @@ export interface UseSelectMemberToTeamReturn {
   toggleMemberSelection: (_memberId: string) => void
   selectAll: () => void
   clearSelection: () => void
-  submitAddMembers: () => Promise<boolean>
+  submitAddMembers: () => Promise<AddMembersResult>
 }
 
 // ==================== Composable ====================
@@ -73,7 +79,7 @@ export interface UseSelectMemberToTeamReturn {
  * selectMember.toggleMemberSelection(memberId)
  *
  * // 提交添加
- * const success = await selectMember.submitAddMembers()
+ * const { failedIds } = await selectMember.submitAddMembers()
  * ```
  */
 export function useSelectMemberToTeam(): UseSelectMemberToTeamReturn {
@@ -90,7 +96,6 @@ export function useSelectMemberToTeam(): UseSelectMemberToTeamReturn {
   const availableMembers = ref<AvailableMember[]>([])
   const currentTeamMemberIds = ref<Set<string>>(new Set())
   const loading = ref(false)
-  const submitting = ref(false)
 
   // ==================== Selection State ====================
 
@@ -132,7 +137,7 @@ export function useSelectMemberToTeam(): UseSelectMemberToTeamReturn {
    * 是否可以提交
    */
   const canSubmit = computed(() => {
-    return selectedMemberIds.value.size > 0 && !submitting.value
+    return selectedMemberIds.value.size > 0
   })
 
   // ==================== Methods ====================
@@ -248,68 +253,57 @@ export function useSelectMemberToTeam(): UseSelectMemberToTeamReturn {
    * - 1 API 請求 (vs 原本 N 請求)
    * - 2-3 DB 查詢 (vs 原本 6*N 查詢)
    * - 用戶等待時間: ~200ms
-   * @returns 是否成功
+   * 呼叫端先樂觀顯示成員；在此只回報哪些沒有加入
    */
-  async function submitAddMembers(): Promise<boolean> {
-    if (!canSubmit.value || !targetTeamId.value) {
-      return false
+  async function submitAddMembers(): Promise<AddMembersResult> {
+    const teamId = targetTeamId.value
+    if (!canSubmit.value || !teamId) {
+      return { failedIds: [], retry: false }
     }
 
+    // 送出後 Modal 可能已重新開啟，名稱要先記下
     const selectedIds = Array.from(selectedMemberIds.value)
-    submitting.value = true
+    const teamName = targetTeamName.value
+    const names = new Map(availableMembers.value.map(m => [m.id, m.displayName]))
+    const allFailed = { failedIds: selectedIds, retry: true }
 
     try {
       // Phase 2: 使用批量 API (1 API 請求 + 2-3 DB 查詢)
       const response = await teamApi.batchAddMembersToTeam(
-        targetTeamId.value,
+        teamId,
         selectedIds,
         selectedRole.value
       )
 
-      if (response.success && response.data) {
-        const { skipped, errors, addedCount } = response.data
-
-        // 顯示成功訊息
-        if (addedCount > 0) {
-          showSuccess(
-            '新增成員成功',
-            `已將 ${addedCount} 位成員加入 ${targetTeamName.value}`
-          )
-        }
-
-        // 處理錯誤
-        if (errors.length > 0) {
-          const errorMsgs = errors.map(e => {
-            const name = availableMembers.value.find(m => m.id === e.agentId)?.displayName || e.agentId
-            return `${name}: ${e.error}`
-          })
-          showError('部分成員加入失敗', errorMsgs.join('\n'))
-        }
-
-        // 如果有任何成功的，關閉 Modal 並返回 true
-        if (addedCount > 0) {
-          closeModal()
-          return true
-        }
-
-        // 所有成員都已在團隊中
-        if (skipped.length === selectedIds.length) {
-          showError('所有成員都已在團隊中', '')
-          return false
-        }
-
-        return false
+      if (!response.success || !response.data) {
+        showError('新增成員失敗', response.error || '請稍後重試')
+        return allFailed
       }
 
-      // API 請求失敗
-      showError('新增成員失敗', response.error || '請稍後重試')
-      return false
+      const { skipped, errors, addedCount } = response.data
+
+      if (addedCount > 0) {
+        showSuccess('新增成員成功', `已將 ${addedCount} 位成員加入 ${teamName}`)
+      }
+
+      if (errors.length > 0) {
+        const errorMsgs = errors.map(e => `${names.get(e.agentId) || e.agentId}: ${e.error}`)
+        showError(
+          errors.length === selectedIds.length ? '新增成員失敗' : '部分成員加入失敗',
+          errorMsgs.join('\n')
+        )
+      } else if (skipped.length === selectedIds.length) {
+        showError('所有成員都已在團隊中', '')
+      }
+
+      return {
+        failedIds: errors.map(e => e.agentId),
+        retry: errors.length === selectedIds.length
+      }
     } catch (error) {
       console.error('添加成員到團隊失敗:', error)
       showError('添加成員失敗', '請稍後重試')
-      return false
-    } finally {
-      submitting.value = false
+      return allFailed
     }
   }
 
@@ -325,7 +319,6 @@ export function useSelectMemberToTeam(): UseSelectMemberToTeamReturn {
     availableMembers,
     filteredMembers,
     loading,
-    submitting,
 
     // Selection State
     selectedMemberIds,

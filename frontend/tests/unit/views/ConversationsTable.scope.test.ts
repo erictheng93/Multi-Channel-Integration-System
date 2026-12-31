@@ -183,6 +183,38 @@ describe('ConversationsTable scope tabs', () => {
     expect(wrapper.find('.load-more-btn').exists()).toBe(false)
   })
 
+  it('keeps the selection and does not refill while a bulk request that then fails is running', async () => {
+    store.pagination.totalPages = 3
+    let finish: (_count: number | null) => void = () => undefined
+    store.bulkSetConversationsClosed.mockImplementation((ids: string[]) => {
+      const before = store.conversations
+      store.conversations = before.map((c: Conversation) => (ids.includes(c.id) ? conv(c.id, 'closed') : c))
+      return new Promise<number | null>(resolve => {
+        finish = count => { store.conversations = before; resolve(count) }
+      })
+    })
+    const wrapper = mountView()
+    await flushPromises()
+    vi.advanceTimersByTime(600)
+    store.fetchConversations.mockClear()
+
+    await wrapper.findAll('button').find(b => b.text() === '選取')?.trigger('click')
+    wrapper.findComponent(TableStub).vm.$emit('toggle-select', 'open-1')
+    await flushPromises()
+    await wrapper.findAll('.bulk-action-bar button').find(b => b.text() === '結案')?.trigger('click')
+    await flushPromises()
+    vi.advanceTimersByTime(2000)
+    expect(store.fetchConversations).not.toHaveBeenCalled()
+
+    finish(null)
+    await flushPromises()
+    vi.advanceTimersByTime(600)
+
+    expect(wrapper.find('.bulk-count').text()).toBe('已選 1 筆')
+    expect(store.fetchConversations).not.toHaveBeenCalled()
+    store.pagination.totalPages = 1
+  })
+
   describe('逾期待回覆 (stale) view', () => {
     const withStale = (count: number) => waitingApi.getWaiting.mockResolvedValue({
       success: true,

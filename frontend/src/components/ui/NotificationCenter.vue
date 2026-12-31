@@ -183,11 +183,13 @@ const frontendLogger = createLogger('NotificationCenter')
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useNotificationsStore, type Notification } from '@/stores/notifications'
 import NotificationItem from './NotificationItem.vue'
+import { useToast } from '@/composables/useToast'
 import LoadingSpinner from './LoadingSpinner.vue'
 import { BellIcon, BellOffIcon, CheckAllIcon, RefreshIcon } from '@/components/icons'
 import { useDesktopNotificationPrefs } from '@/composables/notification/useDesktopNotificationPrefs'
 
 const store = useNotificationsStore()
+const { showError } = useToast()
 
 const { prefs: desktopPrefs, isPaused: desktopPaused, pausedUntilText } = useDesktopNotificationPrefs()
 
@@ -306,15 +308,15 @@ const handleRefresh = async () => {
 }
 
 const handleMarkAllRead = async () => {
-  await store.markAllAsRead()
+  if (!await store.markAllAsRead()) {showError('批量標記已讀失敗', '請稍後再試')}
 }
 
 const handleMarkRead = async (id: string) => {
-  await store.markAsRead(id)
+  if (await store.markAsRead(id) === false) {showError('標記已讀失敗', '請稍後再試')}
 }
 
 const handleDelete = async (id: string) => {
-  await store.deleteNotification(id)
+  if (await store.deleteNotification(id) === false) {showError('刪除通知失敗', '請稍後再試')}
 }
 
 const handleLoadMore = async () => {

@@ -273,20 +273,23 @@ const handleCancel = () => {
   if (props.loading) {return}
 
   emit('cancel')
-  props.onCancel?.()
   close()
 }
 
+let confirming = false
 const handleConfirm = async () => {
-  if (props.loading) {return}
+  if (props.loading || confirming) {return}
 
-  emit('confirm')
-
+  // An @confirm listener arrives as this prop: emitting as well would run it twice
   if (props.onConfirm) {
-    const result = props.onConfirm()
-    if (result instanceof Promise) {
-      await result
+    confirming = true
+    try {
+      await props.onConfirm()
+    } finally {
+      confirming = false
     }
+  } else {
+    emit('confirm')
   }
 
   close()

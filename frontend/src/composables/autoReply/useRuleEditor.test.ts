@@ -15,6 +15,7 @@ const mockUpsertRule = vi.fn()
 const mockToggleRuleActive = vi.fn()
 const mockRules: unknown[] = []
 const mockRulesPagination = { page: 1, limit: 20, total: 0 }
+const mockTogglingRuleIds = new Set<number>()
 vi.mock('@/stores/autoReply', () => ({
   useAutoReplyStore: () => ({
     fetchRules: mockFetchRules,
@@ -22,6 +23,7 @@ vi.mock('@/stores/autoReply', () => ({
     toggleRuleActive: mockToggleRuleActive,
     rules: mockRules,
     rulesPagination: mockRulesPagination,
+    togglingRuleIds: mockTogglingRuleIds,
   }),
 }))
 
@@ -269,14 +271,14 @@ describe('useRuleEditor', () => {
     expect(mockUpdateRule).not.toHaveBeenCalled()
   })
 
-  it('removeRule calls deleteRule, fetchRules, returns true', async () => {
+  it('removeRule calls deleteRule without refetching, returns true', async () => {
     const { removeRule } = useRuleEditor()
 
     const result = await removeRule(42)
 
     expect(result).toBe(true)
     expect(mockDeleteRule).toHaveBeenCalledWith(42)
-    expect(mockFetchRules).toHaveBeenCalled()
+    expect(mockFetchRules).not.toHaveBeenCalled()
   })
 
   it('toggleRuleActive delegates to store.toggleRuleActive with rule id', async () => {
@@ -286,5 +288,79 @@ describe('useRuleEditor', () => {
 
     expect(result).toBe(true)
     expect(mockToggleRuleActive).toHaveBeenCalledWith(1)
+  })
+})
+
+describe('useRuleEditor optimistic writes', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockRules.length = 0
+    mockRules.push({ ...mockRule }, { ...mockRule, id: 2 })
+    mockRulesPagination.total = 2
+    mockToggleRuleActive.mockResolvedValue(true)
+    mockUpsertRule.mockImplementation((rule: { id: number }) => {
+      const i = (mockRules as { id: number }[]).findIndex(r => r.id === rule.id)
+      if (i === -1) { mockRules.unshift(rule) } else { mockRules.splice(i, 1, rule) }
+    })
+  })
+
+  const ids = () => (mockRules as { id: number }[]).map(r => r.id)
+
+  it.each([
+    ['a thrown error', () => Promise.reject(new Error('500'))],
+    ['success: false', () => Promise.resolve({ success: false })],
+  ])('removeRule drops the row at once and restores it in place after %s', async (_, fail) => {
+    mockDeleteRule.mockImplementationOnce(fail)
+    const pending = useRuleEditor().removeRule(1)
+    expect(ids()).toEqual([2])
+    expect(mockRulesPagination.total).toBe(1)
+    expect(await pending).toBe(false)
+    expect(ids()).toEqual([1, 2])
+    expect(mockRulesPagination.total).toBe(2)
+  })
+
+  it('a failed save does not take over an editor opened since', async () => {
+    let reject!: (_e: Error) => void
+    mockUpdateRule.mockReturnValueOnce(new Promise((_, r) => { reject = r }))
+    const editor = useRuleEditor()
+    editor.expandRule(mockRule)
+    const pending = editor.saveRule()
+    editor.startCreate()
+    editor.formData.name = 'new one'
+    reject(new Error('500'))
+    expect(await pending).toBe(false)
+    expect(editor.isCreating.value).toBe(true)
+    expect(editor.formData.name).toBe('new one')
+  })
+
+  it('saving the same rule twice sends one request', async () => {
+    let resolve!: (_v: unknown) => void
+    mockUpdateRule.mockReturnValueOnce(new Promise(r => { resolve = r }))
+    const editor = useRuleEditor()
+    editor.expandRule(mockRule)
+    const first = editor.saveRule()
+    expect(await editor.saveRule()).toBeNull()
+    editor.expandRule(mockRule)
+    expect(editor.saving.value).toBe(true)
+    expect(await editor.saveRule()).toBeNull()
+    resolve({ data: mockRule })
+    await first
+    expect(mockUpdateRule).toHaveBeenCalledOnce()
+    expect(editor.saving.value).toBe(false)
+  })
+
+  it('toggle keeps the open editor in step, reverts it on failure, and ignores a double click', async () => {
+    let resolve!: (_v: boolean) => void
+    mockToggleRuleActive.mockReturnValueOnce(new Promise<boolean>(r => { resolve = r }))
+    const editor = useRuleEditor()
+    editor.expandRule(mockRule)
+    const pending = editor.toggleRuleActive(mockRule)
+    expect(editor.formData.isActive).toBe(false)
+    mockTogglingRuleIds.add(1)
+    expect(await editor.toggleRuleActive(mockRule)).toBeNull()
+    mockTogglingRuleIds.clear()
+    resolve(false)
+    expect(await pending).toBe(false)
+    expect(editor.formData.isActive).toBe(true)
   })
 })

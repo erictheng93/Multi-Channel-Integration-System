@@ -17,9 +17,10 @@
           v-if="canExportAll"
           type="button"
           class="btn btn-secondary btn-sm"
+          :disabled="exporting"
           @click="$emit('export-all')"
         >
-          匯出全部
+          {{ exporting ? '匯出中...' : '匯出全部' }}
         </button>
         <label class="sort-control"><select
           :value="sortOrder"
@@ -302,6 +303,8 @@ export interface ReportsSectionProps {
 
   /** Batch export is admin only on the server */
   canExportAll?: boolean
+
+  exporting?: boolean
 }
 
 withDefaults(defineProps<ReportsSectionProps>(), {
@@ -309,7 +312,8 @@ withDefaults(defineProps<ReportsSectionProps>(), {
   showCreateButton: true,
   getReportTypeLabel: undefined,
   total: undefined,
-  canExportAll: true
+  canExportAll: true,
+  exporting: false
 })
 
 defineEmits<{

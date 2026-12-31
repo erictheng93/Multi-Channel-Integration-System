@@ -14,7 +14,7 @@ interface ScheduleRow {
 const DAY_LABELS = ['週日', '週一', '週二', '週三', '週四', '週五', '週六']
 const AUTO_SAVE_DELAY = 800
 
-export function useScheduleEditor() {
+export function useScheduleEditor(onSaved?: () => void) {
   const store = useAutoReplyStore()
   const { showSuccess, showError } = useToast()
   const saving = ref(false)
@@ -29,7 +29,17 @@ export function useScheduleEditor() {
     }))
   )
 
+  function currentState() {
+    return { timezone: timezone.value, schedules: rows.map(r => ({ ...r })) }
+  }
+
+  let lastSaved = currentState()
+  let inFlight: Promise<void> | null = null
+  let queued = false
+
   function loadFromSchedules(schedules: AutoReplySchedule[]) {
+    // A reload must not overwrite an edit that is not saved yet
+    if (debounceTimer || inFlight) { return }
     // Reset to defaults first
     rows.forEach((row, i) => {
       row.startTime = '09:00'
@@ -48,28 +58,41 @@ export function useScheduleEditor() {
         }
       }
     }
+    lastSaved = currentState()
   }
 
-  /** Auto-save: persist current state to backend with toast feedback */
-  async function autoSave(): Promise<void> {
+  async function drainSaves(): Promise<void> {
     saving.value = true
-    try {
-      await saveSchedules({
-        timezone: timezone.value,
-        schedules: rows.map(r => ({
-          dayOfWeek: r.dayOfWeek,
-          startTime: r.startTime,
-          endTime: r.endTime,
-          isActive: r.isActive
-        }))
-      })
-      await store.fetchSchedules()
-      showSuccess('營業時間已儲存')
-    } catch {
-      showError('儲存營業時間失敗', '請稍後再試')
-    } finally {
-      saving.value = false
+    do {
+      queued = false
+      const payload = currentState()
+      try {
+        const response = await saveSchedules(payload)
+        lastSaved = payload
+        store.schedules = response.data
+        // A newer edit is on its way: its save reports the outcome
+        if (queued || debounceTimer) { continue }
+        showSuccess('營業時間已儲存')
+        onSaved?.()
+      } catch {
+        if (queued || debounceTimer) { continue }
+        timezone.value = lastSaved.timezone
+        rows.forEach((row, i) => { Object.assign(row, lastSaved.schedules[i]) })
+        showError('儲存營業時間失敗', '請稍後再試')
+      }
+    } while (queued)
+    saving.value = false
+    inFlight = null
+  }
+
+  /** Auto-save: one request at a time, edits made meanwhile go in one follow-up */
+  function autoSave(): Promise<void> {
+    if (inFlight) {
+      queued = true
+      return inFlight
     }
+    inFlight = drainSaves()
+    return inFlight
   }
 
   /** Debounced auto-save for continuous inputs (time fields) */
@@ -118,6 +141,8 @@ export function useScheduleEditor() {
     if (debounceTimer) {
       clearTimeout(debounceTimer)
       debounceTimer = null
+      // Leaving the page must not drop the pending edit
+      void autoSave()
     }
   }
 

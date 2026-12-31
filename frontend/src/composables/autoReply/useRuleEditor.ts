@@ -1,4 +1,4 @@
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed } from 'vue'
 import type { AutoReplyRule, CreateRuleRequest, UpdateRuleRequest } from '@/api/autoReply'
 import { createRule, updateRule, deleteRule } from '@/api/autoReply'
 import { useAutoReplyStore } from '@/stores/autoReply'
@@ -26,7 +26,8 @@ export function useRuleEditor() {
   const store = useAutoReplyStore()
   const expandedRuleId = ref<number | null>(null)
   const isCreating = ref(false)
-  const saving = ref(false)
+  const pendingSaves = reactive(new Set<number>())
+  const saving = computed(() => expandedRuleId.value !== null && pendingSaves.has(expandedRuleId.value))
   const formData = reactive<RuleFormData>(getEmptyForm())
 
   function getEmptyForm(): RuleFormData {
@@ -46,6 +47,8 @@ export function useRuleEditor() {
   }
 
   function expandRule(rule: AutoReplyRule) {
+    // Still being created: there is no server id to edit yet
+    if (rule.id < 0) {return}
     if (expandedRuleId.value === rule.id) {
       collapseRule()
       return
@@ -129,13 +132,14 @@ export function useRuleEditor() {
    * Optimistic save: updates store and collapses editor instantly,
    * then syncs to backend in the background. Rolls back on failure.
    */
-  async function saveRule(): Promise<boolean> {
+  async function saveRule(): Promise<boolean | null> {
+    // null: nothing was sent (second click after the editor closed, or this rule is still saving)
+    if (!isCreating.value && !expandedRuleId.value) {return null}
+    if (saving.value) {return null}
     if (!formData.name.trim()) {return false}
 
     const wasCreating = isCreating.value
     const editedRuleId = expandedRuleId.value
-
-    if (!wasCreating && !editedRuleId) {return false}
 
     const request: CreateRuleRequest = {
       name: formData.name,
@@ -149,7 +153,6 @@ export function useRuleEditor() {
 
     // --- Optimistic: build a local preview rule ---
     const now = new Date().toISOString()
-    // Guard at line 135 ensures editedRuleId is defined when !wasCreating
     const tempId = wasCreating ? -(Date.now()) : (editedRuleId as number)
     const optimisticRule: AutoReplyRule = {
       id: tempId,
@@ -189,6 +192,7 @@ export function useRuleEditor() {
     // --- Apply optimistic update instantly ---
     store.upsertRule(optimisticRule)
     collapseRule()
+    pendingSaves.add(tempId)
 
     // --- Background sync to server ---
     try {
@@ -207,8 +211,10 @@ export function useRuleEditor() {
         const tempIdx = store.rules.findIndex(r => r.id === tempId)
         if (tempIdx !== -1) {
           store.rules.splice(tempIdx, 1, serverRule)
+        } else if (!store.rules.some(r => r.id === serverRule.id)) {
+          store.upsertRule(serverRule)
         }
-      } else {
+      } else if (store.rules.some(r => r.id === editedRuleId)) {
         store.upsertRule(serverRule)
       }
       return true
@@ -221,8 +227,16 @@ export function useRuleEditor() {
           store.rulesPagination.total -= 1
         }
       } else if (previousSnapshot) {
-        store.upsertRule(previousSnapshot)
+        const current = store.rules.find(r => r.id === editedRuleId)
+        // Only undo our own preview; a toggle made since then stays
+        if (current?.updatedAt === now) {
+          const toggled = current.isActive !== optimisticRule.isActive
+          store.upsertRule({ ...previousSnapshot, isActive: toggled ? current.isActive : previousSnapshot.isActive })
+        }
       }
+
+      // Another editor is open: leave the user's work alone
+      if (isCreating.value || expandedRuleId.value !== null) {return false}
 
       // Re-expand editor with the user's unsaved form data so they can retry
       isCreating.value = wasCreating
@@ -237,36 +251,57 @@ export function useRuleEditor() {
         actions: request.actions
       })
       return false
+    } finally {
+      pendingSaves.delete(tempId)
     }
+  }
+
+  function dropRule(id: number): number {
+    const index = store.rules.findIndex(r => r.id === id)
+    if (index !== -1) {
+      store.rules.splice(index, 1)
+      store.rulesPagination.total -= 1
+    }
+    return index
   }
 
   async function removeRule(id: number): Promise<boolean> {
     // Optimistic: remove from local list instantly
-    const ruleIndex = store.rules.findIndex(r => r.id === id)
-    const removedRule = ruleIndex !== -1 ? store.rules[ruleIndex] : null
-    if (ruleIndex !== -1) {
-      store.rules.splice(ruleIndex, 1)
-    }
+    const removedRule = store.rules.find(r => r.id === id)
+    const ruleIndex = dropRule(id)
     if (expandedRuleId.value === id) {
       collapseRule()
     }
 
     try {
-      await deleteRule(id)
-      // Sync with server to ensure consistency
-      await store.fetchRules({ scope: 'global' })
+      const response = await deleteRule(id)
+      if (response?.success === false) {throw new Error(response.message)}
+      // A poll during the request may have brought it back
+      dropRule(id)
       return true
     } catch {
       // Rollback: restore removed rule at original position
-      if (removedRule && ruleIndex !== -1) {
+      if (removedRule && !store.rules.some(r => r.id === id)) {
         store.rules.splice(ruleIndex, 0, removedRule)
+        store.rulesPagination.total += 1
       }
       return false
     }
   }
 
-  async function toggleRuleActive(rule: AutoReplyRule): Promise<boolean> {
-    return store.toggleRuleActive(rule.id)
+  /** null: ignored (double click, or the rule is still being created) */
+  async function toggleRuleActive(rule: AutoReplyRule): Promise<boolean | null> {
+    if (rule.id < 0 || store.togglingRuleIds.has(rule.id)) {return null}
+
+    const target = !(store.rules.find(r => r.id === rule.id) ?? rule).isActive
+    // Keep an open editor in step, or saving it would revert the toggle
+    if (expandedRuleId.value === rule.id) {formData.isActive = target}
+
+    const success = await store.toggleRuleActive(rule.id)
+    if (!success && expandedRuleId.value === rule.id && formData.isActive === target) {
+      formData.isActive = !target
+    }
+    return success
   }
 
   return {

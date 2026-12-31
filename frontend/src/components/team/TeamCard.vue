@@ -2,7 +2,8 @@
   <article
     v-bind="$attrs"
     class="ui-card team-card"
-    :class="{ 'is-off': !team.isActive }"
+    :class="{ 'is-off': !team.isActive, 'is-deleting': isDeleting }"
+    :aria-busy="isDeleting"
     @click="showTeamDetails"
   >
     <div
@@ -23,10 +24,18 @@
         {{ team.description }}
       </p>
       <div
-        v-if="!team.isActive"
+        v-if="!team.isActive || isDeleting"
         class="team-meta"
       >
-        <span class="ui-pill">已停用</span>
+        <span
+          v-if="isDeleting"
+          class="ui-pill"
+          role="status"
+        >刪除中...</span>
+        <span
+          v-else
+          class="ui-pill"
+        >已停用</span>
       </div>
     </div>
 
@@ -46,7 +55,7 @@
       ><path d="m9 6 6 6-6 6" /></svg>
       <Dropdown
         placement="bottom-end"
-        :disabled="loading"
+        :disabled="loading || isDeleting"
       >
         <template #trigger>
           <span
@@ -77,13 +86,13 @@
         </template>
         <DropdownItem
           :label="team.isActive ? '停用團隊' : '啟用團隊'"
-          :disabled="loading"
+          :disabled="loading || isDeleting"
           @click="$emit('toggle-status', team)"
         />
         <DropdownItem
           label="刪除團隊"
           variant="danger"
-          :disabled="loading"
+          :disabled="loading || isDeleting"
           @click="$emit('remove-team', team)"
         />
       </Dropdown>
@@ -106,7 +115,8 @@
         :members="members"
         :loading="loadingMembers"
         @add-member="openAddMemberModal"
-        @member-removed="handleMemberRemoved"
+        @remove-member="(member) => removeMembers([member])"
+        @bulk-remove="removeMembers"
       />
     </template>
 
@@ -129,7 +139,7 @@
     :team-name="team.name"
     :current-member-ids="currentMemberIds"
     @close="closeSelectMemberModal"
-    @members-added="handleMembersAdded"
+    @adding="handleMembersAdding"
   />
 </template>
 
@@ -160,6 +170,13 @@ import { createLogger } from '@/utils/logger'
   import TeamMemberSection from '@/components/team/member-section/TeamMemberSection.vue'
   import TeamDetailModal from '@/components/team/modal/TeamDetailModal.vue'
   import { useTeamModal } from '@/composables/team-management/useTeamModal'
+  import { deletingTeamIds } from '@/composables/team-management/useTeamOperations'
+  import type {
+    AddMembersResult,
+    AvailableMember,
+    TeamRoleInTeam,
+  } from '@/composables/team-management/useSelectMemberToTeam'
+  import { nowISO } from '@/utils/timestamp'
   import { teamApi } from '@/api/team'
   import { useConfirmDialog } from '@/composables/useConfirmDialog'
   import { useToast } from '@/composables/useToast'
@@ -187,6 +204,11 @@ import { createLogger } from '@/utils/logger'
   // 組件狀態
   const members = ref<TeamMember[]>([])
   const loadingMembers = ref(false)
+  let membersLoaded = false
+  // Writes still in flight, re-applied over any member fetch that lands meanwhile
+  const pendingAdds = new Map<string, TeamMember>()
+  const pendingRemovals = new Set<string>()
+  const isDeleting = computed(() => deletingTeamIds.has(props.team.id))
 
   // 選擇成員加入團隊 Modal 狀態
   const showSelectMemberModal = ref(false)
@@ -220,6 +242,9 @@ import { createLogger } from '@/utils/logger'
 
   // Modal 控制功能
   const showTeamDetails = () => {
+    if (isDeleting.value) {
+      return
+    }
     teamModal.openModal()
   }
 
@@ -230,14 +255,15 @@ import { createLogger } from '@/utils/logger'
 
   // 載入團隊成員 - 使用新的多團隊 API 以確保與 agent_teams 表同步
   const loadTeamMembers = async () => {
-    loadingMembers.value = true
+    // The loader would replace a list that is already on screen
+    loadingMembers.value = !membersLoaded
     try {
       // 使用新的多團隊 API: GET /teams/agent-teams/team/:teamId/members
       // 這個 API 從 agent_teams 表查詢，與 addMemberToTeam 使用的表一致
       const response = await teamApi.getTeamMembersWithTeams(props.team.id)
       if (response.success && response.data) {
         // 轉換數據格式：後端返回 displayName/isActive，前端需要 name/status
-        members.value = response.data.map(
+        const fetched = response.data.map(
           member =>
             ({
               id: member.id,
@@ -252,15 +278,20 @@ import { createLogger } from '@/utils/logger'
               updatedAt: new Date().toISOString(),
             }) as TeamMember
         )
+        members.value = [
+          ...fetched.filter(m => !pendingRemovals.has(m.id)),
+          ...[...pendingAdds.values()].filter(a => !fetched.some(m => m.id === a.id)),
+        ]
+        membersLoaded = true
         // 即時同步 memberCount 到 store，確保 TeamCard 和 TeamDetailModal 顯示正確數量
         teamStore.updateTeamLocal(props.team.id, { memberCount: members.value.length })
       } else {
         console.error('載入團隊成員失敗:', response.error)
-        members.value = []
+        showError('載入團隊成員失敗')
       }
     } catch (error) {
       console.error('載入團隊成員失敗:', error)
-      members.value = []
+      showError('載入團隊成員失敗')
     } finally {
       loadingMembers.value = false
     }
@@ -276,24 +307,161 @@ import { createLogger } from '@/utils/logger'
     showSelectMemberModal.value = false
   }
 
-  // 成員添加成功後的處理
-  const handleMembersAdded = async () => {
-    // 關閉 Modal
-    showSelectMemberModal.value = false
-
-    // 刷新成員列表
-    await loadTeamMembers()
-
-    // 通知父組件更新（用於更新團隊卡片上的成員數量）
-    emit('member-updated')
+  const syncMemberCount = () => {
+    // A list that never loaded says nothing about the count
+    if (!membersLoaded) {
+      return
+    }
+    teamStore.updateTeamLocal(props.team.id, { memberCount: members.value.length })
   }
 
-  // Handle member removed event from TeamMemberSection
-  const handleMemberRemoved = () => {
-    // Reload members after removal
-    loadTeamMembers()
-    // Notify parent component to update member count
-    emit('member-updated')
+  const teamsOf = (agentId: string) => teamStore.members.find(m => m.id === agentId)?.teams ?? []
+
+  type Membership = NonNullable<TeamMember['teams']>[number]
+
+  const joinTeamLocal = (agentId: string, membership: Membership) => {
+    const teams = teamsOf(agentId)
+    if (!teams.some(t => t.teamId === membership.teamId)) {
+      teamStore.updateMemberLocal(agentId, { teams: [...teams, membership] })
+    }
+  }
+
+  const leaveTeamLocal = (agentId: string, teamId: number) => {
+    teamStore.updateMemberLocal(agentId, {
+      teams: teamsOf(agentId).filter(t => t.teamId !== teamId),
+    })
+  }
+
+  // 選擇成員後立即顯示，請求失敗的成員再移除
+  const handleMembersAdding = async (
+    picked: AvailableMember[],
+    role: TeamRoleInTeam,
+    result: Promise<AddMembersResult>
+  ) => {
+    const teamId = props.team.id
+    const added = picked.filter(p => !members.value.some(m => m.id === p.id))
+    for (const person of added) {
+      const row: TeamMember = {
+        id: person.id,
+        loginId: person.email,
+        name: person.displayName,
+        email: person.email,
+        role: person.role,
+        status: 'active',
+        createdAt: nowISO(),
+        updatedAt: nowISO(),
+      }
+      pendingAdds.set(person.id, row)
+      members.value = [...members.value, row]
+      joinTeamLocal(person.id, {
+        teamId,
+        teamName: props.team.name,
+        roleInTeam: role,
+        isPrimary: teamsOf(person.id).length === 0,
+        joinedAt: nowISO(),
+      })
+    }
+    syncMemberCount()
+
+    const { failedIds, retry } = await result
+
+    added.forEach(p => pendingAdds.delete(p.id))
+    const failed = added.filter(p => failedIds.includes(p.id)).map(p => p.id)
+    if (failed.length > 0) {
+      members.value = members.value.filter(m => !failed.includes(m.id))
+      failed.forEach(id => leaveTeamLocal(id, teamId))
+      syncMemberCount()
+    }
+    if (retry) {
+      showSelectMemberModal.value = true
+    }
+    if (failedIds.length < picked.length) {
+      emit('member-updated')
+    }
+  }
+
+  // 移除成員：畫面先移除，失敗的成員放回原位
+  const removeMembers = async (targets: TeamMember[]) => {
+    const teamId = props.team.id
+    const taken = targets.filter(t => !pendingRemovals.has(t.id))
+    const [first] = taken
+    if (!first) {
+      return
+    }
+    const order = members.value.map(m => m.id)
+    const memberships = new Map(
+      taken.map(t => [t.id, teamsOf(t.id).find(m => m.teamId === teamId)])
+    )
+    taken.forEach(t => {
+      pendingRemovals.add(t.id)
+      leaveTeamLocal(t.id, teamId)
+    })
+    members.value = members.value.filter(m => !pendingRemovals.has(m.id))
+    syncMemberCount()
+
+    const restore = (failed: TeamMember[]) => {
+      for (const member of failed) {
+        const membership = memberships.get(member.id)
+        if (membership) {
+          joinTeamLocal(member.id, membership)
+        }
+        if (members.value.some(m => m.id === member.id)) {
+          continue
+        }
+        const next = members.value.findIndex(m => order.indexOf(m.id) > order.indexOf(member.id))
+        const list = [...members.value]
+        list.splice(next === -1 ? list.length : next, 0, member)
+        members.value = list
+      }
+      syncMemberCount()
+    }
+
+    const nameOf = (m: TeamMember) => m.name || m.loginId
+    const single = targets.length === 1
+    const failTitle = single ? '移除成員失敗' : '批量移除成員失敗'
+    try {
+      let failedIds: string[] = []
+      let error: string | undefined
+      if (single) {
+        const response = await teamApi.removeMemberFromTeam(teamId, first.id)
+        if (!response.success) {
+          failedIds = [first.id]
+          error = response.error || failTitle
+        }
+      } else {
+        const response = await teamApi.bulkRemoveMembersFromTeam(
+          teamId,
+          taken.map(t => t.id)
+        )
+        if (response.success && response.data) {
+          failedIds = response.data.failed?.map(f => f.agentId) ?? []
+          if (failedIds.length > 0) {
+            const names = taken.filter(t => failedIds.includes(t.id)).map(nameOf)
+            error = `部分成員移除失敗: ${names.join('、')}`
+          }
+        } else {
+          failedIds = taken.map(t => t.id)
+          error = response.error || failTitle
+        }
+      }
+
+      taken.forEach(t => pendingRemovals.delete(t.id))
+      restore(taken.filter(t => failedIds.includes(t.id)))
+
+      const removed = taken.length - failedIds.length
+      if (removed > 0) {
+        showSuccess(single ? '成員移除成功' : `成功移除 ${removed} 位成員`)
+        emit('member-updated')
+      }
+      if (error) {
+        showError(error)
+      }
+    } catch (error) {
+      console.error('移除成員失敗:', error)
+      taken.forEach(t => pendingRemovals.delete(t.id))
+      restore(taken)
+      showError(single ? '移除成員時發生錯誤' : '批量移除成員時發生錯誤')
+    }
   }
 
   // LIFF QR Code 相關方法
@@ -432,6 +600,9 @@ import { createLogger } from '@/utils/logger'
     () => {
       teamModal.closeModal()
       members.value = []
+      membersLoaded = false
+      pendingAdds.clear()
+      pendingRemovals.clear()
       showSelectMemberModal.value = false
       currentQRCode.value = null
     }
@@ -549,5 +720,10 @@ import { createLogger } from '@/utils/logger'
     grid-area: acts;
     margin: -6px -8px 0 0;
   }
+}
+
+.team-card.is-deleting {
+  opacity: 0.6;
+  cursor: progress;
 }
 </style>

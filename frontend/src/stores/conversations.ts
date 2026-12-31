@@ -215,6 +215,10 @@ export const useConversationsStore = defineStore('conversations', () => {
   }
   const getUnreadGeneration = (conversationId: string): number => unreadGenerations.get(conversationId) ?? 0
 
+  // Customer messages counted over the socket: what a mark read / unread request must not erase
+  const unreadArrivals = new Map<string, number>()
+  const getUnreadArrivals = (conversationId: string): number => unreadArrivals.get(conversationId) ?? 0
+
   const updateConversationFromWebSocketMessage = (
     conversationId: string,
     messageData: {
@@ -252,7 +256,10 @@ export const useConversationsStore = defineStore('conversations', () => {
       : Date.now()
 
     const incremented = incrementUnread && messageData.senderType === 'customer'
-    if (incremented) { bumpUnreadGeneration(conversationId) }
+    if (incremented) {
+      bumpUnreadGeneration(conversationId)
+      unreadArrivals.set(conversationId, getUnreadArrivals(conversationId) + 1)
+    }
 
     const updatedConversation: Conversation = {
       ...conversation,
@@ -390,6 +397,7 @@ export const useConversationsStore = defineStore('conversations', () => {
   // Sub-module: Assignment actions
   // ═══════════════════════════════════════════════════════════════════
   const {
+    isAssignmentPending,
     assignConversation,
     assignConversationToTeam,
     unassignConversation,
@@ -639,38 +647,63 @@ export const useConversationsStore = defineStore('conversations', () => {
     }
   }
 
+  // Latest mark read / unread per conversation wins: an older response must not undo a newer click
+  const unreadMarks = new Map<string, symbol>()
+
+  const findConversation = (conversationId: string) =>
+    conversations.value.find(c => c.id === conversationId)
+      ?? (currentConversation.value?.id === conversationId ? currentConversation.value : undefined)
+
+  const writeUnread = (conversationId: string, unreadCount: number) => {
+    bumpUnreadGeneration(conversationId)
+    const index = conversations.value.findIndex(c => c.id === conversationId)
+    const row = conversations.value[index]
+    if (row) { conversations.value[index] = { ...row, unreadCount } }
+    if (currentConversation.value?.id === conversationId) {
+      currentConversation.value.unreadCount = unreadCount
+    }
+  }
+
+  // Shows the guess at once and returns how to settle it against what happened meanwhile
+  const startUnreadMark = (conversationId: string, guess: (_previous: number) => number) => {
+    const mark = Symbol()
+    unreadMarks.set(conversationId, mark)
+    const target = findConversation(conversationId)
+    const previous = target?.unreadCount ?? 0
+    const optimistic = guess(previous)
+    const arrivalsBefore = getUnreadArrivals(conversationId)
+    const arrived = () => getUnreadArrivals(conversationId) - arrivalsBefore
+    if (target) { writeUnread(conversationId, optimistic) }
+
+    return {
+      arrived,
+      isLatest: () => unreadMarks.get(conversationId) === mark,
+      rollback: () => {
+        const current = findConversation(conversationId)
+        if (unreadMarks.get(conversationId) !== mark || !target || !current) { return }
+        // Closed meanwhile (reads 0 for everyone), or a server count already replaced the guess
+        if (current.status === 'closed' || current.unreadCount !== optimistic + arrived()) { return }
+        writeUnread(conversationId, previous + arrived())
+      }
+    }
+  }
+
   const markAsRead = async (conversationId: string) => {
     if (!conversationId) { return false }
 
+    const mark = startUnreadMark(conversationId, () => 0)
     try {
       const response = await conversationApi.markAsRead(conversationId)
       if (response.success) {
-        bumpUnreadGeneration(conversationId)
-        const conversationIndex = conversations.value.findIndex(c => c.id === conversationId)
-        if (conversationIndex !== -1) {
-          const current = conversations.value[conversationIndex]
-          if (current) {
-            const updatedConversation: Conversation = {
-              ...current,
-              id: current.id,
-              userId: current.userId,
-              customer: current.customer,
-              unreadCount: 0
-            }
-            conversations.value[conversationIndex] = updatedConversation
-          }
-        }
-
-        if (currentConversation.value && currentConversation.value.id === conversationId) {
-          currentConversation.value.unreadCount = 0
-        }
-
+        // Again: a list read sent before the server saved this may have brought the old count back
+        if (mark.isLatest()) { writeUnread(conversationId, mark.arrived()) }
         return true
-      } else {
-        handleError(response.error, '標記已讀失敗')
-        return false
       }
+      mark.rollback()
+      handleError(response.error, '標記已讀失敗')
+      return false
     } catch (err) {
+      mark.rollback()
       handleError(err, '網路錯誤，標記已讀失敗')
       return false
     }
@@ -681,31 +714,23 @@ export const useConversationsStore = defineStore('conversations', () => {
   const markAsUnread = async (conversationId: string) => {
     if (!conversationId) { return false }
 
+    const mark = startUnreadMark(conversationId, previous => Math.max(previous, 1))
     try {
       const response = await conversationApi.markAsUnread(conversationId)
       if (response.success) {
-        // 後端保證回傳值 >= 1（手動未讀下限）；防禦性地在前端也套用同樣下限
-        const unreadCount = Math.max(response.data?.unreadCount ?? 1, 1)
-        bumpUnreadGeneration(conversationId)
-
-        const conversationIndex = conversations.value.findIndex(c => c.id === conversationId)
-        if (conversationIndex !== -1) {
-          const current = conversations.value[conversationIndex]
-          if (current) {
-            conversations.value[conversationIndex] = { ...current, unreadCount }
-          }
+        if (mark.isLatest()) {
+          // 後端保證回傳值 >= 1（手動未讀下限）；防禦性地在前端也套用同樣下限
+          const server = Math.max(response.data?.unreadCount ?? 1, 1)
+          const local = mark.arrived() > 0 ? findConversation(conversationId)?.unreadCount ?? 0 : 0
+          writeUnread(conversationId, Math.max(server, local))
         }
-
-        if (currentConversation.value && currentConversation.value.id === conversationId) {
-          currentConversation.value.unreadCount = unreadCount
-        }
-
         return true
-      } else {
-        handleError(response.error, '標記未讀失敗')
-        return false
       }
+      mark.rollback()
+      handleError(response.error, '標記未讀失敗')
+      return false
     } catch (err) {
+      mark.rollback()
       handleError(err, '網路錯誤，標記未讀失敗')
       return false
     }
@@ -803,8 +828,8 @@ export const useConversationsStore = defineStore('conversations', () => {
     const rollback = () => {
       for (const [id, state] of previous) {
         const current = conversations.value.find(c => c.id === id)
-        // 結案後已被即時事件重新開啟 → 保留較新的狀態；未讀數同理
-        if (current && closed && current.status !== 'closed') { continue }
+        // 請求期間狀態已被即時事件或其他操作改走 → 保留較新的狀態；未讀數同理
+        if (current && current.status !== optimisticStatuses.get(id)) { continue }
         const unreadCount = rollbackUnread(closed, state.unreadCount, current?.unreadCount)
         updateConversationStatus(id, { status: state.status, unreadCount })
       }
@@ -1005,6 +1030,7 @@ export const useConversationsStore = defineStore('conversations', () => {
     fetchConversation,
     fetchMessages,
     sendMessage,
+    isAssignmentPending,
     assignConversation,
     assignConversationToTeam,
     transferConversationToTeam,

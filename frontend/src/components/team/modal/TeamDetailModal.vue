@@ -196,10 +196,14 @@ const handleCancelEdit = () => {
  * 不再需要 emit('team-updated') 觸發全量重新載入
  */
 const handleFormSubmit = async () => {
-  const success = await teamForm.submitForm(props.team.id)
-  if (success) {
+  let applied = false
+  const success = await teamForm.submitForm(props.team.id, () => {
+    applied = true
     emit('cancel-edit') // Exit edit mode
-    // 移除 emit('team-updated') - store 已在 submitForm 中直接更新
+  })
+  // formData still holds what was typed
+  if (!success && applied && props.show) {
+    emit('start-edit')
   }
 }
 

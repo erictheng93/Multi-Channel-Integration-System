@@ -1,9 +1,10 @@
-import { ref } from 'vue'
+import { getCurrentScope, onScopeDispose, ref } from 'vue'
 import type { MessageInputAttachment, FileAttachmentEmitData, UploadResult } from '@/types/message-input'
 import { useAuthStore } from '@/stores/auth'
 import { getApiUrl } from '@/config/runtime'
 import { createLogger } from '@/utils/logger'
 import { authenticatedFetch } from '@/api/authenticatedFetch'
+import { settleAfterLeaving } from '@/composables/conversation/unsentMessages'
 
 const frontendLogger = createLogger('useMessageSending')
 
@@ -71,6 +72,13 @@ export function useMessageSending(options: MessageSendingOptions) {
   const sending = ref(false)
   const uploadingFiles = ref(false)
 
+  let left = false
+  if (getCurrentScope()) {
+    onScopeDispose(() => { left = true })
+  }
+  const emit = ((event: string, data: { tempId?: string }) =>
+    left ? settleAfterLeaving(event, data) : options.emit(event as never, data as never)) as MessageSendingEmit
+
   /**
    * Send a message (text, attachments, or both).
    * Returns the saved content and attachments so the caller can clear them after.
@@ -97,7 +105,7 @@ export function useMessageSending(options: MessageSendingOptions) {
     sending.value = true
 
     // Optimistic emit
-    options.emit('message-pending', {
+    emit('message-pending', {
       tempId,
       correlationId,
       content,
@@ -119,7 +127,7 @@ export function useMessageSending(options: MessageSendingOptions) {
           let totalProgress = 0
           fileProgresses.forEach(p => { totalProgress += p })
           const overallProgress = Math.round(totalProgress / totalFiles)
-          options.emit('upload-progress', {
+          emit('upload-progress', {
             tempId,
             correlationId,
             progress: Math.min(overallProgress, 99),
@@ -169,7 +177,7 @@ export function useMessageSending(options: MessageSendingOptions) {
           const failedNames = failedUploads.map(f => 'filename' in f ? f.filename : 'unknown').join(', ')
           console.error('Attachment upload errors:', failedUploads)
 
-          options.emit('message-failed', {
+          emit('message-failed', {
             tempId,
             error: `檔案上傳失敗: ${failedNames}`,
             retryData: { content, attachments: currentAttachments },
@@ -187,7 +195,7 @@ export function useMessageSending(options: MessageSendingOptions) {
 
         frontendLogger.debug(`[並行上傳] ${totalFiles} 個文件全部上傳完成`)
 
-        options.emit('upload-progress', {
+        emit('upload-progress', {
           tempId,
           correlationId,
           progress: 100,
@@ -217,7 +225,7 @@ export function useMessageSending(options: MessageSendingOptions) {
       const messageData = response.message
 
       if (response.success && messageData) {
-        options.emit('message-confirmed', {
+        emit('message-confirmed', {
           tempId,
           correlationId,
           realId: messageData.id || tempId,
@@ -227,7 +235,7 @@ export function useMessageSending(options: MessageSendingOptions) {
         })
 
         // Backward-compatible event
-        options.emit('message-sent', {
+        emit('message-sent', {
           content,
           attachments: currentAttachments,
           file_attachments: fileAttachmentsData,
@@ -237,7 +245,7 @@ export function useMessageSending(options: MessageSendingOptions) {
         const errorMsg = (typeof response.error === 'string'
           ? response.error
           : (response.error as { message?: string } | undefined)?.message) || '發送失敗'
-        options.emit('message-failed', {
+        emit('message-failed', {
           tempId,
           correlationId,
           error: errorMsg,
@@ -260,7 +268,7 @@ export function useMessageSending(options: MessageSendingOptions) {
         errorMsg = `發送失敗：${err.message}`
       }
 
-      options.emit('message-failed', {
+      emit('message-failed', {
         tempId,
         correlationId: `corr-error-${Date.now()}`,
         error: errorMsg,

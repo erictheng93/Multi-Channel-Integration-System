@@ -16,18 +16,18 @@
  */
 
 import { ref, computed, watch, type Ref } from 'vue'
-import type { TeamMember, AgentTeamMembership, Team } from '@/types'
+import type { ApiResponse, TeamMember, AgentTeamMembership, Team } from '@/types'
 import { teamApi } from '@/api/team'
 import { useToast } from '@/composables/useToast'
 import { useConfirmDialog } from '@/composables/useConfirmDialog'
 import { useTeamStore } from '@/stores/team'
-import { createLogger } from '@/utils/logger'
 import {
   addPendingTeam,
   applyPendingTeamChanges,
   removePendingTeam,
   setPrimaryTeamPending as buildSetPrimaryTeamPending
 } from './memberEditTeamChanges'
+import { applyMemberEdit } from './memberEditOptimistic'
 import {
   getPasswordMatchStatus,
   isMemberEditFormValid,
@@ -40,7 +40,6 @@ import type {
   MemberEditFormErrors,
   MemberEditPasswordErrors,
   MemberEditPasswordFormData,
-  MemberEditSnapshot,
   PasswordMatchStatus,
   PendingTeamChange,
   UseMemberEditFormReturn
@@ -54,8 +53,6 @@ export type {
   PendingTeamChange,
   UseMemberEditFormReturn
 } from './memberEditTypes'
-
-const frontendLogger = createLogger('useMemberEditForm')
 
 /** Production id of the built-in System Administration agent (agents.id). */
 export const SYSTEM_ADMIN_AGENT_ID = 'admin-dacit-001'
@@ -289,229 +286,132 @@ export function useMemberEditForm(
 
   // ==================== Optimistic Update Helpers ====================
 
-  /**
-   * Create a snapshot of current state for potential rollback
-   * Used by optimistic update pattern
-   */
-  const createSnapshot = (): MemberEditSnapshot | null => {
-    if (!member.value) {return null}
-
-    return {
-      originalData: { ...originalData.value },
-      currentTeams: [...currentTeams.value],
-      pendingChanges: [...pendingTeamChanges.value],
-      memberId: member.value.id
-    }
-  }
+  /** Members whose save has not been answered yet */
+  const savingIds = new Set<string>()
 
   /**
-   * Rollback to snapshot state after failed background save
-   * Restores both local state and store state
-   */
-  const rollbackToSnapshot = (snapshot: MemberEditSnapshot) => {
-    console.warn('[Optimistic Update] Rolling back to snapshot...')
-
-    // Restore local state
-    originalData.value = { ...snapshot.originalData }
-    currentTeams.value = [...snapshot.currentTeams]
-    pendingTeamChanges.value = [...snapshot.pendingChanges]
-
-    // Restore form data to original
-    formData.value = { ...snapshot.originalData }
-
-    // Restore store state
-    const teamStore = useTeamStore()
-    teamStore.updateMemberLocal(snapshot.memberId, {
-      displayName: snapshot.originalData.displayName,
-      email: snapshot.originalData.email,
-      role: snapshot.originalData.role,
-      teams: snapshot.currentTeams.map(t => ({
-        teamId: t.teamId,
-        teamName: t.teamName,
-        roleInTeam: t.roleInTeam,
-        isPrimary: t.isPrimary,
-        joinedAt: t.joinedAt
-      }))
-    })
-
-    frontendLogger.debug('[Optimistic Update] Rollback completed')
-  }
-
-  /**
-   * Execute API calls in background (non-blocking)
-   * Uses Promise.all for parallel execution and batch API for multiple team additions
-   *
-   * Phase 2 Optimization:
-   * - Multiple 'add' operations are batched into a single joinMultipleTeams call
-   * - Other operations (remove, set-primary) run in parallel
-   *
-   * @param snapshot - State snapshot for rollback on failure
-   * @param profileDirty - Whether profile needs to be updated
+   * Send the edit and undo only the operations the server did not apply.
+   * The modal is closed by now and the form may hold another member.
    */
   const executeBackgroundSave = async (
-    snapshot: MemberEditSnapshot,
-    profileDirty: boolean
+    memberId: string,
+    changes: PendingTeamChange[],
+    applied: ReturnType<typeof applyMemberEdit>,
+    submitted: MemberEditFormData | null,
+    previousForm: MemberEditFormData
   ): Promise<void> => {
-    const memberId = snapshot.memberId
-    const errors: string[] = []
+    const failures: string[] = []
+    let succeeded = 0
+    let uncertain = false
 
-    // Categorize pending changes
-    const addChanges = snapshot.pendingChanges.filter(c => c.type === 'add')
-    const removeChanges = snapshot.pendingChanges.filter(c => c.type === 'remove')
-    const setPrimaryChanges = snapshot.pendingChanges.filter(c => c.type === 'set-primary')
-
-    frontendLogger.debug('[Background Save] Starting optimized API calls...', {
-      profileDirty,
-      addTeams: addChanges.length,
-      removeTeams: removeChanges.length,
-      setPrimary: setPrimaryChanges.length,
-      optimization: addChanges.length > 1 ? 'BATCH API' : 'SINGLE API'
-    })
-
-    try {
-      // Collect all API promises for parallel execution
-      const apiPromises: Promise<{ type: string; success: boolean; error?: string }>[] = []
-
-      // Profile update promise
-      if (profileDirty) {
-        apiPromises.push(
-          teamApi.updateMember(memberId, {
-            displayName: formData.value.displayName.trim(),
-            email: formData.value.email.trim(),
-            role: formData.value.role
-          } as Partial<TeamMember>).then(response => ({
-            type: 'profile',
-            success: response.success,
-            error: response.error
-          }))
-        )
+    const attempt = async <T>(
+      call: () => Promise<ApiResponse<T>>,
+      fail: (_reason: string) => void
+    ): Promise<ApiResponse<T> | null> => {
+      try {
+        const response = await call()
+        if (response.success) {return response}
+        fail(response.error || '未知錯誤')
+      } catch (error) {
+        console.error('[Background Save] Request failed:', error)
+        // The request may have reached the server
+        uncertain = true
+        fail(error instanceof Error ? error.message : '網路錯誤')
       }
-
-      // Phase 2: Use batch API for multiple team additions
-      if (addChanges.length > 0) {
-        if (addChanges.length === 1) {
-          // Single addition - use regular API
-          const change = addChanges[0]
-          if (!change) {
-            return
-          }
-          const changeTeamId = change.teamId
-          const changeTeamName = change.teamName
-          apiPromises.push(
-            teamApi.joinTeam(memberId, changeTeamId, { roleInTeam: 'member' })
-              .then(response => ({
-                type: `add-team-${changeTeamId}`,
-                success: response.success,
-                error: response.success ? undefined : `加入團隊「${changeTeamName}」失敗: ${response.error}`
-              }))
-          )
-        } else {
-          // Multiple additions - use batch API (N requests → 1 request)
-          const teamIds = addChanges.map(c => c.teamId)
-          const teamNameMap = new Map(addChanges.map(c => [c.teamId, c.teamName]))
-
-          frontendLogger.debug('[Batch API] Joining multiple teams in single request:', teamIds)
-
-          apiPromises.push(
-            teamApi.joinMultipleTeams(memberId, teamIds, 'member')
-              .then(response => {
-                if (!response.success) {
-                  return {
-                    type: 'add-teams-batch',
-                    success: false,
-                    error: `批量加入團隊失敗: ${response.error}`
-                  }
-                }
-
-                // Check for partial failures in batch response
-                const batchData = response.data
-                const batchErrors: string[] = []
-
-                if (batchData?.errors && batchData.errors.length > 0) {
-                  for (const err of batchData.errors) {
-                    const teamName = teamNameMap.get(err.teamId) || `團隊 #${err.teamId}`
-                    batchErrors.push(`加入「${teamName}」失敗: ${err.error}`)
-                  }
-                }
-
-                frontendLogger.debug('[Batch API] Result:', {
-                  added: batchData?.added?.length || 0,
-                  skipped: batchData?.skipped?.length || 0,
-                  errors: batchData?.errors?.length || 0
-                })
-
-                return {
-                  type: 'add-teams-batch',
-                  success: batchErrors.length === 0,
-                  error: batchErrors.length > 0 ? batchErrors.join('\n') : undefined
-                }
-              })
-          )
-        }
-      }
-
-      // Remove team promises (no batch API available, run in parallel)
-      for (const change of removeChanges) {
-        apiPromises.push(
-          teamApi.leaveTeam(memberId, change.teamId)
-            .then(response => ({
-              type: `remove-team-${change.teamId}`,
-              success: response.success,
-              error: response.success ? undefined : `離開團隊失敗: ${response.error}`
-            }))
-        )
-      }
-
-      // Set primary team promises
-      for (const change of setPrimaryChanges) {
-        apiPromises.push(
-          teamApi.setPrimaryTeam(memberId, change.teamId)
-            .then(response => ({
-              type: `set-primary-${change.teamId}`,
-              success: response.success,
-              error: response.success ? undefined : `設定主要團隊失敗: ${response.error}`
-            }))
-        )
-      }
-
-      // Execute all API calls in parallel
-      const results = await Promise.all(apiPromises)
-
-      // Check for failures
-      for (const result of results) {
-        if (!result.success && result.error) {
-          errors.push(result.error)
-        }
-      }
-
-      if (errors.length > 0) {
-        console.error('[Background Save] Some operations failed:', errors)
-        // Rollback and notify user
-        rollbackToSnapshot(snapshot)
-        showError('部分儲存失敗', `${errors.join('\n')  }\n\n已恢復原狀態`)
-      } else {
-        frontendLogger.debug('[Background Save] All operations completed successfully')
-      }
-
-    } catch (error) {
-      console.error('[Background Save] Critical error:', error)
-      // Rollback and notify user
-      rollbackToSnapshot(snapshot)
-      showError('儲存失敗', '背景儲存時發生錯誤，已恢復原狀態')
+      return null
     }
+
+    const failProfile = (reason: string) => {
+      failures.push(`更新基本資料失敗: ${reason}`)
+      applied.undoProfile()
+      // Typed values stay in the form as unsaved changes, so they can be sent again
+      if (member.value?.id === memberId) {originalData.value = { ...previousForm }}
+    }
+    const failTeam = (change: PendingTeamChange, reason: string) => {
+      const name = applied.teamName(change.teamId)
+      if (change.type === 'add') {
+        failures.push(`加入團隊「${name}」失敗: ${reason}`)
+        applied.undoAdd(change.teamId)
+      } else if (change.type === 'remove') {
+        failures.push(`離開團隊「${name}」失敗: ${reason}`)
+        applied.undoRemove(change.teamId)
+      } else {
+        failures.push(`設定主要團隊「${name}」失敗: ${reason}`)
+        applied.undoPrimary()
+      }
+      if (member.value?.id === memberId) {
+        currentTeams.value = [...(useTeamStore().members?.find(m => m.id === memberId)?.teams ?? [])]
+      }
+    }
+
+    const single = async <T>(call: () => Promise<ApiResponse<T>>, fail: (_reason: string) => void) => {
+      if (await attempt(call, fail)) {succeeded++}
+    }
+
+    const adds = changes.filter(c => c.type === 'add')
+    const calls: Promise<void>[] = []
+
+    if (submitted) {
+      calls.push(single(
+        () => teamApi.updateMember(memberId, {
+          displayName: submitted.displayName.trim(),
+          email: submitted.email.trim(),
+          role: submitted.role
+        } as Partial<TeamMember>),
+        failProfile
+      ))
+    }
+
+    if (adds.length > 1) {
+      calls.push((async () => {
+        const response = await attempt(
+          () => teamApi.joinMultipleTeams(memberId, adds.map(c => c.teamId), 'member'),
+          reason => adds.forEach(c => failTeam(c, reason))
+        )
+        if (!response) {return}
+        const errors = response.data?.errors ?? []
+        for (const change of adds) {
+          const failed = errors.find(e => e.teamId === change.teamId)
+          if (failed) {failTeam(change, failed.error)} else {succeeded++}
+        }
+      })())
+    }
+
+    for (const change of changes) {
+      if (change.type === 'add' && adds.length === 1) {
+        calls.push(single(
+          () => teamApi.joinTeam(memberId, change.teamId, { roleInTeam: 'member' }),
+          reason => failTeam(change, reason)
+        ))
+      } else if (change.type === 'remove') {
+        calls.push(single(() => teamApi.leaveTeam(memberId, change.teamId), reason => failTeam(change, reason)))
+      }
+    }
+
+    await Promise.all(calls)
+
+    // Last: the new primary may be a team that was only just joined
+    const primary = changes.find(c => c.type === 'set-primary')
+    if (primary) {
+      await single(() => teamApi.setPrimaryTeam(memberId, primary.teamId), reason => failTeam(primary, reason))
+    }
+
+    if (failures.length === 0) {
+      showSuccess('儲存成功', '成員資料已更新')
+    } else if (succeeded > 0) {
+      showError('部分儲存失敗', `${failures.join('\n')}\n\n其他變更已儲存`)
+    } else {
+      showError('儲存失敗', failures.join('\n'))
+    }
+
+    if (uncertain) {await useTeamStore().loadMembers({ silent: true })}
   }
 
   /**
    * Save changes to member profile and team assignments
    *
-   * Optimistic Update Pattern:
-   * 1. Validate form (blocking)
-   * 2. Role change confirmation if needed (blocking)
-   * 3. Create snapshot for rollback
-   * 4. Optimistically update Store (instant UI feedback)
-   * 5. Show success & trigger callback (user sees instant response)
-   * 6. Execute API calls in background (non-blocking, parallel)
-   * 7. On failure: rollback & notify user
+   * Validates and confirms, writes the store at once, then sends in the background.
+   * Success is reported only after the server answers.
    */
   const saveChanges = async (): Promise<boolean> => {
     if (!member.value) {return false}
@@ -543,69 +443,46 @@ export function useMemberEditForm(
       }
     }
 
-    // ========== Step 3: Create snapshot for rollback ==========
-    const snapshot = createSnapshot()
-    if (!snapshot) {
-      console.error('Failed to create snapshot')
+    const memberId = member.value.id
+    if (savingIds.has(memberId)) {
+      showError('儲存中', '上一次的變更尚未完成，請稍候再試')
       return false
     }
 
-    // Check if profile has changes
     const profileDirty =
       formData.value.displayName !== originalData.value.displayName ||
       formData.value.email !== originalData.value.email ||
       formData.value.role !== originalData.value.role
 
-    // Check if there are any changes to save
     if (!profileDirty && !hasTeamChanges.value) {
       showSuccess('沒有變更', '資料沒有變動')
       return true
     }
 
-    frontendLogger.debug('[Optimistic Update] Starting save...', {
-      profileDirty,
-      teamChanges: pendingTeamChanges.value.length
+    const changes = [...pendingTeamChanges.value]
+    const submitted = profileDirty ? { ...formData.value } : null
+    const previousForm = { ...originalData.value }
+
+    // ========== Step 3: Optimistically update Store (instant!) ==========
+    const applied = applyMemberEdit(useTeamStore(), memberId, {
+      profile: submitted
+        ? { name: submitted.displayName.trim(), email: submitted.email.trim(), role: submitted.role }
+        : undefined,
+      add: changes.filter(c => c.type === 'add'),
+      remove: changes.filter(c => c.type === 'remove').map(c => c.teamId),
+      primary: changes.find(c => c.type === 'set-primary')?.teamId,
+      knownTeams: currentTeams.value
     })
 
-    // ========== Step 4: Optimistically update Store (instant!) ==========
-    const teamStore = useTeamStore()
-
-    // Update profile in store
-    if (profileDirty) {
-      teamStore.updateMemberLocal(member.value.id, {
-        displayName: formData.value.displayName.trim(),
-        email: formData.value.email.trim(),
-        role: formData.value.role
-      })
-    }
-
-    // Update teams in store
-    if (hasTeamChanges.value) {
-      teamStore.updateMemberLocal(member.value.id, {
-        teams: displayTeams.value.map(t => ({
-          teamId: t.teamId,
-          teamName: t.teamName,
-          roleInTeam: t.roleInTeam,
-          isPrimary: t.isPrimary,
-          joinedAt: t.joinedAt
-        }))
-      })
-    }
-
-    // Update local state to reflect "saved" state
     originalData.value = { ...formData.value }
     currentTeams.value = [...displayTeams.value]
     pendingTeamChanges.value = []
-
-    // ========== Step 5: Show success & trigger callback (instant!) ==========
-    showSuccess('儲存成功', '成員資料已更新')
     onSaveSuccess?.()
 
-    frontendLogger.debug('[Optimistic Update] UI updated, starting background save...')
-
-    // ========== Step 6: Execute API calls in background (non-blocking) ==========
-    // Note: We don't await this - it runs in background
-    executeBackgroundSave(snapshot, profileDirty)
+    // ========== Step 4: Send in the background; the result toasts when it arrives ==========
+    savingIds.add(memberId)
+    void executeBackgroundSave(memberId, changes, applied, submitted, previousForm)
+      .finally(() => savingIds.delete(memberId))
 
     return true
   }

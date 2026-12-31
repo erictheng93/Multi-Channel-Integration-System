@@ -50,8 +50,8 @@ export interface UseTeamFormReturn {
   /** Validate form data */
   validateForm: () => boolean
 
-  /** Submit form changes */
-  submitForm: (_teamId: number) => Promise<boolean>
+  /** Submit form changes; onApplied runs once the change is shown, before the server answers */
+  submitForm: (_teamId: number, _onApplied?: () => void) => Promise<boolean>
 
   /** Reset form to initial state */
   resetForm: () => void
@@ -121,18 +121,36 @@ export function useTeamForm(): UseTeamFormReturn {
    * Submit form changes
    * Returns true if successful, false otherwise
    */
-  const submitForm = async (teamId: number): Promise<boolean> => {
+  const submitForm = async (teamId: number, onApplied?: () => void): Promise<boolean> => {
+    if (loading.value) {
+      return false
+    }
+
     // Validate first
     if (!validateForm()) {
       showError('請修正表單錯誤')
       return false
     }
 
+    const input = { name: formData.name, description: formData.description }
+    let previous: { name?: string; description?: string } | undefined
+
+    const revert = () => {
+      const team = teamStore.teams.find(t => t.id === teamId)
+      if (!team || !previous) {
+        return
+      }
+      teamStore.updateTeamLocal(teamId, {
+        name: team.name === input.name ? previous.name : undefined,
+        description: team.description === input.description ? previous.description : undefined
+      })
+    }
+
     try {
       // Show confirmation dialog
       const confirmed = await showWarning(
         '確定要更新團隊資訊？',
-        `團隊名稱將更新為 "${formData.name}"`
+        `團隊名稱將更新為 "${input.name}"`
       )
 
       if (!confirmed) {
@@ -141,31 +159,26 @@ export function useTeamForm(): UseTeamFormReturn {
 
       loading.value = true
 
-      const response = await teamApi.updateTeam(teamId, {
-        name: formData.name,
-        description: formData.description
-      })
+      const team = teamStore.teams.find(t => t.id === teamId)
+      previous = team && { name: team.name, description: team.description ?? '' }
+      teamStore.updateTeamLocal(teamId, input)
+      onApplied?.()
+
+      const response = await teamApi.updateTeam(teamId, input)
 
       if (response.success) {
-        // 最小化刷新：直接更新 store 中的單一團隊，避免全量重新載入
-        teamStore.updateTeamLocal(teamId, {
-          name: formData.name,
-          description: formData.description
-        })
-
         showSuccess('團隊更新成功')
         // Update initial form data to new values
-        initialFormData = {
-          name: formData.name,
-          description: formData.description
-        }
+        initialFormData = input
         return true
-      } else {
-        showError(response.error || '更新團隊失敗')
-        return false
       }
+
+      revert()
+      showError(response.error || '更新團隊失敗')
+      return false
     } catch (error) {
       console.error('更新團隊失敗:', error)
+      revert()
       showError('更新團隊時發生錯誤')
       return false
     } finally {

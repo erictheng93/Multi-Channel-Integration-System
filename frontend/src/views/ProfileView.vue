@@ -579,16 +579,35 @@ function validateProfile(): boolean {
   return !profileErrors.displayName
 }
 
+// 同步更新 authStore.currentAgent (session-scoped auth storage 也同步)
+function applyAgentName(agent: Agent, displayName: string, name: string): void {
+  agent.displayName = displayName
+  agent.name = name
+  try {
+    if (typeof window !== 'undefined') {
+      setStoredAuthItem('currentAgent', JSON.stringify(agent))
+    }
+  } catch (err) {
+    logger.warn('Failed to persist currentAgent to localStorage', { error: err })
+  }
+}
+
 async function onSaveProfile(): Promise<void> {
+  if (profileSaving.value) {return}
   if (!validateProfile()) {return}
   if (!profileChanged.value) {return}
 
   profileSaving.value = true
+  const next = profile.displayName
+  const previousOriginal = originalProfile.displayName
+  const agent = authStore.currentAgent
+  const previous = agent ? { displayName: agent.displayName, name: agent.name } : null
+  if (agent) {applyAgentName(agent, next, next)}
+  originalProfile.displayName = next
+
   try {
     // 只送 displayName — Email 與角色由管理員管理
-    const payload: { displayName: string } = {
-      displayName: profile.displayName,
-    }
+    const payload: { displayName: string } = { displayName: next }
 
     const body = await apiClient.put<Agent & { name?: string }>('/auth/me', payload)
 
@@ -596,22 +615,21 @@ async function onSaveProfile(): Promise<void> {
       throw new Error(body?.error ?? '儲存失敗')
     }
 
-    // 同步更新 authStore.currentAgent (session-scoped auth storage 也同步)
-    if (authStore.currentAgent) {
-      authStore.currentAgent.displayName = body.data.displayName
-      authStore.currentAgent.name = body.data.displayName
-      try {
-        if (typeof window !== 'undefined') {
-          setStoredAuthItem('currentAgent', JSON.stringify(authStore.currentAgent))
-        }
-      } catch (err) {
-        logger.warn('Failed to persist currentAgent to localStorage', { error: err })
-      }
+    const saved = body.data.displayName
+    const current = authStore.currentAgent
+    if (current && current.id === agent?.id && current.displayName === next) {
+      applyAgentName(current, saved, saved)
     }
-
-    originalProfile.displayName = profile.displayName
+    if (originalProfile.displayName === next) {originalProfile.displayName = saved}
+    if (profile.displayName === next) {profile.displayName = saved}
     showSuccess('已儲存', '個人資料已更新')
   } catch (error: unknown) {
+    const current = authStore.currentAgent
+    if (current && previous && current.id === agent?.id && current.displayName === next) {
+      applyAgentName(current, previous.displayName, previous.name)
+    }
+    // The typed name stays in the input, so it reads as unsaved again
+    if (originalProfile.displayName === next) {originalProfile.displayName = previousOriginal}
     const message = extractErrorMessage(error)
     showError('儲存失敗', message)
     logger.error('Profile update failed', { error: message })

@@ -15,15 +15,14 @@ export interface UseTeamAssignmentOptions {
   conversation: () => Conversation
   onAssigned: (_conversation: Conversation, _assignedTo: string) => void
   onUnassigned: (_conversation: Conversation) => void
-  onError: (_message: string) => void
 }
 
 export function useTeamAssignment(options: UseTeamAssignmentOptions) {
-  const { conversation: getConversation, onAssigned, onUnassigned, onError } = options
+  const { conversation: getConversation, onAssigned, onUnassigned } = options
   const { currentAgent } = useAuth()
   const conversationsStore = useConversationsStore()
+  const isAssigning = computed(() => conversationsStore.isAssignmentPending(getConversation().id))
   const { canAssignConversation, canUnassignConversation } = usePermissions()
-  const isAssigning = ref(false)
   const showTeamSelector = ref(false)
   const teamSearchTerm = ref('')
   const selectedTeam = ref<number | null>(null)
@@ -117,7 +116,7 @@ export function useTeamAssignment(options: UseTeamAssignmentOptions) {
     const conv = getConversation()
     if (!selectedTeam.value || isAssigning.value) { console.warn('[AdvancedAssignActions] Invalid selection or already assigning'); return }
     const teamExists = teams.value.some(t => t.id === selectedTeam.value)
-    if (!teamExists) { showError('指派失敗', '選中的團隊不存在，請重新選擇'); onError('選中的團隊不存在，請重新選擇'); return }
+    if (!teamExists) { showError('指派失敗', '選中的團隊不存在，請重新選擇'); return }
 
     const selectedTeamId = selectedTeam.value
     const selectedTeamData = teams.value.find(t => t.id === selectedTeamId)
@@ -134,35 +133,24 @@ export function useTeamAssignment(options: UseTeamAssignmentOptions) {
       frontendLogger.debug('[AdvancedAssignActions] Re-assignment confirmed by user')
     }
 
-    showSuccess('指派成功', `已成功將對話指派給「${teamName}」`)
+    // Again: another request may have started while the confirm dialog was open
+    if (isAssigning.value) { return }
+    const isTransfer = Boolean(conv.assignedTeamId && conv.assignedTeamId !== selectedTeamId)
+    const failureTitle = isTransfer ? '轉指派失敗' : '指派失敗'
     closeTeamSelector()
     const optimisticConv = { ...conv, assignedTeamId: selectedTeamId, assignedTeam: { id: selectedTeamId, name: teamName, description: null } }
     onAssigned(optimisticConv, `team-${selectedTeamId}`)
 
-    isAssigning.value = true
     try {
-      let success: boolean
-      const isTransfer = conv.assignedTeamId && conv.assignedTeamId !== selectedTeamId
-      if (isTransfer) {
-        const fromTeamId = conv.assignedTeamId
-        const fromTeamName = conv.assignedTeam?.name || `團隊 #${fromTeamId}`
-        frontendLogger.debug(`[AdvancedAssignActions] Using transfer API: ${fromTeamName} → ${teamName}`)
-        success = await conversationsStore.transferConversationToTeam(conv.id, fromTeamId, selectedTeamId, teamName, '管理員手動轉指派')
-      } else {
-        frontendLogger.debug(`[AdvancedAssignActions] Using assign API: → ${teamName}`)
-        success = await conversationsStore.assignConversationToTeam(conv.id, selectedTeamId, teamName)
-      }
-      if (success) { frontendLogger.debug(`[AdvancedAssignActions] ${isTransfer ? 'Transfer' : 'Assignment'} confirmed by server`) }
-      else {
-        console.error(`[AdvancedAssignActions] Server rejected ${isTransfer ? 'transfer' : 'assignment'}`)
-        showError(isTransfer ? '轉指派失敗' : '指派失敗', `服務器拒絕${isTransfer ? '轉指派' : '指派'}，請稍後重試`)
-        onError(`${isTransfer ? '轉指派' : '指派'}給團隊 ${teamName} 失敗`)
-      }
+      const success = isTransfer
+        ? await conversationsStore.transferConversationToTeam(conv.id, conv.assignedTeamId, selectedTeamId, teamName, '管理員手動轉指派')
+        : await conversationsStore.assignConversationToTeam(conv.id, selectedTeamId, teamName)
+      if (success) { showSuccess('指派成功', `已成功將對話指派給「${teamName}」`) }
+      else { showError(failureTitle, `無法將對話指派給「${teamName}」，請稍後重試`) }
     } catch (error) {
       console.error('[AdvancedAssignActions] Confirm assignment/transfer failed:', error)
-      showError('操作失敗', '操作過程中發生錯誤，請稍後重試')
-      onError('操作過程中發生錯誤')
-    } finally { isAssigning.value = false }
+      showError(failureTitle, `無法將對話指派給「${teamName}」，請稍後重試`)
+    }
   }
 
   const handleUnassign = async () => {
@@ -170,24 +158,24 @@ export function useTeamAssignment(options: UseTeamAssignmentOptions) {
     const conv = getConversation()
     if (!conv.assignedTeamId) { showError('無法取消指派', '此對話尚未指派'); return }
     const assignedName = conv.assignedTeam?.name || '未知'
-    const confirmed = await showWarning(`確定要取消指派嗎？`, `此對話目前指派給團隊「${assignedName}」，取消後將變為待處理狀態。`)
-    if (!confirmed) {return}
+    const isClosed = conv.status === 'closed'
+    const after = isClosed ? '取消後仍為已結案。' : '取消後狀態將變為「進行中」。'
+    const confirmed = await showWarning(`確定要取消指派嗎？`, `此對話目前指派給團隊「${assignedName}」，${after}`)
+    if (!confirmed || isAssigning.value) {return}
 
     frontendLogger.debug(`[AdvancedAssignActions] Starting unassign for conversation:`, conv.id)
-    showSuccess('取消指派成功', `已成功取消對話指派`)
-    const optimisticConv: Conversation = { ...conv, status: CONVERSATION_STATUS.PENDING, assignedTeamId: undefined, assignedTeam: undefined }
+    const optimisticConv: Conversation = { ...conv, status: isClosed ? conv.status : CONVERSATION_STATUS.ACTIVE, assignedTeamId: undefined, assignedTeam: undefined }
     onUnassigned(optimisticConv)
     closeTeamSelector()
 
-    isAssigning.value = true
     try {
       const success = await conversationsStore.unassignConversation(conv.id, '管理員手動取消指派')
-      if (success) { frontendLogger.debug(`[AdvancedAssignActions] Unassign confirmed by server`) }
-      else { console.error(`[AdvancedAssignActions] Server rejected unassign`); showError('取消指派失敗', '服務器拒絕取消指派，請稍後重試'); onError('取消指派失敗') }
+      if (success) { showSuccess('取消指派成功', `已成功取消對話指派`) }
+      else { showError('取消指派失敗', '服務器拒絕取消指派，請稍後重試') }
     } catch (error) {
       console.error('[AdvancedAssignActions] Unassign failed with exception:', error)
-      showError('取消指派失敗', '取消指派過程中發生錯誤，請稍後重試'); onError('取消指派過程中發生錯誤')
-    } finally { isAssigning.value = false }
+      showError('取消指派失敗', '取消指派過程中發生錯誤，請稍後重試')
+    }
   }
 
   const _getInitials = (name: string | undefined): string => { if (!name) { return 'U' } return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2) }

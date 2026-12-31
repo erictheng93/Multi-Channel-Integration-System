@@ -666,12 +666,12 @@ const handleTypingStop = controller.onTypingStop
 const loadMoreMessages = controller.loadMoreMessages
 const retryFailedMessage = controller.retryMessage
 
-// 標示為未讀：成功後導回列表，避免停留在對話頁再次觸發自動已讀
+// 標示為未讀：立即導回列表，避免停留在對話頁再次觸發自動已讀
 async function handleMarkUnread() {
-  const success = await conversationsStore.markAsUnread(conversationId.value)
-  if (success) {
+  const marked = conversationsStore.markAsUnread(conversationId.value)
+  goBack()
+  if (await marked) {
     showSuccess('已標示為未讀')
-    goBack()
   } else {
     showError(conversationsStore.error || '標記未讀失敗，請稍後再試')
   }

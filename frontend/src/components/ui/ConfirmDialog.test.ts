@@ -133,3 +133,29 @@ describe('ConfirmDialog focus management', () => {
     expect(message?.textContent).toContain('Cannot be undone')
   })
 })
+
+describe('ConfirmDialog listeners', () => {
+  it('runs @confirm once per click and ignores clicks until it settles', async () => {
+    let finish!: () => void
+    const onConfirm = vi.fn(() => new Promise<void>(resolve => { finish = resolve }))
+    const w = await mountDialog({ onConfirm })
+    const confirm = buttons().at(-1)!
+
+    confirm.click()
+    confirm.click()
+    expect(onConfirm).toHaveBeenCalledTimes(1)
+    expect(w.emitted('close')).toBeUndefined()
+
+    finish()
+    await nextTick()
+    await nextTick()
+    expect(w.emitted('close')).toHaveLength(1)
+  })
+
+  it('runs @cancel once per click', async () => {
+    const onCancel = vi.fn()
+    await mountDialog({ onCancel })
+    buttons()[0]!.click()
+    expect(onCancel).toHaveBeenCalledTimes(1)
+  })
+})

@@ -104,6 +104,8 @@
           >
             <button
               class="create-tag-btn"
+              :disabled="creating"
+              :aria-busy="creating"
               @click="quickCreateTag"
             >
               <svg
@@ -119,7 +121,7 @@
                   d="M12 4v16m8-8H4"
                 />
               </svg>
-              創建新標籤 "{{ searchQuery }}"
+              {{ creating ? '創建中...' : `創建新標籤 "${searchQuery}"` }}
             </button>
           </div>
 
@@ -240,6 +242,7 @@ import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { createTag, type Tag } from '@/api/tags'
 import { tagCacheService } from '@/services/tagCacheService'
 import { useAuthStore } from '@/stores/auth'
+import { useToast } from '@/composables/useToast'
 
 interface Props {
   modelValue: number[]
@@ -258,6 +261,8 @@ interface Emits {
 }
 
 const auth = useAuthStore()
+const { showError } = useToast()
+const creating = ref(false)
 const canCreate = computed(() => props.allowCreate && auth.isAdmin)
 const isOpen = ref(false)
 const searchQuery = ref('')
@@ -373,28 +378,36 @@ const toggleTag = (tag: Tag) => {
 
 // 优化：快速创建标籤并更新缓存
 const quickCreateTag = async () => {
-  if (!canCreate.value) { return }
+  if (!canCreate.value || creating.value) { return }
+  creating.value = true
+  const name = searchQuery.value.trim()
+  const { customerId, conversationId } = props
   try {
     const colors = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899']
     const randomColor = colors[Math.floor(Math.random() * colors.length)]
 
     const response = await createTag({
-      name: searchQuery.value.trim(),
+      name,
       color: randomColor
     })
+    if (!response.success || !response.data) { throw new Error('Failed to create tag') }
 
-    if (response.success && response.data) {
-      // 乐观更新：立即添加到缓存
-      tagCacheService.optimisticAddTag(response.data)
-      availableTags.value = tagCacheService.getAllTags()
+    // 乐观更新：立即添加到缓存
+    tagCacheService.optimisticAddTag(response.data)
+    availableTags.value = tagCacheService.getAllTags()
 
+    // 建立期間若已切換客戶/對話，不可把新標籤選到別人身上
+    if (props.customerId === customerId && props.conversationId === conversationId) {
       selectedTags.value.push(response.data.id)
-      searchQuery.value = ''
-
-      frontendLogger.debug('[TagSelector] Tag created and cached:', response.data.name)
+      if (searchQuery.value.trim() === name) { searchQuery.value = '' }
     }
+
+    frontendLogger.debug('[TagSelector] Tag created and cached:', response.data.name)
   } catch (error) {
+    showError('建立標籤失敗', `標籤「${name}」未建立，請稍後再試`)
     console.error('[TagSelector] Failed to create tag:', error)
+  } finally {
+    creating.value = false
   }
 }
 

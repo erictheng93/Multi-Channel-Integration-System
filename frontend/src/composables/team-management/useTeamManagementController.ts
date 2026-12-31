@@ -100,7 +100,7 @@ export interface UseTeamManagementControllerReturn {
   // Lifecycle
   initialize: () => Promise<void>
   cleanup: () => void
-  refresh: () => Promise<void>
+  refresh: (_options?: { silent?: boolean }) => Promise<void>
 }
 
 // ==================== Composable ====================
@@ -241,14 +241,14 @@ export function useTeamManagementController(): UseTeamManagementControllerReturn
    * 初始化
    * 载入所有必要的数据
    */
-  async function initialize() {
+  async function initialize({ silent = false } = {}) {
     frontendLogger.debug('[TeamManagementController] Initializing...')
 
     try {
       // 并行载入团队和成员数据
       await Promise.all([
-        teamStore.loadMembers(),
-        teamStore.loadTeams()
+        teamStore.loadMembers({ silent }),
+        teamStore.loadTeams({ silent })
       ])
 
       frontendLogger.debug('[TeamManagementController] Data loaded successfully')
@@ -273,11 +273,11 @@ export function useTeamManagementController(): UseTeamManagementControllerReturn
    * 刷新数据
    * 强制重新载入所有数据
    */
-  async function refresh() {
+  async function refresh(options?: { silent?: boolean }) {
     frontendLogger.debug('[TeamManagementController] Refreshing data...')
 
     try {
-      await initialize()
+      await initialize(options)
       frontendLogger.debug('[TeamManagementController] Refresh complete')
     } catch (error) {
       console.error('[TeamManagementController] Refresh failed:', error)

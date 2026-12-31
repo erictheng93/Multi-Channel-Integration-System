@@ -88,6 +88,10 @@ export interface UseTeamOperationsReturn {
   getRoleDisplayName: (_role: string) => string
 }
 
+// Shared with TeamCard, which shows the busy state while the server deletes
+export const deletingTeamIds = reactive(new Set<number>())
+const togglingTeamIds = new Set<number>()
+
 // ==================== Composable ====================
 
 /**
@@ -149,6 +153,10 @@ export function useTeamOperations(): UseTeamOperationsReturn {
    * 关闭新增团队模态框
    */
   function closeAddTeamModal() {
+    // Closing mid-request would drop the typed input if the request fails
+    if (addTeamLoading.value) {
+      return
+    }
     addTeamModal.value = false
     resetAddTeamForm()
   }
@@ -188,120 +196,108 @@ export function useTeamOperations(): UseTeamOperationsReturn {
   }
 
   /**
-   * 提交新增团队（乐观更新）
+   * 提交新增团队
+   * 团队卡片需要真实 id（拖曳排序、点击操作），所以建立前保持模态框忙碌
    */
   async function submitAddTeam() {
-    // ① 立即关闭模态框和显示成功提示（乐观更新）
+    if (addTeamLoading.value) {
+      return
+    }
+
     const teamName = addTeamForm.name
-    const teamDescription = addTeamForm.description  //  修復：在重置前保存 description
-    const memberCount = addTeamForm.selectedMembers.length
     const selectedMemberIds = [...addTeamForm.selectedMembers]
+    let newTeamId: number
 
-    // 立即重置表单并关闭模态框
-    resetAddTeamForm()
-    closeAddTeamModal()
-    showSuccess('新增團隊成功', `正在建立團隊並加入 ${memberCount} 位成員...`)
-
-    // ② 背景执行实际操作
+    addTeamLoading.value = true
     try {
-      // 建立团队
       const response = await teamApi.createTeam({
         name: teamName,
-        description: teamDescription  //  修復：使用保存的 description
+        description: addTeamForm.description
       })
 
-      if (response.success && response.data) {
-        const newTeamId = response.data.id
+      if (!response.success || !response.data) {
+        showError('新增團隊失敗', '團隊創建失敗，請重試')
+        return
+      }
 
-        // ③ 乐观更新：直接将新团队添加到列表（預設成員數量避免閃爍）
+      newTeamId = response.data.id
+      if (!teamStore.teams.some(t => t.id === newTeamId)) {
         teamStore.teams = [...teamStore.teams, {
           ...response.data,
-          memberCount: selectedMemberIds.length  //  預設成員數量，避免顯示 0 後再更新
+          memberCount: selectedMemberIds.length
         }]
+      }
 
-        // 团队创建时已预生成 QR 码，触发 Store 预载
-        if (response.data.qrCode) {
-          await qrCodeStore.loadQRCode(newTeamId, true)
-          frontendLogger.debug(` QR 碼已存入 Store: team ${newTeamId}`)
-        }
-
-        // ④ 如果有选择成员，使用批量 API 将他们加入团队
-        if (selectedMemberIds.length > 0) {
-          try {
-            // 修復：使用正確的批量添加 API（寫入 agent_teams 表）
-            const batchResult = await teamApi.batchAddMembersToTeam(
-              newTeamId,
-              selectedMemberIds,
-              'member' // 默認團隊角色
-            )
-
-            if (batchResult.success && batchResult.data) {
-              const { added, skipped, errors } = batchResult.data
-
-              // ⑤ 樂觀更新：更新成員的 teams 數組（多團隊支援）
-              added.forEach((memberId) => {
-                const member = teamStore.members.find(m => m.id === memberId)
-                if (member) {
-                  // 初始化 teams 數組（如果不存在）
-                  if (!member.teams) {
-                    member.teams = []
-                  }
-                  // 添加新的團隊關係
-                  member.teams.push({
-                    teamId: newTeamId,
-                    teamName,
-                    roleInTeam: 'member',
-                    isPrimary: member.teams.length === 0, // 第一個團隊設為主要
-                    joinedAt: nowISO()
-                  })
-                }
-              })
-
-              // 修正 memberCount（以實際成功數量為準）
-              const team = teamStore.teams.find(t => t.id === newTeamId)
-              if (team) {
-                // 直接設定為實際成功數量（不是累加）
-                team.memberCount = added.length
-              }
-
-              // 記錄結果
-              if (added.length > 0) {
-                frontendLogger.debug(` 成功添加 ${added.length} 位成員到團隊`)
-              }
-              if (skipped.length > 0) {
-                console.warn(` ${skipped.length} 位成員已在團隊中，跳過`)
-              }
-              if (errors.length > 0) {
-                console.error(` ${errors.length} 位成員添加失敗:`, errors)
-                // 如果有部分失敗，顯示提示
-                showError('部分成員添加失敗', `${errors.length} 位成員無法加入團隊`)
-              }
-            } else {
-              // API 失敗，回滾 memberCount
-              console.error('批量添加成員失敗:', batchResult.error)
-              const team = teamStore.teams.find(t => t.id === newTeamId)
-              if (team) {
-                team.memberCount = 0
-              }
-            }
-          } catch (memberError) {
-            // 發生異常，回滾 memberCount
-            console.error('批量添加成員到團隊失敗:', memberError)
-            const team = teamStore.teams.find(t => t.id === newTeamId)
-            if (team) {
-              team.memberCount = 0
-            }
-          }
-        }
-
-        frontendLogger.debug(' 團隊創建完成，成員已正確寫入 agent_teams 表')
-      } else {
-        showError('新增團隊失敗', '團隊創建失敗，請重試')
+      // 团队创建时已预生成 QR 码，触发 Store 预载（不阻塞卡片显示）
+      if (response.data.qrCode) {
+        void qrCodeStore.loadQRCode(newTeamId, true)
       }
     } catch (error) {
       console.error('新增團隊失敗:', error)
       showError('新增團隊失敗', error instanceof Error ? error.message : '請稍後重試')
+      return
+    } finally {
+      addTeamLoading.value = false
     }
+
+    closeAddTeamModal()
+    showSuccess('新增團隊成功', selectedMemberIds.length > 0
+      ? `已建立團隊 ${teamName}，正在加入 ${selectedMemberIds.length} 位成員`
+      : `已建立團隊 ${teamName}`)
+
+    if (selectedMemberIds.length > 0) {
+      await joinNewTeam(newTeamId, teamName, selectedMemberIds)
+    }
+  }
+
+  /** 樂觀顯示成員歸屬，失敗的成員再移除 */
+  async function joinNewTeam(teamId: number, teamName: string, memberIds: string[]) {
+    for (const memberId of memberIds) {
+      const member = teamStore.members.find(m => m.id === memberId)
+      if (member) {
+        member.teams = [...(member.teams ?? []), {
+          teamId,
+          teamName,
+          roleInTeam: 'member',
+          isPrimary: !member.teams?.length,
+          joinedAt: nowISO()
+        }]
+      }
+    }
+
+    let failedIds = memberIds
+    try {
+      const result = await teamApi.batchAddMembersToTeam(teamId, memberIds, 'member')
+      if (result.success && result.data) {
+        failedIds = result.data.errors.map(e => e.agentId)
+      } else {
+        console.error('批量添加成員失敗:', result.error)
+      }
+    } catch (error) {
+      console.error('批量添加成員到團隊失敗:', error)
+    }
+
+    if (failedIds.length === 0) {
+      return
+    }
+
+    const names = failedIds.map(id => {
+      const member = teamStore.members.find(m => m.id === id)
+      if (member?.teams) {
+        member.teams = member.teams.filter(t => t.teamId !== teamId)
+      }
+      return member?.name || member?.loginId || id
+    })
+
+    const team = teamStore.teams.find(t => t.id === teamId)
+    if (team && team.memberCount === memberIds.length) {
+      team.memberCount = memberIds.length - failedIds.length
+    }
+
+    showError(
+      failedIds.length === memberIds.length ? '成員加入失敗' : '部分成員添加失敗',
+      `團隊已建立，但以下成員未能加入：${names.join('、')}`
+    )
   }
 
   // ==================== Edit Team Modal ====================
@@ -564,23 +560,30 @@ export function useTeamOperations(): UseTeamOperationsReturn {
     const originalStatus = teamObj.isActive
     const newStatus = !originalStatus
 
+    if (togglingTeamIds.has(team.id)) {
+      return
+    }
+    togglingTeamIds.add(team.id)
+
     // 乐观更新
     teamObj.isActive = newStatus
+    // By id: a silent reload replaces the team objects while the request is in flight
+    const revert = () => teamStore.updateTeamLocal(team.id, { isActive: originalStatus })
 
     try {
       const response = await teamApi.updateTeam(team.id, { isActive: newStatus })
       if (response.success) {
         showSuccess('團隊狀態更新成功', `已${newStatus ? '啟用' : '停用'}團隊`)
       } else {
-        // 恢复原状态
-        teamObj.isActive = originalStatus
+        revert()
         showError('更新團隊狀態失敗', response.error || '請稍後重試')
       }
     } catch (error) {
       console.error('更新團隊狀態失敗:', error)
-      // 恢复原状态
-      teamObj.isActive = originalStatus
+      revert()
       showError('更新團隊狀態失敗', '請稍後重試')
+    } finally {
+      togglingTeamIds.delete(team.id)
     }
   }
 
@@ -588,6 +591,10 @@ export function useTeamOperations(): UseTeamOperationsReturn {
    * 移除团队（带确认弹窗）
    */
   async function removeTeam(team: Team) {
+    if (deletingTeamIds.has(team.id)) {
+      return
+    }
+
     // 顯示確認彈窗
     const confirmed = await showDanger(
       '確認刪除團隊',
@@ -602,6 +609,7 @@ export function useTeamOperations(): UseTeamOperationsReturn {
       return
     }
 
+    deletingTeamIds.add(team.id)
     try {
       const response = await teamApi.deleteTeam(team.id)
       if (!response.success) {
@@ -614,9 +622,13 @@ export function useTeamOperations(): UseTeamOperationsReturn {
         teamStore.teams.splice(index, 1)
       }
       showSuccess('移除團隊成功', `已成功移除團隊 ${team.name}`)
+      // 成員的團隊標籤由後端決定
+      void teamStore.loadMembers({ silent: true })
     } catch (error) {
       console.error('移除團隊失敗:', error)
       showError('移除團隊失敗', '請稍後重試')
+    } finally {
+      deletingTeamIds.delete(team.id)
     }
   }
 
@@ -626,7 +638,7 @@ export function useTeamOperations(): UseTeamOperationsReturn {
   async function handleMemberUpdated() {
     frontendLogger.debug(' 團隊成員已更新，重新載入團隊數據...')
     try {
-      await teamStore.loadTeams()
+      await teamStore.loadTeams({ silent: true })
       frontendLogger.debug(' 團隊數據重新載入完成')
     } catch (error) {
       console.error(' 重新載入團隊數據失敗:', error)

@@ -115,7 +115,6 @@
               :conversation="conversation"
               @assigned="handleAssigned"
               @unassigned="handleUnassigned"
-              @error="handleAssignError"
             />
           </div>
         </Teleport>
@@ -508,11 +507,6 @@ const handleAssigned = (conversation: Conversation, assignedTo: string) => {
 const handleUnassigned = (conversation: Conversation) => {
   frontendLogger.debug('Conversation unassigned:', conversation.id)
   showAssignPanel.value = false
-}
-
-const handleAssignError = (message: string) => {
-  console.error('Assignment error:', message)
-  showError('指派失敗', message)
 }
 
 // 點擊外部關閉指派面板

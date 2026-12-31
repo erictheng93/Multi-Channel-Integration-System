@@ -101,6 +101,7 @@
       <button
         type="button"
         class="btn btn-secondary"
+        :disabled="loading"
         @click="handleClose"
       >
         取消

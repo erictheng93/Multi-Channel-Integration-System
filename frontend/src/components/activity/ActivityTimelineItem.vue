@@ -122,7 +122,7 @@
       :open="modalOpen"
       :activity="activity"
       :mid-changes="conflictMidChanges"
-      :loading="restoring"
+      :loading="restoring || retryPending"
       :error="restoreError"
       @confirm="(payload) => onConfirmRestore(payload)"
       @cancel="closeRestoreModal"
@@ -141,6 +141,7 @@ import type { MidChange, RestoreState } from './types'
 import { getActionIconStyle, formatActivityDetails, getActivityDescription, getRoleLabel, getActorName, isSystemActor } from './utils'
 import ActivityDetailPanel from './ActivityDetailPanel.vue'
 import RestoreConfirmModal from './RestoreConfirmModal.vue'
+import { useToast } from '@/composables/useToast'
 
 const props = defineProps<{
   activity: ActivityLog
@@ -154,6 +155,8 @@ const detailsExpanded = ref(false)
 const modalOpen = ref(false)
 const conflictMidChanges = ref<MidChange[] | null>(null)
 const restoreError = ref<string | null>(null)
+const retryPending = ref(false)
+const { showError } = useToast()
 const nowMs = ref(Date.now())
 let nowInterval: ReturnType<typeof setInterval> | null = null
 
@@ -245,6 +248,7 @@ function closeRestoreModal() {
 const MAX_IN_PROGRESS_RETRIES = 3
 
 async function onConfirmRestore(payload: { force: boolean }, retries = 0) {
+  retryPending.value = false
   const outcome = await attemptRestore(props.activity.id, payload.force)
 
   if (outcome.kind === 'success') {
@@ -255,10 +259,12 @@ async function onConfirmRestore(payload: { force: boolean }, retries = 0) {
 
   if (outcome.kind === 'conflict') {
     conflictMidChanges.value = outcome.midChanges
+    if (!modalOpen.value) {showError('還原失敗', '這筆資料在原始操作後已有變更，請重新開啟確認。')}
     return
   }
 
   if (outcome.kind === 'in-progress' && retries < MAX_IN_PROGRESS_RETRIES) {
+    retryPending.value = true
     window.setTimeout(() => {
       onConfirmRestore(payload, retries + 1)
     }, outcome.retryAfterMs)
@@ -266,6 +272,7 @@ async function onConfirmRestore(payload: { force: boolean }, retries = 0) {
   }
 
   restoreError.value = restoreFailureMessage(outcome)
+  if (!modalOpen.value) {showError('還原失敗', restoreError.value)}
 }
 
 const fullTime = computed(() => new Date(props.activity.createdAt).toLocaleString('zh-TW'))

@@ -229,19 +229,23 @@ const onWideChange = (event: { matches: boolean }) => {
 }
 const panelVisible = computed(() => isWide.value && !!conversationsTag.value)
 
-// Keep the panel's tag in sync with the loaded list: select the first used
-// tag by default, and drop a tag that no longer exists.
+// The sheet never shows on wide screens, so its flag must not count as an open modal
+watch(showConversationsModal, (open) => {
+  if (open && isWide.value) { showConversationsModal.value = false }
+})
+
+// Keep the panel's tag in sync with the loaded list (mutated in place, hence deep):
+// select the first used tag by default, and drop a tag that no longer exists.
 watch(allTags, (list) => {
-  if (!isWide.value) { return }
   const current = conversationsTag.value
   if (current) {
-    const fresh = list.find((tag) => tag.id === current.id)
-    if (!fresh) { conversationsTag.value = null }
+    conversationsTag.value = list.find((tag) => tag.id === current.id) ?? null
     return
   }
+  if (!isWide.value) { return }
   const first = list.find((tag) => (tag.conversationCount || 0) > 0) ?? list[0]
   if (first) { conversationsTag.value = first }
-}, { immediate: true })
+}, { deep: true, immediate: true })
 
 // ==================== Methods ====================
 

@@ -263,6 +263,7 @@ export function useMemberOperations(): UseMemberOperationsReturn {
    * 提交新增成员
    */
   async function submitAddMember() {
+    if (addMemberLoading.value) {return}
     addMemberLoading.value = true
     try {
       // 使用 email 作为 loginId
@@ -272,6 +273,8 @@ export function useMemberOperations(): UseMemberOperationsReturn {
       }
 
       await teamStore.addMember(memberData)
+      // The server creates the membership with the account
+      if (memberData.group) {teamStore.shiftMemberCount(Number(memberData.group), 1)}
 
       showSuccess('新增成員成功', '已成功新增系統人員')
       closeAddMemberModal()
@@ -347,14 +350,15 @@ export function useMemberOperations(): UseMemberOperationsReturn {
    * 提交密码重置
    */
   async function submitPasswordReset() {
-    if (!isPasswordFormValid.value || !passwordResetMember.value) {
+    const target = passwordResetMember.value
+    if (!isPasswordFormValid.value || !target || passwordResetLoading.value) {
       return
     }
 
     passwordResetLoading.value = true
     try {
       await teamStore.resetPasswordWithPolicy(
-        passwordResetMember.value.id,
+        target.id,
         {
           newPassword: passwordResetForm.newPassword,
           policy: 'changeable' // 默认使用 changeable 政策
@@ -363,14 +367,15 @@ export function useMemberOperations(): UseMemberOperationsReturn {
 
       showSuccess(
         '密碼設定成功',
-        `成功為 ${passwordResetMember.value.name || passwordResetMember.value.loginId} 設定新密碼`,
+        `成功為 ${target.name || target.loginId} 設定新密碼`,
         {
           duration: 5000,
           actionText: '確定'
         }
       )
 
-      closePasswordResetModal()
+      // The user may have closed it and opened another member's meanwhile
+      if (passwordResetMember.value?.id === target.id) {closePasswordResetModal()}
     } catch (error) {
       console.error('設定密碼失敗:', error)
       showError('設定密碼失敗', '請檢查網路連線或稍後重試')
@@ -397,10 +402,14 @@ export function useMemberOperations(): UseMemberOperationsReturn {
     }
   }
 
+  const togglingMemberIds = new Set<string>()
+
   /**
    * 切换成员状态
    */
   async function toggleMemberStatus(member: TeamMember) {
+    if (togglingMemberIds.has(member.id)) {return}
+    togglingMemberIds.add(member.id)
     const newStatus = member.status === 'active' ? 'inactive' : 'active'
     try {
       await teamStore.updateMemberStatus(member.id, newStatus)
@@ -411,6 +420,8 @@ export function useMemberOperations(): UseMemberOperationsReturn {
     } catch (error) {
       console.error('更新狀態失敗:', error)
       showError('更新狀態失敗', '請稍後重試')
+    } finally {
+      togglingMemberIds.delete(member.id)
     }
   }
 
@@ -521,10 +532,16 @@ export function useMemberOperations(): UseMemberOperationsReturn {
       // 執行批量刪除
       const result = await teamStore.bulkDeleteMembers(idsToDelete)
 
-      showSuccess(
-        '成功刪除成員',
-        `已刪除 ${result.deletedCount} 位成員`
-      )
+      if (result.deletedCount > 0) {
+        showSuccess('成功刪除成員', `已刪除 ${result.deletedCount} 位成員`)
+      }
+      if (result.failed?.length) {
+        const details = result.failed.map(({ memberId, error }) => {
+          const member = selectedMembers.find(m => m.id === memberId)
+          return `${member?.name || member?.loginId || memberId}: ${error}`
+        })
+        showError(`${result.failed.length} 位成員未刪除`, details.join('\n'))
+      }
     } catch (error) {
       console.error('批量刪除失敗:', error)
       const errorMessage = error instanceof Error

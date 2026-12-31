@@ -337,7 +337,7 @@
     <!-- Dialog Footer -->
     <template #footer>
       <button
-        v-if="currentStep > 1"
+        v-if="currentStep > 1 && !isSaved"
         class="btn btn-secondary"
         :disabled="isSubmitting || isVerifying"
         @click="previousStep"
@@ -364,7 +364,7 @@
       </button>
 
       <button
-        v-if="currentStep === 3 && !isShopeeStep"
+        v-if="currentStep === 3 && !isShopeeStep && !isSaved"
         class="btn btn-primary"
         :disabled="isSubmitting || isVerifying"
         @click="handleSubmit"
@@ -378,14 +378,14 @@
         :disabled="isSubmitting || isVerifying"
         @click="handleClose"
       >
-        取消
+        {{ isSaved ? '關閉' : '取消' }}
       </button>
     </template>
   </Modal>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onUnmounted } from 'vue'
 import Modal from '@/components/ui/Modal.vue'
 import { channelsApi } from '@/api/channels'
 import { startShopeeAuthorization } from '@/composables/useShopeeChannel'
@@ -402,6 +402,7 @@ interface Emits {
   (_e: 'update:show', _value: boolean): void
   (_e: 'close'): void
   (_e: 'success', _channel: ChannelIntegration): void
+  (_e: 'verified', _channelId: number): void
 }
 
 const props = defineProps<Props>()
@@ -416,6 +417,11 @@ const verificationStatus = ref<{ type: 'success' | 'error' | 'warning', message:
 const webhookUrl = ref('')
 const isCopied = ref(false)
 const createdChannel = ref<ChannelIntegration | null>(null)
+const isSaved = ref(false)
+// Bumped on reset so a late verify result does not land in the next form
+let formSession = 0
+let closeTimer: ReturnType<typeof setTimeout> | undefined
+onUnmounted(() => clearTimeout(closeTimer))
 
 // Form Data
 const formData = ref<{
@@ -627,12 +633,9 @@ const handleSubmit = async () => {
         details: webhookUrl.value ? '請將 Webhook URL 設定到通訊平台中以接收訊息' : ''
       }
 
-      // Auto-verify after 2 seconds
-      setTimeout(() => {
-        verifyChannel()
-      }, 2000)
-
+      isSaved.value = true
       emit('success', response.data)
+      void verifyChannel()
     } else {
       throw new Error(isEditMode.value ? '頻道更新失敗' : '頻道建立失敗')
     }
@@ -653,41 +656,43 @@ const handleSubmit = async () => {
 const verifyChannel = async () => {
   if (!createdChannel.value) {return}
 
+  const { id } = createdChannel.value
+  const session = formSession
   isVerifying.value = true
+  let result: NonNullable<typeof verificationStatus.value>
 
   try {
-    const response = await channelsApi.verify(createdChannel.value.id)
-
-    if (response.verified) {
-      verificationStatus.value = {
-        type: 'success',
-        message: '頻道驗證成功！',
-        details: '您的頻道已成功連接並可以開始接收訊息'
-      }
-    } else {
-      verificationStatus.value = {
-        type: 'warning',
-        message: '頻道驗證失敗',
-        details: response.message || '請檢查 API 憑證是否正確'
-      }
-    }
+    const response = await channelsApi.verify(id)
+    result = response.verified
+      ? { type: 'success', message: '頻道驗證成功！', details: '您的頻道已成功連接並可以開始接收訊息' }
+      : { type: 'warning', message: '頻道驗證失敗', details: response.message || '請檢查 API 憑證是否正確' }
   } catch (error: unknown) {
-    verificationStatus.value = {
-      type: 'error',
-      message: '驗證時發生錯誤',
-      details: error instanceof Error ? error.message : '未知錯誤'
-    }
-  } finally {
-    isVerifying.value = false
+    result = { type: 'error', message: '驗證時發生錯誤', details: error instanceof Error ? error.message : '未知錯誤' }
   }
+
+  if (result.type === 'success') { emit('verified', id) }
+  if (session !== formSession || !props.show) {
+    if (result.type !== 'success') { toast.error(result.message, result.details) }
+    return
+  }
+
+  isVerifying.value = false
+  verificationStatus.value = result
+  // A failure stays open until the user has read it and closes it
+  if (result.type === 'success') { closeTimer = setTimeout(handleClose, 3000) }
 }
 
 const handleClose = () => {
+  clearTimeout(closeTimer)
   emit('close')
   emit('update:show', false)
 }
 
 const resetForm = () => {
+  formSession++
+  clearTimeout(closeTimer)
+  isVerifying.value = false
+  isSaved.value = false
   currentStep.value = 1
   formData.value = { platform: null, description: '' }
   shopeeTeamId.value = 0
@@ -741,6 +746,7 @@ const loadChannelForEdit = (channel: ChannelIntegration) => {
 // Watch for dialog visibility changes
 watch(() => props.show, (newValue) => {
   if (!newValue) {
+    clearTimeout(closeTimer)
     // Reset form when dialog closes
     setTimeout(resetForm, 300) // Delay to allow closing animation
   } else if (props.channel) {

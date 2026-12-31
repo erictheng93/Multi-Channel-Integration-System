@@ -250,7 +250,7 @@
                   v-else
                   class="ui-pill"
                   :class="channel.isVerified ? 'ui-pill-green' : 'ui-pill-orange'"
-                >{{ channel.isVerified ? '已驗證' : '未驗證' }}</span>
+                >{{ busy.get(channel.id) === 'verify' ? '驗證中...' : busy.get(channel.id) === 'delete' ? '刪除中...' : channel.isVerified ? '已驗證' : '未驗證' }}</span>
               </div>
               <span class="chkind">{{ isUnnamed(channel) ? '尚未命名' : PLATFORM_KIND[channel.platform] }}</span>
             </div>
@@ -271,6 +271,7 @@
                   role="switch"
                   :aria-checked="channel.isActive"
                   :aria-label="channel.isActive ? '停用頻道' : '啟用頻道'"
+                  :disabled="busy.has(channel.id)"
                   @click.stop="toggleChannelStatus(channel)"
                 />
                 <span>{{ channel.isActive ? '啟用中' : '已停用' }}</span>
@@ -327,6 +328,7 @@
                     </button>
                     <button
                       role="menuitem"
+                      :disabled="busy.has(channel.id)"
                       @click="verifyChannel(channel)"
                     >
                       驗證配置
@@ -348,6 +350,7 @@
                   <button
                     role="menuitem"
                     class="danger"
+                    :disabled="busy.has(channel.id)"
                     @click="deleteChannel(channel)"
                   >
                     刪除頻道
@@ -441,9 +444,10 @@
             <button
               type="button"
               class="btn btn-secondary btn-sm"
+              :disabled="busy.has(channel.id)"
               @click="verifyChannel(channel)"
             >
-              重新驗證
+              {{ busy.get(channel.id) === 'verify' ? '驗證中...' : '重新驗證' }}
             </button>
           </div>
 
@@ -496,6 +500,7 @@
         @update:show="showConfigDialog = $event"
         @close="closeConfigDialog"
         @success="handleChannelCreated"
+        @verified="markVerified"
       />
 
       <ChannelDetailsModal
@@ -529,6 +534,7 @@ import type { ChannelIntegration, ChannelPlatform } from '@/api/channels'
 
 const {
   activeDropdown,
+  busy,
   channels,
   closeConfigDialog,
   copyWebhookUrl,
@@ -542,6 +548,7 @@ const {
   handleChannelCreated,
   isLoading,
   loadFailed,
+  markVerified,
   openAddChannelDialog,
   refreshChannels,
   selectedChannel,

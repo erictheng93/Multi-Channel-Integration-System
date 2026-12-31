@@ -116,11 +116,6 @@
         {{ isGenerating ? '產生中...' : '產生報表' }}
       </button>
     </UiActionBar>
-
-    <ReportSuccessToast
-      :visible="showSuccess"
-      @close="showSuccess = false"
-    />
   </div>
 </template>
 
@@ -137,7 +132,7 @@ import ReportCoverage from './ReportCoverage.vue';
 import ReportTypeSelector from './ReportTypeSelector.vue';
 import ReportParameterForm from './ReportParameterForm.vue';
 import ReportPreviewPanel from './ReportPreviewPanel.vue';
-import ReportSuccessToast from './ReportSuccessToast.vue';
+import { useToast } from '@/composables/useToast';
 import type {
   ReportType,
   ReportTimeRange,
@@ -161,6 +156,7 @@ const emit = defineEmits<{
 }>();
 
 const router = useRouter();
+const { showSuccess, showError } = useToast();
 const authStore = useAuthStore();
 const isAdmin = computed(() => authStore.currentAgent?.role === 'admin');
 
@@ -197,7 +193,6 @@ const formData = reactive<ReportFormState>({
 
 const isGenerating = ref(false);
 const currentStep = ref('');
-const showSuccess = ref(false);
 const errors = reactive<Record<string, string>>({});
 const recentReports = ref<ReportBase[]>([]);
 
@@ -363,36 +358,20 @@ const generateReport = async () => {
 
     const report = await ReportsAPI.generateReport(reportParams);
 
-    // Complete progress
-
-    // Show success toast
-    showSuccess.value = true;
-    setTimeout(() => {
-      showSuccess.value = false;
-    }, 5000);
+    showSuccess('報表生成成功');
 
     // Emit event
     emit('report-generated', report.id);
     emit('view-report', report.id);
 
-    // Reload recent reports
-    await loadRecentReports();
     await router.push(`/reports/${report.id}`);
 
   } catch (error) {
     console.error('報表生成失敗:', error);
-    currentStep.value = error instanceof Error && error.message ? `報表生成失敗：${error.message}` : '報表生成失敗';
-
-    // Clean up progress
-    setTimeout(() => {
-      isGenerating.value = false;
-      currentStep.value = '';
-    }, 2000);
+    showError('報表生成失敗', error instanceof Error ? error.message : undefined);
   } finally {
-    setTimeout(() => {
-      isGenerating.value = false;
-      currentStep.value = '';
-    }, 1500);
+    isGenerating.value = false;
+    currentStep.value = '';
   }
 };
 

@@ -25,11 +25,10 @@
           </span>
           <button
             class="btn btn-sm btn-danger"
-            :disabled="bulkRemoveLoading"
             @click="handleBulkRemove"
           >
             <TrashIcon />
-            {{ bulkRemoveLoading ? '移除中...' : '移除選取' }}
+            移除選取
           </button>
         </template>
 
@@ -75,7 +74,7 @@
     <MemberGrid
       v-else
       :members="members"
-      :removing-member-id="removingMemberId"
+      :removing-member-id="null"
       :is-selection-mode="isSelectionMode"
       :selected-member-ids="selectedMemberIds"
       @remove-member="handleRemoveMember"
@@ -94,16 +93,15 @@
  * Features:
  * - Member list display with loading/empty states
  * - Add member action
- * - Remove member with optimistic updates
+ * - Remove confirmation (the parent owns the request and the optimistic update)
  * -  Bulk selection mode
  * -  Bulk remove with confirmation
  * - Confirmation dialog integration
  * - Toast notifications
  *
  * Responsibilities:
- * - State management (loading, removing, selection)
- * - Member removal with confirmation
- * - Optimistic UI updates with rollback
+ * - Selection state
+ * - Removal confirmation
  * - Event coordination
  */
 
@@ -115,7 +113,6 @@ import SquareIcon from '@/components/icons/SquareIcon.vue'
 import TrashIcon from '@/components/icons/TrashIcon.vue'
 import { useConfirmDialog } from '@/composables/useConfirmDialog'
 import { useToast } from '@/composables/useToast'
-import { teamApi } from '@/api/team'
 import type { TeamMember } from '@/types'
 
 interface Team {
@@ -138,33 +135,25 @@ interface Emits {
   /** Emitted when add member button is clicked */
   (_e: 'add-member'): void
 
-  /** Emitted when a member is successfully removed */
-  (_e: 'member-removed'): void
+  /** Emitted when removal of one member is confirmed */
+  (_e: 'remove-member', _member: TeamMember): void
+
+  /** Emitted when removal of the selected members is confirmed */
+  (_e: 'bulk-remove', _members: TeamMember[]): void
 }
 
 const props = defineProps<Props>()
 const emit = defineEmits<Emits>()
 
 const { showDanger } = useConfirmDialog()
-const { showSuccess, showError } = useToast()
-
-const removingMemberId = ref<string | null>(null)
-const localMembers = ref<TeamMember[]>([...props.members])
+const { showError } = useToast()
 
 // Selection Mode State
 const isSelectionMode = ref(false)
 const selectedMemberIds = ref<Set<string>>(new Set())
-const bulkRemoveLoading = ref(false)
-
-// Sync localMembers with props.members
-// This allows us to do optimistic updates while maintaining props reactivity
-const syncMembers = () => {
-  localMembers.value = [...props.members]
-}
 
 // Watch for props.members changes and reset selection
 watch(() => props.members, () => {
-  syncMembers()
   // Clear selections when members change (e.g., after removal)
   if (isSelectionMode.value) {
     // Keep only selected IDs that still exist in members
@@ -239,83 +228,19 @@ const handleBulkRemove = async () => {
     return
   }
 
-  bulkRemoveLoading.value = true
-
-  try {
-    const response = await teamApi.bulkRemoveMembersFromTeam(props.team.id, selectedIds)
-
-    if (response.success && response.data) {
-      const { removedCount, failed } = response.data
-
-      if (removedCount > 0) {
-        showSuccess(`成功移除 ${removedCount} 位成員`)
-        // Exit selection mode and notify parent
-        isSelectionMode.value = false
-        selectedMemberIds.value = new Set()
-        emit('member-removed')
-      }
-
-      if (failed && failed.length > 0) {
-        const failedNames = failed.map(f => f.agentId).join(', ')
-        showError(`部分成員移除失敗: ${failedNames}`)
-      }
-    } else {
-      showError(response.error || '批量移除成員失敗')
-    }
-  } catch (error) {
-    console.error('批量移除成員失敗:', error)
-    showError('批量移除成員時發生錯誤')
-  } finally {
-    bulkRemoveLoading.value = false
-  }
+  isSelectionMode.value = false
+  selectedMemberIds.value = new Set()
+  emit('bulk-remove', selectedMembers)
 }
 
-/**
- * Handle member removal with confirmation
- * Uses optimistic update pattern:
- * 1. Show confirmation dialog
- * 2. Optimistically remove from UI
- * 3. Call API
- * 4. If API fails, rollback and show error
- */
 const handleRemoveMember = async (member: TeamMember) => {
-  try {
-    const confirmed = await showDanger(
-      '確定要移除此成員？',
-      `將 ${member.name || member.loginId} 從 ${props.team.name} 移除`
-    )
+  const confirmed = await showDanger(
+    '確定要移除此成員？',
+    `將 ${member.name || member.loginId} 從 ${props.team.name} 移除`
+  )
 
-    if (!confirmed) {
-      return
-    }
-
-    removingMemberId.value = member.id
-
-    // Save original list for rollback
-    const originalMembers = [...localMembers.value]
-
-    // Optimistic update: remove from local list immediately
-    localMembers.value = localMembers.value.filter(m => m.id !== member.id)
-
-    // Call API
-    const response = await teamApi.removeMemberFromTeam(props.team.id, member.id)
-
-    if (response.success) {
-      showSuccess('成員移除成功')
-      // Notify parent to refresh data
-      emit('member-removed')
-    } else {
-      // API failed: rollback to original list
-      localMembers.value = originalMembers
-      showError(response.error || '移除成員失敗')
-    }
-  } catch (error) {
-    console.error('移除成員失敗:', error)
-    showError('移除成員時發生錯誤')
-    // Sync with props to ensure consistency
-    syncMembers()
-  } finally {
-    removingMemberId.value = null
+  if (confirmed) {
+    emit('remove-member', member)
   }
 }
 </script>

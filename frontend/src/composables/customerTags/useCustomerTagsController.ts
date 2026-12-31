@@ -109,6 +109,19 @@ export function useCustomerTagsController() {
       // Cancel delete callback
       showDeleteModal.value = false
       deletingTag.value = null
+    },
+    (editing, input) => {
+      // Give the typed input back, without covering whatever is open now
+      const busy = [showCreateModal, showEditModal, showDeleteModal, showBulkDeleteModal,
+        showStatsModal, showConversationsModal].some(flag => flag.value)
+      if (busy) {return}
+      editingTag.value = editing
+      formData.value = input
+      if (editing) {
+        showEditModal.value = true
+      } else {
+        showCreateModal.value = true
+      }
     }
   )
 

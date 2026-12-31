@@ -96,6 +96,9 @@ describe('useTeamOperations', () => {
       teams: [],
       members: [...mockMembers],
       loadTeams: vi.fn(),
+      loadMembers: vi.fn(),
+      updateTeamLocal: vi.fn((id: number, data: Partial<Team>) =>
+        Object.assign(mockTeamStore.teams.find((t: Team) => t.id === id), data)),
       updateMember: vi.fn()
     }
 
@@ -539,6 +542,21 @@ describe('useTeamOperations', () => {
       )
     })
 
+    it('should ignore a second click, and roll back the team object that replaced the clicked one', async () => {
+      let answer!: (_r: unknown) => void
+      mockTeamApi.updateTeam.mockReturnValueOnce(new Promise(resolve => { answer = resolve }))
+
+      const first = operations.toggleTeamStatus(mockTeam)
+      await operations.toggleTeamStatus(mockTeam)
+      expect(mockTeamApi.updateTeam).toHaveBeenCalledTimes(1)
+
+      mockTeamStore.teams = [{ ...mockTeamStore.teams[0] }]
+      expect(mockTeamStore.teams[0].isActive).toBe(false)
+      answer({ success: false })
+      await first
+      expect(mockTeamStore.teams[0].isActive).toBe(true)
+    })
+
     it('should rollback status on exception', async () => {
       mockTeamApi.updateTeam.mockRejectedValue(new Error('Network error'))
 
@@ -607,7 +625,7 @@ describe('useTeamOperations', () => {
 
       await operations.handleMemberUpdated()
 
-      expect(mockTeamStore.loadTeams).toHaveBeenCalled()
+      expect(mockTeamStore.loadTeams).toHaveBeenCalledWith({ silent: true })
     })
 
     it('should handle reload teams error', async () => {

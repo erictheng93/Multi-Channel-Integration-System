@@ -4,7 +4,7 @@
       <div
         v-if="open"
         class="restore-modal__backdrop"
-        @click.self="emit('cancel')"
+        @click.self="loading || emit('cancel')"
       >
         <section
           class="restore-modal__panel"
