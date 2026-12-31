@@ -107,12 +107,29 @@ describe('ActivityLog restore refresh integration', () => {
     const wrapper = mountView()
     await flushPromises()
 
+    vi.useFakeTimers()
     await wrapper.find('.timeline-stub').trigger('click')
-    await flushPromises()
+    await vi.advanceTimersByTimeAsync(500)
 
     expect(activitiesApi.list).toHaveBeenLastCalledWith(
       expect.objectContaining({ page: 2, pageSize: 50 }),
     )
+  })
+
+  it('reloads once behind the rendered timeline', async () => {
+    const ws = useWebSocketStore()
+    const subscribeSpy = vi.spyOn(ws, 'subscribe')
+    const wrapper = mountView()
+    await flushPromises()
+    vi.mocked(activitiesApi.list).mockClear().mockReturnValue(new Promise(() => {}))
+
+    vi.useFakeTimers()
+    await wrapper.find('.timeline-stub').trigger('click')
+    subscribeSpy.mock.calls[0]?.[1]({ type: 'resource.restored' })
+    await vi.advanceTimersByTimeAsync(500)
+
+    expect(activitiesApi.list).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('.timeline-stub').exists()).toBe(true)
   })
 
   it.each([
@@ -139,8 +156,9 @@ describe('ActivityLog restore refresh integration', () => {
     expect(subscribeSpy).toHaveBeenCalledWith('activity', expect.any(Function))
     const handler = subscribeSpy.mock.calls[0]?.[1]
 
+    vi.useFakeTimers()
     handler?.({ type: 'resource.restored' })
-    await flushPromises()
+    await vi.advanceTimersByTimeAsync(500)
 
     expect(activitiesApi.list).toHaveBeenLastCalledWith(
       expect.objectContaining({ page: 2, pageSize: 50 }),

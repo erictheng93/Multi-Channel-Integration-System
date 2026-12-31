@@ -30,6 +30,7 @@
           :sort-order="sortOrder"
           :total="pagination.total"
           :can-export-all="isAdmin"
+          :exporting="exporting"
           :get-report-type-label="getReportTypeLabel"
           :get-type-badge-class="getTypeBadgeClass"
           :get-report-type-icon="getReportTypeIcon"
@@ -47,7 +48,7 @@
           @create-report="handleCreateReport"
           @update:view-mode="viewMode = $event"
           @update:sort-order="sortOrder = $event"
-          @export-all="exportAllReports"
+          @export-all="handleExportAll"
         >
           <template #toolbar>
             <FiltersSection
@@ -111,6 +112,7 @@
       :message="`確定要刪除「${reportToDelete?.title}」嗎？此操作無法復原。`"
       confirm-text="刪除"
       confirm-class="danger"
+      :loading="deleting"
       @confirm="confirmDelete"
       @cancel="showDeleteDialog = false"
     />
@@ -122,6 +124,7 @@ import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useReportDashboard } from '@/composables/useReportDashboard'
 import { useAuthStore } from '@/stores/auth'
+import { useToast } from '@/composables/useToast'
 import type { ReportBase, ReportType, ReportStatus } from '@/types/reports'
 import type { PopularType } from './dashboard/PopularTypesWidget.vue'
 
@@ -171,6 +174,7 @@ const {
   downloadReport,
   deleteReport,
   exportAllReports,
+  exporting,
 
   // Helper Methods (所有组件需要的辅助方法)
   getReportTypeIcon: _getReportTypeIcon,
@@ -213,6 +217,8 @@ const getStatusIcon = (status: string): string => {
 
 const showDeleteDialog = ref(false)
 const reportToDelete = ref<ReportBase | null>(null)
+const deleting = ref(false)
+const { showSuccess, showError, showWarning } = useToast()
 
 // ========================================
 // Computed Properties for Widgets
@@ -279,13 +285,31 @@ function handleDeleteReport(report: ReportBase) {
 }
 
 async function confirmDelete() {
-  if (!reportToDelete.value) {return}
+  if (!reportToDelete.value || deleting.value) {return}
 
+  deleting.value = true
   const success = await deleteReport(reportToDelete.value.id)
+  deleting.value = false
+  showDeleteDialog.value = false
+  reportToDelete.value = null
 
   if (success) {
-    showDeleteDialog.value = false
-    reportToDelete.value = null
+    showSuccess('報表已刪除')
+  } else {
+    showError('刪除報表失敗', '請稍後再試')
+  }
+}
+
+async function handleExportAll() {
+  const result = await exportAllReports()
+  if (!result) {return}
+
+  if (result.total === 0) {
+    showWarning('沒有可匯出的報表', '目前頁面沒有已完成的報表')
+  } else if (result.failed.length > 0) {
+    showError(`${result.failed.length} 份報表下載失敗`, result.failed.join('、'))
+  } else {
+    showSuccess('匯出完成', `已下載 ${result.total} 份報表`)
   }
 }
 

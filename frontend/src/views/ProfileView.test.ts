@@ -84,6 +84,24 @@ describe('ProfileView', () => {
     expect(mockShowError).not.toHaveBeenCalled()
     expect(authStore.currentAgent?.displayName).toBe('Olivia QA')
   })
+  it('shows the new name before the reply and restores it on refusal, keeping the input', async () => {
+    const authStore = useAuthStore()
+    authStore.currentAgent = { id: 'a', email: 'a@b.c', displayName: '舊名', name: '舊名', role: 'agent' } as unknown as NonNullable<typeof authStore.currentAgent>
+    let settle!: (_value: unknown) => void
+    mockPut.mockReturnValue(new Promise(resolve => { settle = resolve }))
+    const wrapper = mount(ProfileView)
+    await flushPromises()
+
+    await wrapper.get('#display-name').setValue('新名')
+    await wrapper.get('form').trigger('submit')
+    expect(authStore.currentAgent?.displayName).toBe('新名')
+
+    settle({ success: false, error: 'no' })
+    await flushPromises()
+    expect(authStore.currentAgent?.displayName).toBe('舊名')
+    expect(wrapper.get<HTMLInputElement>('#display-name').element.value).toBe('新名')
+    expect(mockShowError).toHaveBeenCalledTimes(1)
+  })
   it('draws one role ladder per team with the held role marked', async () => {
     const authStore = useAuthStore()
     authStore.currentAgent = {

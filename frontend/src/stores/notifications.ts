@@ -107,6 +107,35 @@ export const useNotificationsStore = defineStore('notifications', () => {
 
   // ==================== Actions ====================
 
+  // ==================== Optimistic write bookkeeping ====================
+  const pendingDeletes = new Set<string>()
+  const pendingReads = new Set<string>()
+  // Bumped when the server replaces stats: its numbers must not be "undone" afterwards
+  let statsVersion = 0
+
+  const countsInBadge = (n: Notification) => !isInformationalNotificationType(n.type)
+  // The list and the recent list hold separate copies of the same notification
+  const copiesOf = (id: string) =>
+    [notifications.value, recentNotifications.value].flatMap(list => list.filter(n => n.id === id))
+  const withoutPendingDeletes = (items: Notification[]) => items.filter(n => !pendingDeletes.has(n.id))
+
+  const shiftStats = (n: Notification, total: number, unread: number) => {
+    const current = stats.value
+    if (!current) {return}
+    const bump = <K extends string>(groups: Record<K, { total: number; unread: number }>, key: K) => {
+      const group = groups?.[key]
+      return group ? { ...groups, [key]: { total: group.total + total, unread: group.unread + unread } } : groups
+    }
+    stats.value = {
+      ...current,
+      total: current.total + total,
+      unread: current.unread + unread,
+      badgeUnread: current.badgeUnread + (countsInBadge(n) ? unread : 0),
+      byType: bump(current.byType, n.type),
+      byPriority: bump(current.byPriority, n.priority)
+    }
+  }
+
   // 獲取通知列表
   const fetchNotifications = async (newFilters?: NotificationListParams, page = 1, append = false) => {
     if (newFilters) {
@@ -129,7 +158,7 @@ export const useNotificationsStore = defineStore('notifications', () => {
       })
 
       if (response.success && response.data) {
-        const data = response.data
+        const data = { ...response.data, items: withoutPendingDeletes(response.data.items) }
 
         if (append) {
           const existingIds = new Set(notifications.value.map(n => n.id))
@@ -181,7 +210,7 @@ export const useNotificationsStore = defineStore('notifications', () => {
     try {
       const response = await notificationApi.getRecent(limit)
       if (response.success && response.data) {
-        recentNotifications.value = response.data.notifications
+        recentNotifications.value = withoutPendingDeletes(response.data.notifications)
         frontendLogger.debug(`[NotificationsStore] Loaded ${response.data.count} recent notifications`)
       }
     } catch (err) {
@@ -206,6 +235,7 @@ export const useNotificationsStore = defineStore('notifications', () => {
     try {
       const response = await notificationApi.getStats()
       if (response.success && response.data) {
+        statsVersion++
         stats.value = response.data
         // Badge counts skip informational types; stats.unread stays the real total
         unreadCount.value = response.data.badgeUnread ?? response.data.unread
@@ -216,76 +246,97 @@ export const useNotificationsStore = defineStore('notifications', () => {
   }
 
   // 標記為已讀
-  const markAsRead = async (id: string) => {
+  // Resolves null when the same write is already in flight, so callers report nothing twice
+  const markAsRead = async (id: string): Promise<boolean | null> => {
+    if (pendingReads.has(id)) {return null}
+    pendingReads.add(id)
+
     // 樂觀更新
-    const notification = notifications.value.find(n => n.id === id)
-    if (notification && !notification.isRead) {
-      notification.isRead = true
-      notification.readAt = nowISO()
-      if (!isInformationalNotificationType(notification.type)) {
-        unreadCount.value = Math.max(0, unreadCount.value - 1)
-      }
+    const readAt = nowISO()
+    const unreadCopies = copiesOf(id).filter(n => !n.isRead)
+    const target = unreadCopies[0]
+    const version = statsVersion
+    unreadCopies.forEach(n => Object.assign(n, { isRead: true, readAt }))
+    if (target) {
+      if (countsInBadge(target)) {unreadCount.value = Math.max(0, unreadCount.value - 1)}
+      shiftStats(target, 0, -1)
+    }
+
+    const rollback = () => {
+      const ours = copiesOf(id).filter(n => n.isRead && n.readAt === readAt)
+      ours.forEach(n => Object.assign(n, { isRead: false, readAt: undefined }))
+      // A deleted-in-the-meantime notification has no unread count to give back
+      if (!target || ours.length === 0) {return}
+      if (countsInBadge(target)) {unreadCount.value++}
+      if (version === statsVersion) {shiftStats(target, 0, 1)}
     }
 
     try {
       const response = await notificationApi.markAsRead(id)
       if (!response.success) {
-        // 回滾
-        if (notification) {
-          notification.isRead = false
-          notification.readAt = undefined
-          if (!isInformationalNotificationType(notification.type)) {
-            unreadCount.value++
-          }
-        }
+        rollback()
         handleError(response.error, '標記已讀失敗')
         return false
       }
       frontendLogger.debug(`[NotificationsStore] Marked notification ${id} as read`)
       return true
     } catch (err) {
-      // 回滾
-      if (notification) {
-        notification.isRead = false
-        notification.readAt = undefined
-        if (!isInformationalNotificationType(notification.type)) {
-          unreadCount.value++
-        }
-      }
+      rollback()
       handleError(err, '標記已讀失敗')
       return false
+    } finally {
+      pendingReads.delete(id)
     }
   }
 
   // 批量標記為已讀
   const markAllAsRead = async (type?: NotificationType) => {
-    const previousUnreadCount = unreadCount.value
-    const previousNotifications = notifications.value.map(n => ({ ...n }))
-    const previousStats = stats.value
+    const readAt = nowISO()
+    const changed = [...notifications.value, ...recentNotifications.value]
+      .filter(n => !n.isRead && (!type || n.type === type))
+    changed.forEach(n => Object.assign(n, { isRead: true, readAt }))
+    const changedIds = new Set(changed.map(n => n.id))
 
     // 樂觀更新
-    if (!type && stats.value) {
-      stats.value = { ...stats.value, unread: 0, badgeUnread: 0 }
+    const version = statsVersion
+    const before = type ? null : stats.value
+    if (before) {
+      const clear = <K extends string>(groups: Record<K, { total: number; unread: number }>) =>
+        groups && Object.fromEntries(Object.entries<{ total: number; unread: number }>(groups)
+          .map(([key, group]) => [key, { ...group, unread: 0 }])) as Record<K, { total: number; unread: number }>
+      stats.value = { ...before, unread: 0, badgeUnread: 0, byType: clear(before.byType), byPriority: clear(before.byPriority) }
     }
-    notifications.value.forEach(n => {
-      if (!type || n.type === type) {
-        if (!n.isRead) {
-          n.isRead = true
-          n.readAt = nowISO()
-        }
+    const badgeDelta = type
+      ? Math.min(unreadCount.value, new Set(changed.filter(countsInBadge).map(n => n.id)).size)
+      : unreadCount.value
+    unreadCount.value -= badgeDelta
+
+    const rollback = () => {
+      for (const id of changedIds) {
+        copiesOf(id)
+          .filter(n => n.isRead && n.readAt === readAt)
+          .forEach(n => Object.assign(n, { isRead: false, readAt: undefined }))
       }
-    })
-    unreadCount.value = type
-      ? notifications.value.filter(n => !n.isRead && !isInformationalNotificationType(n.type)).length
-      : 0
+      // Added back, not overwritten: notifications that arrived meanwhile stay counted
+      unreadCount.value += badgeDelta
+      const current = stats.value
+      if (!before || !current || version !== statsVersion) {return}
+      const restore = <K extends string>(now: Record<K, { total: number; unread: number }>, old: Record<K, { total: number; unread: number }>) =>
+        now && Object.fromEntries(Object.entries<{ total: number; unread: number }>(now)
+          .map(([key, group]) => [key, { ...group, unread: group.unread + (old[key as K]?.unread ?? 0) }])) as Record<K, { total: number; unread: number }>
+      stats.value = {
+        ...current,
+        unread: current.unread + before.unread,
+        badgeUnread: current.badgeUnread + before.badgeUnread,
+        byType: restore(current.byType, before.byType),
+        byPriority: restore(current.byPriority, before.byPriority)
+      }
+    }
 
     try {
       const response = await notificationApi.markAllAsRead(type)
       if (!response.success) {
-        // 回滾
-        notifications.value = previousNotifications
-        unreadCount.value = previousUnreadCount
-        stats.value = previousStats
+        rollback()
         handleError(response.error, '批量標記已讀失敗')
         return false
       }
@@ -294,53 +345,65 @@ export const useNotificationsStore = defineStore('notifications', () => {
       frontendLogger.debug(`[NotificationsStore] Marked ${response.data?.updated || 'all'} notifications as read`)
       return true
     } catch (err) {
-      // 回滾
-      notifications.value = previousNotifications
-      unreadCount.value = previousUnreadCount
-      stats.value = previousStats
+      rollback()
       handleError(err, '批量標記已讀失敗')
       return false
     }
   }
 
   // 刪除通知
-  const deleteNotification = async (id: string) => {
+  const deleteNotification = async (id: string): Promise<boolean | null> => {
+    if (pendingDeletes.has(id)) {return null}
     const index = notifications.value.findIndex(n => n.id === id)
-    const notification = notifications.value[index]
-
-    if (index === -1) {return false}
+    const recentIndex = recentNotifications.value.findIndex(n => n.id === id)
+    const listed = notifications.value[index]
+    const recent = recentNotifications.value[recentIndex]
+    // The dropdown can show a notification that is only in the recent list
+    const notification = listed ?? recent
+    if (!notification) {return null}
+    pendingDeletes.add(id)
 
     // 樂觀更新
-    notifications.value.splice(index, 1)
-    if (notification && !notification.isRead && !isInformationalNotificationType(notification.type)) {
+    const wasUnread = !notification.isRead
+    const version = statsVersion
+    if (listed) {
+      notifications.value.splice(index, 1)
+      pagination.value.total = Math.max(0, pagination.value.total - 1)
+    }
+    if (recent) {recentNotifications.value.splice(recentIndex, 1)}
+    if (wasUnread && countsInBadge(notification)) {
       unreadCount.value = Math.max(0, unreadCount.value - 1)
+    }
+    shiftStats(notification, -1, wasUnread ? -1 : 0)
+
+    const rollback = () => {
+      const putBack = (list: Notification[], item: Notification, at: number) => {
+        if (!list.some(n => n.id === id)) {list.splice(at, 0, item)}
+      }
+      if (listed) {
+        putBack(notifications.value, listed, index)
+        pagination.value.total++
+      }
+      if (recent) {putBack(recentNotifications.value, recent, recentIndex)}
+      if (wasUnread && countsInBadge(notification)) {unreadCount.value++}
+      if (version === statsVersion) {shiftStats(notification, 1, wasUnread ? 1 : 0)}
     }
 
     try {
       const response = await notificationApi.delete(id)
       if (!response.success) {
-        // 回滾
-        if (notification) {
-          notifications.value.splice(index, 0, notification)
-          if (!notification.isRead && !isInformationalNotificationType(notification.type)) {
-            unreadCount.value++
-          }
-        }
+        rollback()
         handleError(response.error, '刪除通知失敗')
         return false
       }
       frontendLogger.debug(`[NotificationsStore] Deleted notification ${id}`)
       return true
     } catch (err) {
-      // 回滾
-      if (notification) {
-        notifications.value.splice(index, 0, notification)
-        if (!notification.isRead && !isInformationalNotificationType(notification.type)) {
-          unreadCount.value++
-        }
-      }
+      rollback()
       handleError(err, '刪除通知失敗')
       return false
+    } finally {
+      pendingDeletes.delete(id)
     }
   }
 

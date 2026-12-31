@@ -75,7 +75,7 @@ export const useBroadcastsStore = defineStore('broadcasts', () => {
         // The earlier request reached the server after all: report its outcome, send nothing.
         if (existing.status !== 'draft') {
           unsent = null
-          await refreshAfterSend(existing.id)
+          void refreshAfterSend(existing.id)
           return existing
         }
       } else {
@@ -91,13 +91,13 @@ export const useBroadcastsStore = defineStore('broadcasts', () => {
       const stats = await sendBroadcast(id)
       lastSendStats.value = stats
       unsent = null
-      await refreshAfterSend(id)
+      void refreshAfterSend(id)
       return stats
     } catch (err) {
       let message = err instanceof Error ? err.message : '群發送出失敗'
       if (unsent) {
         message += '。群發已建立，內容不變時再按一次會發送同一則，不會重複建立；請先至發送紀錄確認狀態。'
-        await fetchBroadcasts().catch(() => undefined)
+        await fetchBroadcasts(undefined, true).catch(() => undefined)
       }
       error.value = message
       throw err
@@ -108,12 +108,18 @@ export const useBroadcastsStore = defineStore('broadcasts', () => {
 
   // The send already happened: a failing reload must not turn it into a send failure.
   async function refreshAfterSend(id: string) {
-    await Promise.allSettled([fetchBroadcast(id), fetchBroadcasts()])
+    const detail = getBroadcast(id).then((record) => {
+      // The user may have opened another broadcast while this was loading
+      if (selectedBroadcast.value?.id === id) {selectedBroadcast.value = record}
+    })
+    await Promise.allSettled([detail, fetchBroadcasts(undefined, true)])
   }
 
-  async function fetchBroadcasts(params?: { page?: number; pageSize?: number }) {
-    loading.value = true
-    error.value = null
+  async function fetchBroadcasts(params?: { page?: number; pageSize?: number }, silent = false) {
+    if (!silent) {
+      loading.value = true
+      error.value = null
+    }
     try {
       const result = await listBroadcasts(params)
       broadcasts.value = result.items
@@ -125,10 +131,10 @@ export const useBroadcastsStore = defineStore('broadcasts', () => {
       }
       return result
     } catch (err) {
-      error.value = err instanceof Error ? err.message : '無法取得群發列表'
+      if (!silent) {error.value = err instanceof Error ? err.message : '無法取得群發列表'}
       throw err
     } finally {
-      loading.value = false
+      if (!silent) {loading.value = false}
     }
   }
 

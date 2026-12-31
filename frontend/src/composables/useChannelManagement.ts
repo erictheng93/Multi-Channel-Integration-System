@@ -4,10 +4,14 @@ import { channelsApi, parseConfig, parseStats, parseWebhookConfig } from '@/api/
 import type { ChannelIntegration, ChannelPlatform } from '@/api/channels'
 import { ROLES } from '@/constants/roles'
 import { useAuthStore } from '@/stores/auth'
+import { useToast } from '@/composables/useToast'
+import { useConfirmDialog } from '@/composables/useConfirmDialog'
 
 export function useChannelManagement() {
   const authStore = useAuthStore()
   const router = useRouter()
+  const { showSuccess, showError, showInfo } = useToast()
+  const { showDanger } = useConfirmDialog()
 
   const channels = ref<ChannelIntegration[]>([])
   const isLoading = ref(false)
@@ -17,6 +21,10 @@ export function useChannelManagement() {
   const showDetailsModal = ref(false)
   const selectedChannel = ref<ChannelIntegration | undefined>(undefined)
   const activeDropdown = ref<number | null>(null)
+  // One pending write per channel
+  const busy = ref(new Map<number, 'toggle' | 'verify' | 'delete'>())
+  const findChannel = (id: number) => channels.value.find(ch => ch.id === id)
+  const errorText = (error: unknown) => (error instanceof Error ? error.message : '未知錯誤')
 
   const filteredChannels = computed(() => {
     if (selectedPlatform.value === null) {
@@ -108,11 +116,19 @@ export function useChannelManagement() {
     selectedChannel.value = undefined
   }
 
+  // Also called after an edit, so an existing card is replaced; the dialog closes itself
   const handleChannelCreated = (channel: ChannelIntegration) => {
-    channels.value.unshift(channel)
-    setTimeout(() => {
-      closeConfigDialog()
-    }, 2000)
+    const index = channels.value.findIndex(ch => ch.id === channel.id)
+    if (index === -1) {
+      channels.value.unshift(channel)
+    } else {
+      channels.value[index] = { ...channels.value[index], ...channel }
+    }
+  }
+
+  const markVerified = (channelId: number) => {
+    const channel = findChannel(channelId)
+    if (channel) { channel.isVerified = true }
   }
 
   const toggleDropdown = (channelId: number) => {
@@ -126,32 +142,43 @@ export function useChannelManagement() {
   }
 
   const toggleChannelStatus = async (channel: ChannelIntegration) => {
+    const { id } = channel
+    if (busy.value.has(id)) { return }
+    busy.value.set(id, 'toggle')
     // Optimistic: flip now, roll back if the server refuses
     const next = !channel.isActive
     channel.isActive = next
     try {
-      const response = await channelsApi.update(channel.id, { isActive: next })
+      const response = await channelsApi.update(id, { isActive: next })
       if (!response.success) { throw new Error(response.error) }
+      showSuccess(next ? '頻道已啟用' : '頻道已停用')
     } catch (error) {
-      channel.isActive = !next
+      const current = findChannel(id)
+      if (current && current.isActive === next) { current.isActive = !next }
       console.error('Failed to toggle channel status:', error)
-      window.alert(`切換頻道狀態失敗：${error instanceof Error ? error.message : '未知錯誤'}`)
+      showError('切換頻道狀態失敗', errorText(error))
+    } finally {
+      busy.value.delete(id)
     }
   }
 
   const verifyChannel = async (channel: ChannelIntegration) => {
     activeDropdown.value = null
+    const { id } = channel
+    if (busy.value.has(id)) { return }
+    busy.value.set(id, 'verify')
     try {
-      const response = await channelsApi.verify(channel.id)
+      const response = await channelsApi.verify(id)
       if (response.verified) {
-        window.alert('頻道驗證成功！')
-        channel.isVerified = true
+        markVerified(id)
+        showSuccess('頻道驗證成功！')
       } else {
-        window.alert(`驗證失敗：${response.message}`)
+        showError('驗證失敗', response.message)
       }
     } catch (error: unknown) {
-      const errorMsg = error instanceof Error ? error.message : '未知錯誤'
-      window.alert(`驗證錯誤：${errorMsg}`)
+      showError('驗證錯誤', errorText(error))
+    } finally {
+      busy.value.delete(id)
     }
   }
 
@@ -160,10 +187,13 @@ export function useChannelManagement() {
     try {
       const response = await channelsApi.getStats(channel.id)
       if (response.success && response.data) {
-        window.alert(`統計資料：\n發送：${response.data.totalMessagesSent}\n接收：${response.data.totalMessagesReceived}`)
+        showInfo('統計資料', `發送：${response.data.totalMessagesSent}，接收：${response.data.totalMessagesReceived}`)
+      } else {
+        showError('載入統計失敗', response.error)
       }
     } catch (error) {
       console.error('Failed to load stats:', error)
+      showError('載入統計失敗', errorText(error))
     }
   }
 
@@ -175,32 +205,37 @@ export function useChannelManagement() {
 
   const deleteChannel = async (channel: ChannelIntegration) => {
     activeDropdown.value = null
-    if (!window.confirm(`確定要刪除頻道「${getPlatformName(channel.platform)}」嗎？`)) {
-      return
-    }
-
+    const { id } = channel
+    if (busy.value.has(id)) { return }
+    const confirmed = await showDanger('刪除頻道', `確定要刪除頻道「${getPlatformName(channel.platform)}」嗎？`, { confirmText: '刪除' })
+    if (!confirmed || busy.value.has(id)) { return }
+    busy.value.set(id, 'delete')
     try {
-      const response = await channelsApi.delete(channel.id)
+      const response = await channelsApi.delete(id)
       if (!response.success) { throw new Error(response.error) }
-      channels.value = channels.value.filter(ch => ch.id !== channel.id)
+      channels.value = channels.value.filter(ch => ch.id !== id)
+      showSuccess('頻道已刪除')
     } catch (error) {
       console.error('Failed to delete channel:', error)
-      window.alert('刪除失敗')
+      showError('刪除失敗', errorText(error))
+    } finally {
+      busy.value.delete(id)
     }
   }
 
   const copyWebhookUrl = async (channel: ChannelIntegration) => {
     const url = getWebhookUrl(channel)
     if (!url) {
-      window.alert('Webhook URL 不可用')
+      showError('Webhook URL 不可用')
       return
     }
 
     try {
       await navigator.clipboard.writeText(url)
-      window.alert('Webhook URL 已複製到剪貼簿')
+      showSuccess('Webhook URL 已複製到剪貼簿')
     } catch (error) {
       console.error('Failed to copy webhook URL:', error)
+      showError('複製失敗', errorText(error))
     }
   }
 
@@ -228,6 +263,7 @@ export function useChannelManagement() {
 
   return {
     activeDropdown,
+    busy,
     channels,
     closeConfigDialog,
     copyWebhookUrl,
@@ -245,6 +281,7 @@ export function useChannelManagement() {
     handleChannelCreated,
     isLoading,
     loadFailed,
+    markVerified,
     openAddChannelDialog,
     refreshChannels,
     selectedChannel,

@@ -139,6 +139,18 @@ describe('RestoreConfirmModal', () => {
     )
   })
 
+  it('ignores the backdrop while the restore is in flight', async () => {
+    const wrapper = mountModal({ open: true, activity: makeActivity(), midChanges: null, loading: true })
+    const backdrop = () => document.querySelector<HTMLElement>('.restore-modal__backdrop')!
+
+    backdrop().click()
+    expect(wrapper.emitted('cancel')).toBeUndefined()
+
+    await wrapper.setProps({ loading: false })
+    backdrop().click()
+    expect(wrapper.emitted('cancel')).toHaveLength(1)
+  })
+
   it('describes the operation and the conflicting fields in words', () => {
     mountModal({
       open: true,

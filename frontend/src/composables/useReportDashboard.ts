@@ -23,7 +23,6 @@ import { ref, reactive, computed, watch } from 'vue'
 import { taipeiDayEndIso, taipeiDayStartIso } from '@/utils/taipei-date'
 import ReportsAPI from '@/api/reports'
 import { useAuthStore } from '@/stores/auth'
-import { createLogger } from '@/utils/logger'
 import type {
   ReportBase,
   ReportListQuery,
@@ -32,8 +31,6 @@ import type {
   ReportFormat,
   ReportStatus
 } from '@/types/reports'
-
-const frontendLogger = createLogger('useReportDashboard')
 
 export interface UseReportDashboardOptions {
   /**
@@ -480,6 +477,7 @@ export function useReportDashboard(options: UseReportDashboardOptions = {}) {
         if (!deletedReport) {return false} // 類型守卫：確保 deletedReport 存在
 
         reports.value.splice(reportIndex, 1)
+        pagination.total = Math.max(0, pagination.total - 1)
 
         // 更新統計
         stats.totalReports--
@@ -501,32 +499,22 @@ export function useReportDashboard(options: UseReportDashboardOptions = {}) {
   }
 
   /**
-   * 批量导出报表
+   * 导出全部：后端批量接口只回传连结，不回传档案，因此逐一下载
    */
+  const exporting = ref(false)
+
   async function exportAllReports() {
+    if (exporting.value) {return null}
+    exporting.value = true
     try {
-      const batchOperation = {
-        reportIds: (reports.value || []).filter(r => r.status === 'completed').map(r => r.id),
-        action: 'export' as const,
-        options: {
-          format: 'csv' as ReportFormat,
-          mergeReports: true
-        }
+      const targets = reports.value.filter(canDownload)
+      const failed: string[] = []
+      for (const report of targets) {
+        if (!await downloadReport(report)) { failed.push(report.title) }
       }
-
-      const result = await ReportsAPI.batchOperation(batchOperation)
-
-      if (result.success) {
-        // 處理批量匯出成功
-        frontendLogger.debug('批量匯出成功:', result)
-        return true
-      }
-
-      return false
-    } catch (err) {
-      console.error('批量匯出失敗:', err)
-      error.value = '批量匯出失敗'
-      return false
+      return { total: targets.length, failed }
+    } finally {
+      exporting.value = false
     }
   }
 
@@ -777,6 +765,7 @@ export function useReportDashboard(options: UseReportDashboardOptions = {}) {
     downloadReport,
     deleteReport,
     exportAllReports,
+    exporting,
 
     // Helper Methods
     getReportTypeIcon,

@@ -304,9 +304,16 @@ const getDaysFromDateRange = (): number => {
 }
 
 // --- Data Loading ---
-const loadActivities = async (page = 1) => {
-  loading.value = true
-  error.value = null
+let loadSeq = 0
+let refreshTimer: ReturnType<typeof setTimeout> | undefined
+
+// silent: keeps the rendered timeline and leaves it alone if the reload fails
+const loadActivities = async (page = 1, silent = false) => {
+  const seq = silent ? loadSeq : ++loadSeq
+  if (!silent) {
+    loading.value = true
+    error.value = null
+  }
 
   try {
     const dateFilters = getDateFilters()
@@ -329,6 +336,7 @@ const loadActivities = async (page = 1) => {
         total: number
         totalPages: number
       }
+      if (seq !== loadSeq) { return }
       activities.value = responseData.items || []
       pagination.value = {
         page: responseData.page || 1,
@@ -341,12 +349,19 @@ const loadActivities = async (page = 1) => {
     }
   } catch (err) {
     console.error('Failed to load activities:', err)
+    if (silent) { return }
     error.value = err instanceof Error ? err.message : 'Failed to load activities'
     activities.value = []
     pagination.value = { page: 1, pageSize: 50, total: 0, totalPages: 0 }
   } finally {
-    loading.value = false
+    if (!silent) { loading.value = false }
   }
+}
+
+// A restore reports twice (the timeline's event and the socket's): one reload for both
+const refreshSilently = () => {
+  clearTimeout(refreshTimer)
+  refreshTimer = setTimeout(() => loadActivities(pagination.value.page, true), 500)
 }
 
 const loadUsers = async () => {
@@ -413,13 +428,13 @@ const loadPage = (page: number) => {
   loadActivities(page)
 }
 
-const onActivityRestored = async (_restoredId: number) => {
-  await loadActivities(pagination.value.page)
+const onActivityRestored = (_restoredId: number) => {
+  refreshSilently()
 }
 
 const onActivitySocketMessage = (message: WebSocketMessage) => {
   if (message.type === 'resource.restored') {
-    loadActivities(pagination.value.page)
+    refreshSilently()
   }
 }
 
@@ -483,6 +498,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  clearTimeout(refreshTimer)
   if (activitySubscriptionId.value) {
     wsStore.unsubscribe(activitySubscriptionId.value)
   }

@@ -7,7 +7,10 @@ import { useAuthStore } from '@/stores/auth'
 const h = vi.hoisted(() => ({ status: vi.fn(), list: vi.fn(), authUrl: vi.fn(), success: vi.fn(), error: vi.fn(), replace: vi.fn(), query: {} as Record<string, string> }))
 
 vi.mock('@/api/channels', async (orig) => ({ ...(await orig<object>()), channelsApi: { list: h.list }, getShopeeAuthorizeUrl: h.authUrl, getRuntimeIntegrationStatus: h.status }))
-vi.mock('@/composables/useToast', () => ({ default: { success: h.success, error: h.error } }))
+vi.mock('@/composables/useToast', () => ({
+  default: { success: h.success, error: h.error },
+  useToast: () => ({ showSuccess: h.success, showError: h.error })
+}))
 vi.mock('vue-router', () => ({ useRoute: () => ({ query: h.query }), useRouter: () => ({ push: vi.fn(), replace: h.replace }) }))
 
 const shop = (authStatus: string) => ({
