@@ -172,23 +172,14 @@ describe('createAssignmentActions', () => {
       expect(deps.handleError).toHaveBeenCalled()
     })
 
-    it('uses fallback fetch when API returns no data', async () => {
-      const conv = makeConversation({ id: 'conv-1', status: 'active' })
-      const fetchedConv = makeConversation({ id: 'conv-1', status: 'assigned', assignedTeamId: 5 })
+    it('keeps the optimistic state without refetching when the response has no data', async () => {
+      mockAssignConversation.mockResolvedValue({ success: true })
+      const deps = makeDeps({ conversations: ref([makeConversation()]) })
 
-      mockAssignConversation.mockResolvedValue({ success: true }) // no data
-      mockGetConversation.mockResolvedValue({ success: true, data: fetchedConv })
+      expect(await createAssignmentActions(deps).assignConversationToTeam('conv-1', 5)).toBe(true)
 
-      const deps = makeDeps({
-        conversations: ref([conv])
-      })
-      const actions = createAssignmentActions(deps)
-
-      const result = await actions.assignConversationToTeam('conv-1', 5)
-
-      expect(result).toBe(true)
-      expect(mockGetConversation).toHaveBeenCalledWith('conv-1')
-      expect(deps.conversations.value[0].assignedTeamId).toBe(5)
+      expect(mockGetConversation).not.toHaveBeenCalled()
+      expect(deps.conversations.value[0]?.assignedTeamId).toBe(5)
     })
 
     it('handles conversation not in list (no snapshot)', async () => {
@@ -351,6 +342,83 @@ describe('createAssignmentActions', () => {
       await actions.transferConversationToTeam('conv-1', 1, 2)
 
       expect(deps.currentConversation.value?.assignedTeamId).toBe(1)
+    })
+  })
+
+  describe('optimistic merge and rollback', () => {
+    const team = { id: 3, name: 'Team 3', description: null }
+
+    it('keeps the preview and unread count when merging the response', async () => {
+      const row = makeConversation({ unreadCount: 4, lastMessageContent: 'hi', assignedTeamId: 3, assignedTeam: team } as Partial<Conversation>)
+      mockUnassignConversation.mockResolvedValue({ success: true, data: { id: 'conv-1', status: 'active', assignedTeamId: null, updatedAt: 2000 } })
+      const deps = makeDeps({ conversations: ref([row]), currentConversation: ref({ ...row }) })
+
+      await createAssignmentActions(deps).unassignConversation('conv-1')
+
+      for (const target of [deps.conversations.value[0], deps.currentConversation.value]) {
+        expect(target).toMatchObject({ unreadCount: 4, lastMessageContent: 'hi', updatedAt: 2000 })
+        expect(target?.assignedTeamId).toBeUndefined()
+        expect(target?.assignedTeam).toBeUndefined()
+      }
+    })
+
+    it('guesses the server status before the response, and keeps closed closed', async () => {
+      mockTransferConversation.mockReturnValue(new Promise(() => undefined))
+      mockUnassignConversation.mockReturnValue(new Promise(() => undefined))
+      const deps = makeDeps({
+        conversations: ref([
+          makeConversation({ status: 'assigned', assignedTeamId: 1 }),
+          makeConversation({ id: 'conv-2', status: 'closed', assignedTeamId: 1 })
+        ])
+      })
+      const actions = createAssignmentActions(deps)
+
+      void actions.transferConversationToTeam('conv-1', 1, 2)
+      void actions.unassignConversation('conv-2')
+
+      expect(deps.conversations.value.map(c => c.status)).toEqual(['active', 'closed'])
+    })
+
+    it('rolls back a deep-linked conversation without touching newer unread', async () => {
+      const deps = makeDeps({ currentConversation: ref(makeConversation()) })
+      mockAssignConversation.mockImplementation(async () => {
+        deps.currentConversation.value!.unreadCount = 2
+        throw new Error('network')
+      })
+
+      await createAssignmentActions(deps).assignConversationToTeam('conv-1', 5)
+
+      expect(deps.currentConversation.value).toMatchObject({ status: 'active', unreadCount: 2 })
+      expect(deps.currentConversation.value?.assignedTeamId).toBeUndefined()
+    })
+
+    it('does not roll back over a newer assignment', async () => {
+      const deps = makeDeps({ conversations: ref([makeConversation()]) })
+      mockAssignConversation.mockImplementation(async () => {
+        deps.conversations.value[0] = { ...deps.conversations.value[0]!, assignedTeamId: 9 }
+        return { success: false }
+      })
+
+      await createAssignmentActions(deps).assignConversationToTeam('conv-1', 5)
+
+      expect(deps.conversations.value[0]?.assignedTeamId).toBe(9)
+    })
+
+    it('refuses a second request for the same conversation while one is in flight', async () => {
+      let finish: (_value: unknown) => void = () => undefined
+      mockAssignConversation.mockReturnValue(new Promise(resolve => { finish = resolve }))
+      const deps = makeDeps()
+      const actions = createAssignmentActions(deps)
+
+      const first = actions.assignConversationToTeam('conv-1', 5)
+      expect(actions.isAssignmentPending('conv-1')).toBe(true)
+      expect(await actions.assignConversationToTeam('conv-1', 6)).toBe(false)
+      finish({ success: true })
+      await first
+
+      expect(mockAssignConversation).toHaveBeenCalledTimes(1)
+      expect(actions.isAssignmentPending('conv-1')).toBe(false)
+      expect(deps.handleError).not.toHaveBeenCalled()
     })
   })
 })

@@ -475,6 +475,21 @@ describe('useConversationState', () => {
       expect(mockMarkAsRead).toHaveBeenCalledWith(conversationId)
     })
 
+    it('should load the history without waiting for the conversation or the read mark', async () => {
+      mockStoreState.currentConversation = createMockConversation({ unreadCount: 5 })
+      mockMarkAsRead.mockReturnValueOnce(new Promise(() => {}))
+      let conversationLoaded = () => {}
+      mockFetchConversation.mockReturnValueOnce(new Promise<void>(resolve => { conversationLoaded = resolve }))
+
+      const state = useConversationState(conversationId)
+      const loaded = state.loadConversation()
+      expect(mockHttpFetchMessages).toHaveBeenCalled()
+
+      conversationLoaded()
+      await loaded
+      expect(mockMarkAsRead).toHaveBeenCalledWith(conversationId)
+    })
+
     it('should not mark as read if unreadCount is 0', async () => {
       const conv = createMockConversation({ unreadCount: 0 })
       mockStoreState.currentConversation = conv

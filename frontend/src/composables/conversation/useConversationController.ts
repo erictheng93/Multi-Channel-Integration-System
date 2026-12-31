@@ -117,6 +117,7 @@ export function useConversationController(
 
       // 2. 加載對話和消息
       await state.loadConversation()
+      handlers.restoreUnsentMessages()
 
       frontendLogger.debug('[ConversationController] Conversation initialized successfully')
     } catch (error) {

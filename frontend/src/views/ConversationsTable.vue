@@ -453,12 +453,18 @@ watch(() => [effectiveScope.value, scopedConversations.value] as const, ([scope,
   const loaded = new Set(conversations.value.map(c => c.id))
   // 只算「仍在列表、但已不屬於本分頁」的列；換分頁 / 重新抓取造成的消失不會觸發
   if (!prev.some(c => !kept.has(c.id) && loaded.has(c.id))) { return }
+  scheduleRefill()
+})
+
+function scheduleRefill() {
   if (refillTimer) { clearTimeout(refillTimer) }
   refillTimer = setTimeout(() => {
     refillTimer = null
+    // The server still lists the rows until the bulk request is done
+    if (bulkBusy.value) { scheduleRefill(); return }
     conversationsStore.fetchConversations(apiFilters.value as ConversationFiltersType)
   }, 500)
-})
+}
 
 const displayedConversations = computed(() => {
   let result = scopedConversations.value
@@ -544,17 +550,20 @@ async function runBulk(closed: boolean) {
     }
   }
   bulkBusy.value = true
+  // Rows leave the tab at once, which prunes the selection
+  const submitted = Array.from(selectedIds.value)
   try {
-    const count = await conversationsStore.bulkSetConversationsClosed(
-      Array.from(selectedIds.value),
-      closed
-    )
+    const count = await conversationsStore.bulkSetConversationsClosed(submitted, closed)
     if (count === null) {
+      // The rows are back where they were: nothing to refill, and the selection returns with them
+      if (refillTimer) { clearTimeout(refillTimer); refillTimer = null }
+      if (selectionMode.value) { selectedIds.value = new Set([...selectedIds.value, ...submitted]) }
       showError(conversationsStore.error || (closed ? '批量結案失敗' : '批量重新開啟失敗'))
       return
     }
     showSuccess(closed ? `已結案 ${count} 筆對話` : `已重新開啟 ${count} 筆對話`)
     clearSelection()
+    void loadCounts()
   } finally {
     bulkBusy.value = false
   }

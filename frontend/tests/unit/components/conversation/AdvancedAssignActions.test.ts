@@ -44,8 +44,11 @@ const mockAssignConversationToTeam = vi.fn().mockResolvedValue(true)
 const mockTransferConversationToTeam = vi.fn().mockResolvedValue(true)
 const mockUnassignConversation = vi.fn().mockResolvedValue(true)
 
+const mockIsAssignmentPending = vi.fn().mockReturnValue(false)
+
 vi.mock('@/stores/conversations', () => ({
   useConversationsStore: () => ({
+    isAssignmentPending: mockIsAssignmentPending,
     assignConversationToTeam: mockAssignConversationToTeam,
     transferConversationToTeam: mockTransferConversationToTeam,
     unassignConversation: mockUnassignConversation
@@ -181,6 +184,7 @@ describe('AdvancedAssignActions.vue', () => {
     mockAssignConversationToTeam.mockResolvedValue(true)
     mockTransferConversationToTeam.mockResolvedValue(true)
     mockUnassignConversation.mockResolvedValue(true)
+    mockIsAssignmentPending.mockReturnValue(false)
     mockShowWarning.mockResolvedValue(true)
   })
 
@@ -553,7 +557,7 @@ describe('AdvancedAssignActions.vue', () => {
       expect(wrapper.find('.team-selector-panel').exists()).toBe(false)
     })
 
-    it('emits error event when server rejects assignment', async () => {
+    it('shows one error toast when server rejects assignment', async () => {
       mockAssignConversationToTeam.mockResolvedValue(false)
 
       const wrapper = createWrapper()
@@ -565,11 +569,11 @@ describe('AdvancedAssignActions.vue', () => {
       await flushPromises()
 
       expect(mockShowError).toHaveBeenCalled()
-      const emittedErrors = wrapper.emitted('error')
-      expect(emittedErrors).toBeTruthy()
+      expect(mockShowError).toHaveBeenCalledTimes(1)
+      expect(mockShowSuccess).not.toHaveBeenCalled()
     })
 
-    it('emits error event when assignment throws exception', async () => {
+    it('shows one error toast when assignment throws exception', async () => {
       mockAssignConversationToTeam.mockRejectedValue(new Error('Network error'))
 
       const wrapper = createWrapper()
@@ -581,8 +585,8 @@ describe('AdvancedAssignActions.vue', () => {
       await flushPromises()
 
       expect(mockShowError).toHaveBeenCalled()
-      const emittedErrors = wrapper.emitted('error')
-      expect(emittedErrors).toBeTruthy()
+      expect(mockShowError).toHaveBeenCalledTimes(1)
+      expect(mockShowSuccess).not.toHaveBeenCalled()
     })
 
     it('does not call assign API when selectedTeam is cleared before confirm', async () => {
@@ -759,7 +763,7 @@ describe('AdvancedAssignActions.vue', () => {
       expect(mockUnassignConversation).toHaveBeenCalledWith('conv-1', '管理員手動取消指派')
     })
 
-    it('emits unassigned event optimistically with pending status', async () => {
+    it('emits unassigned event optimistically with active status', async () => {
       const conversation = createMockConversation({
         assignedTeamId: 1,
         assignedTeam: { id: 1, name: 'Support Team', description: null }
@@ -772,7 +776,7 @@ describe('AdvancedAssignActions.vue', () => {
       const emitted = wrapper.emitted('unassigned')
       expect(emitted).toBeTruthy()
       expect(emitted![0][0]).toMatchObject({
-        status: 'pending',
+        status: 'active',
         assignedTeamId: undefined,
         assignedTeam: undefined
       })
@@ -791,7 +795,7 @@ describe('AdvancedAssignActions.vue', () => {
       expect(mockShowSuccess).toHaveBeenCalledWith('取消指派成功', expect.any(String))
     })
 
-    it('emits error event when server rejects unassign', async () => {
+    it('shows one error toast when server rejects unassign', async () => {
       mockUnassignConversation.mockResolvedValue(false)
 
       const conversation = createMockConversation({
@@ -803,11 +807,11 @@ describe('AdvancedAssignActions.vue', () => {
       await wrapper.find('.assign-btn.danger').trigger('click')
       await flushPromises()
 
-      expect(mockShowError).toHaveBeenCalled()
-      expect(wrapper.emitted('error')).toBeTruthy()
+      expect(mockShowError).toHaveBeenCalledTimes(1)
+      expect(mockShowSuccess).not.toHaveBeenCalled()
     })
 
-    it('emits error event when unassign throws exception', async () => {
+    it('shows one error toast when unassign throws exception', async () => {
       mockUnassignConversation.mockRejectedValue(new Error('Server down'))
 
       const conversation = createMockConversation({
@@ -819,8 +823,8 @@ describe('AdvancedAssignActions.vue', () => {
       await wrapper.find('.assign-btn.danger').trigger('click')
       await flushPromises()
 
-      expect(mockShowError).toHaveBeenCalled()
-      expect(wrapper.emitted('error')).toBeTruthy()
+      expect(mockShowError).toHaveBeenCalledTimes(1)
+      expect(mockShowSuccess).not.toHaveBeenCalled()
     })
   })
 
@@ -828,24 +832,30 @@ describe('AdvancedAssignActions.vue', () => {
   // Loading / Disabled States
   // ================================================================
   describe('Loading and disabled states', () => {
-    it('disables assign button while isAssigning is true', async () => {
-      // Make assignment never resolve to keep isAssigning true
-      mockAssignConversationToTeam.mockImplementation(() => new Promise(() => {}))
+    it('disables assign button while a request for this conversation is pending', () => {
+      mockIsAssignmentPending.mockReturnValue(true)
+
+      const assignBtn = createWrapper().find('.assign-btn.primary')
+
+      expect(assignBtn.attributes('disabled')).toBeDefined()
+      expect(mockIsAssignmentPending).toHaveBeenCalledWith('conv-1')
+    })
+
+    it('closes the panel at once but toasts success only after the server answers', async () => {
+      let resolveAssign: (_val: boolean) => void = () => undefined
+      mockAssignConversationToTeam.mockImplementation(() => new Promise<boolean>(r => { resolveAssign = r }))
 
       const wrapper = createWrapper()
       await wrapper.find('.assign-btn.primary').trigger('click')
       await flushPromises()
       await wrapper.findAll('.team-card')[0].trigger('click')
-      await nextTick()
       await wrapper.find('.confirm-btn.confirm').trigger('click')
-      await nextTick()
 
-      // The panel closes optimistically, but assign button should be disabled
-      // Re-open to check
-      // Actually the button shows "指派中..." when isAssigning is true
-      const assignBtn = wrapper.find('.assign-btn.primary')
-      expect(assignBtn.exists()).toBe(true)
-      expect(assignBtn.attributes('disabled')).toBeDefined()
+      expect(wrapper.find('.team-selector-panel').exists()).toBe(false)
+      expect(mockShowSuccess).not.toHaveBeenCalled()
+      resolveAssign(true)
+      await flushPromises()
+      expect(mockShowSuccess).toHaveBeenCalledTimes(1)
     })
 
     it('disables confirm button when no team is selected', async () => {

@@ -7,6 +7,7 @@ import { getApiUrl } from '@/config/runtime'
 import { createLogger } from '@/utils/logger'
 import { authenticatedFetch, buildAuthenticatedHeaders } from '@/api/authenticatedFetch'
 import { correlationIdOf, releaseBlobUrls } from '@/composables/conversation/messageMetadata'
+import { isUnsent } from '@/composables/conversation/unsentMessages'
 
 const frontendLogger = createLogger('useCustomerMessages')
 
@@ -532,9 +533,9 @@ export function useCustomerMessages(conversationId: string, options?: CustomerMe
     frontendLogger.debug('[useCustomerMessages] Added new message via WebSocket:', message.id)
   }
 
-  // The list goes with the view, and its bubbles' previews with it
+  // The list goes with the view, and its bubbles' previews with it, except those still to be sent
   if (getCurrentScope()) {
-    onScopeDispose(() => messages.value.forEach(releaseBlobUrls))
+    onScopeDispose(() => messages.value.filter(m => !isUnsent(m)).forEach(releaseBlobUrls))
   }
 
   return {

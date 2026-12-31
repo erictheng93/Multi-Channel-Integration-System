@@ -1,4 +1,4 @@
-import type { Ref } from 'vue'
+import { ref, type Ref } from 'vue'
 import type { Conversation } from '@/types'
 import { conversationApi } from '@/api/conversations'
 import { CONVERSATION_STATUS } from '@/constants/conversation-status'
@@ -15,98 +15,77 @@ export interface AssignmentActionsDeps {
 
 /**
  * Shared optimistic assignment pattern.
- * 1. Find conversation + save snapshot
- * 2. Apply optimistic update to both conversations[] and currentConversation
- * 3. Call API
- * 4. On success: merge API response (or fallback fetch)
- * 5. On failure: rollback snapshot + handleError
+ * Applies the guess to the list row and currentConversation, then merges only the fields the
+ * assignment decides; on failure undoes only what still holds the guess.
  */
 async function withOptimisticAssignment(
   deps: AssignmentActionsDeps,
   conversationId: string,
   optimisticUpdates: Partial<Conversation>,
   apiCall: () => Promise<{ success: boolean; data?: Conversation; error?: unknown }>,
-  errorMessage: string,
-  fallbackFetch?: () => Promise<{ success: boolean; data?: Conversation }>
+  errorMessage: string
 ): Promise<boolean> {
   const { conversations, currentConversation, error, handleError } = deps
 
-  // 1. Find + snapshot
-  const conversationIndex = conversations.value.findIndex(c => c.id === conversationId)
-  let originalConversation: Conversation | null = null
-
-  // 2. Optimistic update on list
-  if (conversationIndex !== -1) {
-    const current = conversations.value[conversationIndex]
-    if (current) {
-      originalConversation = JSON.parse(JSON.stringify(current)) as Conversation
-      conversations.value[conversationIndex] = {
-        ...current,
-        ...optimisticUpdates
-      } as Conversation
-      frontendLogger.debug(`[ConversationsStore] Optimistic update applied to list`)
+  // By id again after every await: the list reorders and is replaced while the request is in flight
+  const apply = (change: (_row: Conversation) => Conversation) => {
+    const index = conversations.value.findIndex(c => c.id === conversationId)
+    const row = conversations.value[index]
+    if (row) { conversations.value[index] = change(row) }
+    if (currentConversation.value?.id === conversationId) {
+      currentConversation.value = change(currentConversation.value)
     }
   }
 
-  // Optimistic update on currentConversation
-  if (currentConversation.value && currentConversation.value.id === conversationId) {
-    currentConversation.value = {
-      ...currentConversation.value,
-      ...optimisticUpdates
-    }
-    frontendLogger.debug(`[ConversationsStore] Optimistic update applied to currentConversation`)
-  }
+  // A deep-linked conversation is not in the list
+  const original = conversations.value.find(c => c.id === conversationId)
+    ?? (currentConversation.value?.id === conversationId ? currentConversation.value : undefined)
+  const previous = original ? { ...original } : undefined
 
+  // The server never reopens a closed conversation on assign / unassign / transfer
+  const guess = { ...optimisticUpdates }
+  if (previous?.status === 'closed') { delete guess.status }
+
+  apply(row => ({ ...row, ...guess }))
   error.value = null
 
-  // By id again after every await: the list reorders and is replaced while the request is in flight
-  const writeToList = (row: Conversation) => {
-    const index = conversations.value.findIndex(c => c.id === conversationId)
-    if (index !== -1) { conversations.value[index] = row }
+  const rollback = () => {
+    if (!previous) { return }
+    apply(row => {
+      // Someone else moved the assignment meanwhile: theirs is newer
+      if ((row.assignedTeamId ?? undefined) !== guess.assignedTeamId) { return row }
+      return {
+        ...row,
+        assignedTeamId: previous.assignedTeamId,
+        assignedTeam: previous.assignedTeam,
+        status: row.status === guess.status ? previous.status : row.status
+      }
+    })
   }
 
   try {
-    // 3. API call
     const response = await apiCall()
     if (response.success) {
-      frontendLogger.debug(`[ConversationsStore] Assignment API call succeeded`)
-
-      // 4. Merge API response
-      let updatedConv = response.data
-      if (!updatedConv && fallbackFetch) {
-        console.warn(`[ConversationsStore] API didn't return data, fetching conversation`)
-        const detailResponse = await fallbackFetch()
-        if (detailResponse.success && detailResponse.data) {
-          updatedConv = detailResponse.data
-        }
+      // The response has no preview or unread count, so never replace the row with it
+      const data = response.data
+      if (data) {
+        apply(row => ({
+          ...row,
+          status: data.status,
+          assignedTeamId: data.assignedTeamId ?? undefined,
+          assignedTeam: data.assignedTeam ?? undefined,
+          updatedAt: data.updatedAt
+        }))
       }
-
-      if (updatedConv) {
-        writeToList(updatedConv)
-        if (currentConversation.value && currentConversation.value.id === conversationId) {
-          currentConversation.value = updatedConv
-          frontendLogger.debug(`[ConversationsStore] Updated currentConversation`)
-        }
-      }
-
       return true
-    } else {
-      console.error(`[ConversationsStore] Assignment API call failed:`, response.error)
-      // 5. Rollback
-      if (originalConversation) { writeToList(originalConversation) }
-      if (currentConversation.value && currentConversation.value.id === conversationId && originalConversation) {
-        currentConversation.value = originalConversation
-      }
-      handleError(response.error, errorMessage)
-      return false
     }
+    console.error(`[ConversationsStore] Assignment API call failed:`, response.error)
+    rollback()
+    handleError(response.error, errorMessage)
+    return false
   } catch (err) {
     console.error(`[ConversationsStore] Assignment failed with exception:`, err)
-    // 5. Rollback
-    if (originalConversation) { writeToList(originalConversation) }
-    if (currentConversation.value && currentConversation.value.id === conversationId && originalConversation) {
-      currentConversation.value = originalConversation
-    }
+    rollback()
     handleError(err, errorMessage)
     return false
   }
@@ -114,6 +93,19 @@ async function withOptimisticAssignment(
 
 export function createAssignmentActions(deps: AssignmentActionsDeps) {
   const { handleError } = deps
+
+  // Lives in the store: the assign panel unmounts as soon as it closes
+  const pendingIds = ref(new Set<string>())
+  const isAssignmentPending = (conversationId: string) => pendingIds.value.has(conversationId)
+  const runExclusive = async (conversationId: string, run: () => Promise<boolean>): Promise<boolean> => {
+    if (isAssignmentPending(conversationId)) { return false }
+    pendingIds.value.add(conversationId)
+    try {
+      return await run()
+    } finally {
+      pendingIds.value.delete(conversationId)
+    }
+  }
 
   /**
    * @deprecated Individual assignment is no longer supported. Use assignConversationToTeam instead.
@@ -130,18 +122,17 @@ export function createAssignmentActions(deps: AssignmentActionsDeps) {
 
     frontendLogger.debug(`[ConversationsStore] Assigning conversation ${conversationId} to team ${teamId} (${teamName || 'Unknown'})`)
 
-    return withOptimisticAssignment(
+    return runExclusive(conversationId, () => withOptimisticAssignment(
       deps,
       conversationId,
       {
-        status: 'assigned' as const,
+        status: CONVERSATION_STATUS.ASSIGNED,
         assignedTeamId: teamId,
         assignedTeam: teamName ? { id: teamId, name: teamName, description: null } : undefined
       },
       () => conversationApi.assignConversation(conversationId, { teamId }),
-      '團隊指派失敗',
-      () => conversationApi.getConversation(conversationId)
-    )
+      '團隊指派失敗'
+    ))
   }
 
   // 取消指派對話（僅管理員）
@@ -150,18 +141,17 @@ export function createAssignmentActions(deps: AssignmentActionsDeps) {
 
     frontendLogger.debug(`[ConversationsStore] Unassigning conversation ${conversationId}`, reason ? `(reason: ${reason})` : '')
 
-    return withOptimisticAssignment(
+    return runExclusive(conversationId, () => withOptimisticAssignment(
       deps,
       conversationId,
       {
-        status: CONVERSATION_STATUS.PENDING,
+        status: CONVERSATION_STATUS.ACTIVE,
         assignedTeamId: undefined,
         assignedTeam: undefined
       },
       () => conversationApi.unassignConversation(conversationId, reason),
-      '取消指派失敗',
-      () => conversationApi.getConversation(conversationId)
-    )
+      '取消指派失敗'
+    ))
   }
 
   // 轉移對話到另一個團隊
@@ -176,10 +166,11 @@ export function createAssignmentActions(deps: AssignmentActionsDeps) {
 
     frontendLogger.debug(`[ConversationsStore] Transferring conversation ${conversationId} from team ${fromTeamId} to team ${toTeamId} (${toTeamName || 'Unknown'})`)
 
-    return withOptimisticAssignment(
+    return runExclusive(conversationId, () => withOptimisticAssignment(
       deps,
       conversationId,
       {
+        status: CONVERSATION_STATUS.ACTIVE,
         assignedTeamId: toTeamId,
         assignedTeam: {
           id: toTeamId,
@@ -189,10 +180,11 @@ export function createAssignmentActions(deps: AssignmentActionsDeps) {
       },
       () => conversationApi.transferConversation(conversationId, { fromTeamId, toTeamId, reason }),
       '轉移對話失敗'
-    )
+    ))
   }
 
   return {
+    isAssignmentPending,
     assignConversation,
     assignConversationToTeam,
     unassignConversation,

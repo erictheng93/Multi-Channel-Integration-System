@@ -21,7 +21,8 @@ import { useFileUploadProgress } from '@/composables/message-input/useFileUpload
 import { useToast } from '@/composables/useToast'
 import type { Message, FileAttachmentData } from '@/types'
 import type { ConversationState } from './useConversationState'
-import { releaseBlobUrls } from './messageMetadata'
+import { correlationIdOf, releaseBlobUrls } from './messageMetadata'
+import { forgetUnsent, takeUnsent, trackUnsent } from './unsentMessages'
 import { createLogger } from '@/utils/logger'
 
 const frontendLogger = createLogger('useMessageHandlers')
@@ -211,8 +212,37 @@ export function useMessageHandlers(
 
     // 立即添加到訊息列表
     state.addMessage(optimisticMessage)
+    trackUnsent({
+      message: optimisticMessage,
+      customerName: state.conversation.value?.customer?.name,
+      handlers: {
+        'upload-progress': handleUploadProgress,
+        'message-confirmed': handleMessageConfirmed,
+        'message-failed': handleMessageFailed
+      }
+    })
 
     frontendLogger.debug('[MessageHandlers] Optimistic message added to UI with correlationId:', correlationId)
+  }
+
+  /**
+   * Put back the bubbles still sending or failed when the agent left this conversation.
+   * Call after the history is loaded, so a send the server did store is not shown twice.
+   */
+  function restoreUnsentMessages() {
+    for (const message of takeUnsent(conversationId, authStore.currentAgent?.id, state.messages.value)) {
+      const correlationId = correlationIdOf(message)
+      if (correlationId) {
+        pendingMessageIds.add(message.id)
+        pendingByCorrelationId.set(correlationId, {
+          tempId: message.id,
+          correlationId,
+          content: message.content,
+          createdAt: new Date(message.createdAt).getTime()
+        })
+      }
+      state.addMessage(message)
+    }
   }
 
   /**
@@ -284,6 +314,7 @@ export function useMessageHandlers(
     }
 
     // FIX: 轉移標記從 tempId 到 realId
+    forgetUnsent(data.tempId)
     pendingMessageIds.delete(data.tempId)
     sentMessageIds.add(data.realId)
     frontendLogger.debug(`[MessageHandlers] Transferred: ${data.tempId} → ${data.realId}`)
@@ -757,6 +788,7 @@ export function useMessageHandlers(
     // Event Handlers
     handleMessageSent,
     handleMessagePending,
+    restoreUnsentMessages,
     handleUploadProgress,
     handleMessageConfirmed,
     handleMessageFailed,

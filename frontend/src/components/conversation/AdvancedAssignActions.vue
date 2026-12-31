@@ -229,7 +229,6 @@ const props = defineProps<Props>()
 const emit = defineEmits<{
   assigned: [conversation: Conversation, assignedTo: string]
   unassigned: [conversation: Conversation]
-  error: [message: string]
 }>()
 
 const {
@@ -254,8 +253,7 @@ const {
 } = useTeamAssignment({
   conversation: () => props.conversation,
   onAssigned: (conv, assignedTo) => emit('assigned', conv, assignedTo),
-  onUnassigned: (conv) => emit('unassigned', conv),
-  onError: (msg) => emit('error', msg)
+  onUnassigned: (conv) => emit('unassigned', conv)
 })
 </script>
 

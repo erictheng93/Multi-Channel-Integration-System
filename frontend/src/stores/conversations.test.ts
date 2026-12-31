@@ -561,6 +561,90 @@ describe('Conversations Store', () => {
     })
   })
 
+  describe('Optimistic mark read / unread and bulk reopen', () => {
+    const row = (unreadCount: number, status = 'active') => ({
+      id: 'conv-1', userId: '1', status, platform: 'line', unreadCount,
+      lastMessageAt: Date.now(), createdAt: Date.now(), updatedAt: Date.now()
+    })
+    const deferred = () => {
+      let resolve: (_value: unknown) => void = () => undefined
+      const promise = new Promise(done => { resolve = done })
+      return { promise, resolve }
+    }
+    const setup = async (conv: ReturnType<typeof row>) => {
+      const { useConversationsStore } = await import('./conversations')
+      const store = useConversationsStore()
+      store.setConversations([conv] as never)
+      return store
+    }
+    const message = { content: 'hi', senderType: 'customer' as const }
+
+    it('zeroes before the response and adds new arrivals back on failure', async () => {
+      const request = deferred()
+      mockConversationApi.markAsRead.mockReturnValue(request.promise)
+      const store = await setup(row(5))
+
+      const pending = store.markAsRead('conv-1')
+      expect(store.conversations[0]?.unreadCount).toBe(0)
+      store.updateConversationFromWebSocketMessage('conv-1', message)
+      request.resolve({ success: false })
+
+      expect(await pending).toBe(false)
+      expect(store.conversations[0]?.unreadCount).toBe(6)
+    })
+
+    it('keeps a message that arrived during a successful mark read', async () => {
+      const request = deferred()
+      mockConversationApi.markAsRead.mockReturnValue(request.promise)
+      const store = await setup(row(5))
+
+      const pending = store.markAsRead('conv-1')
+      store.updateConversationFromWebSocketMessage('conv-1', message)
+      request.resolve({ success: true })
+      await pending
+
+      expect(store.conversations[0]?.unreadCount).toBe(1)
+    })
+
+    it('shows unread before the response and rolls back on throw', async () => {
+      mockConversationApi.markAsUnread.mockRejectedValue(new Error('network'))
+      const store = await setup(row(0))
+
+      const pending = store.markAsUnread('conv-1')
+      expect(store.conversations[0]?.unreadCount).toBe(1)
+
+      expect(await pending).toBe(false)
+      expect(store.conversations[0]?.unreadCount).toBe(0)
+    })
+
+    it('ignores an older mark read that fails after a newer mark unread', async () => {
+      const request = deferred()
+      mockConversationApi.markAsRead.mockReturnValue(request.promise)
+      mockConversationApi.markAsUnread.mockResolvedValue({ success: true, data: { unreadCount: 1 } })
+      const store = await setup(row(5))
+
+      const read = store.markAsRead('conv-1')
+      await store.markAsUnread('conv-1')
+      request.resolve({ success: false })
+      await read
+
+      expect(store.conversations[0]?.unreadCount).toBe(1)
+    })
+
+    it('failed bulk reopen leaves a newer status alone', async () => {
+      const request = deferred()
+      mockConversationApi.bulkReopen.mockReturnValue(request.promise)
+      const store = await setup(row(0, 'closed'))
+
+      const pending = store.bulkSetConversationsClosed(['conv-1'], false)
+      store.updateConversationStatus('conv-1', { status: 'assigned' })
+      request.resolve({ success: false })
+      await pending
+
+      expect(store.conversations[0]?.status).toBe('assigned')
+    })
+  })
+
   describe('Statistics', () => {
     it('should load stats successfully', async () => {
       const mockStats = {
