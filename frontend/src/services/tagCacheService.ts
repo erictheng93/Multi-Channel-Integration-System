@@ -66,7 +66,7 @@ class TagCacheService {
     // 检查缓存是否有效
     if (cached && this.isCacheValid(cached)) {
       frontendLogger.debug('[TagCacheService] Tags loaded from cache')
-      return cached.data
+      return [...cached.data]
     }
 
     frontendLogger.debug('[TagCacheService] Fetching tags from API...')
@@ -84,7 +84,8 @@ class TagCacheService {
         })
 
         frontendLogger.debug(`[TagCacheService] ${tags.length} tags cached`)
-        return tags
+        // Copies only: callers mutate their array in place
+        return [...tags]
       } else {
         console.error('[TagCacheService] Failed to load tags: Invalid response')
         return []
@@ -103,7 +104,7 @@ class TagCacheService {
     const cached = this.cache.get('tags') as CacheEntry<Tag[]> | undefined
 
     if (cached && this.isCacheValid(cached)) {
-      return cached.data
+      return [...cached.data]
     }
 
     // Cache expired or missing — trigger background refresh
@@ -111,7 +112,7 @@ class TagCacheService {
       console.error('[TagCacheService] Background refresh failed:', err)
     })
 
-    return cached?.data || []
+    return [...(cached?.data ?? [])]
   }
 
   /**
@@ -121,7 +122,7 @@ class TagCacheService {
     const cached = this.cache.get('tags') as CacheEntry<Tag[]> | undefined
 
     if (cached && this.isCacheValid(cached)) {
-      return cached.data
+      return [...cached.data]
     }
 
     return this.preloadTags()
@@ -144,7 +145,7 @@ class TagCacheService {
     const cached = this.cache.get('tags') as CacheEntry<Tag[]> | undefined
 
     if (cached) {
-      const updatedTags = [tag, ...cached.data]
+      const updatedTags = [tag, ...cached.data.filter(t => t.id !== tag.id)]
       this.cache.set('tags', {
         ...cached,
         data: updatedTags,

@@ -145,7 +145,7 @@
                 @update:filter-trigger-type="filterTriggerType = $event"
                 @start-create="ruleEditor.startCreate()"
                 @expand-rule="ruleEditor.expandRule($event)"
-                @toggle-active="ruleEditor.toggleRuleActive($event)"
+                @toggle-active="handleToggleActive"
                 @collapse="ruleEditor.collapseRule()"
                 @save="handleSaveRule"
                 @delete="handleDeleteRule"
@@ -200,7 +200,6 @@
         :message="deleteConfirmMessage"
         confirm-text="刪除"
         cancel-text="取消"
-        :loading="deleting"
         @confirm="confirmDelete"
         @cancel="showDeleteConfirm = false"
         @close="showDeleteConfirm = false"
@@ -223,6 +222,7 @@ import ScheduleGrid from '@/components/auto-reply/ScheduleGrid.vue'
 import LogTable from '@/components/auto-reply/LogTable.vue'
 import { useAutoReplyController } from '@/composables/autoReply/useAutoReplyController'
 import { useToast } from '@/composables/useToast'
+import type { AutoReplyRule } from '@/api/autoReply'
 
 const {
   loading,
@@ -310,19 +310,25 @@ async function refresh() {
 }
 
 async function handleSaveRule() {
-  // Capture before saveRule() collapses the editor (resets isCreating)
+  // Capture before saveRule() collapses the editor (resets isCreating and the form)
   const wasCreating = ruleEditor.isCreating.value
+  const name = ruleEditor.formData.name
   const success = await ruleEditor.saveRule()
   if (success) {
     showSuccess(wasCreating ? '規則已建立' : '規則已更新')
-  } else {
-    showError('儲存規則失敗', '請稍後再試')
+  } else if (success === false) {
+    showError('儲存規則失敗', name.trim() ? `規則「${name}」未儲存，請稍後再試` : '請稍後再試')
+  }
+}
+
+async function handleToggleActive(rule: AutoReplyRule) {
+  if (await ruleEditor.toggleRuleActive(rule) === false) {
+    showError('切換規則失敗', `規則「${rule.name}」的啟用狀態未變更，請稍後再試`)
   }
 }
 
 // Delete confirmation state
 const showDeleteConfirm = ref(false)
-const deleting = ref(false)
 
 const deleteConfirmMessage = computed(() => {
   const ruleId = ruleEditor.expandedRuleId.value
@@ -337,15 +343,14 @@ function handleDeleteRule() {
 }
 
 async function confirmDelete() {
-  if (!ruleEditor.expandedRuleId.value) { return }
-  deleting.value = true
-  const success = await ruleEditor.removeRule(ruleEditor.expandedRuleId.value)
-  deleting.value = false
+  const ruleId = ruleEditor.expandedRuleId.value
+  if (!ruleId) { return }
+  const name = store.rules.find(r => r.id === ruleId)?.name
   showDeleteConfirm.value = false
-  if (success) {
+  if (await ruleEditor.removeRule(ruleId)) {
     showSuccess('規則已刪除')
   } else {
-    showError('刪除規則失敗', '請稍後再試')
+    showError('刪除規則失敗', name ? `規則「${name}」未刪除，請稍後再試` : '請稍後再試')
   }
 }
 

@@ -128,8 +128,9 @@ export const useAutoReplyStore = defineStore('autoReply', () => {
       await updateRule(ruleId, { isActive: newValue })
       return true
     } catch {
-      // Rollback on failure
-      rule.isActive = previousValue
+      // A poll may have replaced the object: look it up again and undo only our value
+      const current = rules.value.find(r => r.id === ruleId)
+      if (current?.isActive === newValue) {current.isActive = previousValue}
       return false
     } finally {
       togglingRuleIds.delete(ruleId)

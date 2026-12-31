@@ -21,18 +21,15 @@ const frontendLogger = createLogger('useTagActions')
  */
 interface TagActionStoreInterface {
   tags: Tag[]
-  fetchTags: (_params?: Record<string, unknown>) => Promise<unknown>
 }
+
+type TagForm = { name: string; color: string; description: string }
 
 /**
  * Tag CRUD actions with optimistic UI updates
  *
- * Features:
- * - Optimistic UI updates for instant feedback
- * - Automatic rollback on API failure
- * - Duplicate name validation
- * - Bulk operations support
- * - Cache integration
+ * The list changes at once; toasts follow the server's answer. A failure undoes
+ * only what that action changed.
  *
  * @param store - Tags Pinia store
  * @param tags - Computed tags array
@@ -43,87 +40,38 @@ interface TagActionStoreInterface {
  * @param showError - Error toast function
  * @param closeModalsCallback - Callback to close modals
  * @param cancelDeleteCallback - Callback to cancel delete
+ * @param reopenFormCallback - Reopen the form with the typed input, unless another modal is open
  * @returns Action methods
  */
 export function useTagActions(
   store: TagActionStoreInterface,
   tags: ComputedRef<Tag[]>,
-  formData: Ref<{ name: string; color: string; description: string }>,
+  formData: Ref<TagForm>,
   editingTag: Ref<Tag | null>,
   deletingTag: Ref<Tag | null>,
   showSuccess: (_title: string, _message?: string, _options?: Record<string, unknown>) => void,
   showError: (_title: string, _message?: string, _options?: Record<string, unknown>) => void,
   closeModalsCallback: () => void,
-  cancelDeleteCallback: () => void
+  cancelDeleteCallback: () => void,
+  reopenFormCallback: (_editing: Tag | null, _input: TagForm) => void
 ) {
-  // ==================== Optimistic UI Helpers ====================
-
   let tempIdCounter = -1
+  const updatingIds = new Set<number>()
 
-  /**
-   * Optimistically add tag to UI
-   * Returns temporary ID for rollback
-   */
-  const optimisticAddTag = (tag: Tag): number => {
-    const tempId = tempIdCounter--
-    const newTag = { ...tag, id: tempId }
-    store.tags.unshift(newTag)
-    return tempId
+  const indexOfTag = (id: number) => store.tags.findIndex((t: Tag) => t.id === id)
+
+  /** Remove by id; returns the old position, -1 when it was not there */
+  const removeTag = (id: number): number => {
+    const index = indexOfTag(id)
+    if (index !== -1) {store.tags.splice(index, 1)}
+    return index
   }
 
-  /**
-   * Optimistically update tag in UI
-   * Returns old tag for rollback
-   */
-  const optimisticUpdateTag = (id: number, updates: Partial<Tag>): Tag | null => {
-    const index = store.tags.findIndex((t: Tag) => t.id === id)
-    if (index === -1) {return null}
-
-    const existing = store.tags[index] as Tag
-    const oldTag: Tag = { ...existing }
-    store.tags[index] = { ...existing, ...updates } as Tag
-    return oldTag
+  const restoreTag = (tag: Tag, index: number) => {
+    if (indexOfTag(tag.id) === -1) {store.tags.splice(index, 0, tag)}
   }
 
-  /**
-   * Optimistically delete tag from UI
-   * Returns deleted tag for rollback
-   */
-  const optimisticDeleteTag = (id: number): Tag | null => {
-    const index = store.tags.findIndex((t: Tag) => t.id === id)
-    if (index === -1) {return null}
-
-    const deletedTag = store.tags[index] as Tag
-    store.tags.splice(index, 1)
-    return deletedTag
-  }
-
-  /**
-   * Rollback optimistic add
-   */
-  const rollbackAddTag = (tempId: number) => {
-    const index = store.tags.findIndex((t: Tag) => t.id === tempId)
-    if (index !== -1) {
-      store.tags.splice(index, 1)
-    }
-  }
-
-  /**
-   * Rollback optimistic update
-   */
-  const rollbackUpdateTag = (oldTag: Tag) => {
-    const index = store.tags.findIndex((t: Tag) => t.id === oldTag.id)
-    if (index !== -1) {
-      store.tags[index] = oldTag
-    }
-  }
-
-  /**
-   * Rollback optimistic delete
-   */
-  const rollbackDeleteTag = (deletedTag: Tag) => {
-    store.tags.push(deletedTag)
-  }
+  const warnStillCreating = () => showError('標籤建立中', '請稍候再試')
 
   // ==================== Validation ====================
 
@@ -139,13 +87,106 @@ export function useTagActions(
 
   // ==================== CRUD Actions ====================
 
+  const applyUpdate = async (existing: Tag, input: TagForm, tagName: string) => {
+    const tagId = existing.id
+    const updateData = {
+      name: input.name,
+      color: input.color,
+      description: input.description || undefined
+    }
+    const changes = {
+      name: input.name,
+      color: input.color,
+      description: input.description || null,
+      updatedAt: nowISO()
+    }
+    const index = indexOfTag(tagId)
+    const oldTag = index === -1 ? null : { ...(store.tags[index] as Tag) }
+    if (oldTag) {store.tags[index] = { ...oldTag, ...changes }}
+    closeModalsCallback()
+
+    updatingIds.add(tagId)
+    try {
+      const response = await updateTag(tagId, updateData)
+      if (!response.success || !response.data) {throw new Error('Failed to update tag')}
+      const at = indexOfTag(tagId)
+      if (at !== -1) {
+        const merged = { ...(store.tags[at] as Tag), ...response.data }
+        store.tags[at] = merged
+        tagCacheService.optimisticUpdateTag({ ...merged })
+      }
+      showSuccess('標籤更新成功', `成功更新標籤「${tagName}」`, { duration: 3000 })
+      frontendLogger.debug('[TagActions] Tag updated:', tagName)
+    } catch (error) {
+      const at = indexOfTag(tagId)
+      if (oldTag && at !== -1) {
+        const current = store.tags[at] as Tag
+        store.tags[at] = {
+          ...current,
+          name: current.name === changes.name ? oldTag.name : current.name,
+          color: current.color === changes.color ? oldTag.color : current.color,
+          description: current.description === changes.description ? oldTag.description : current.description,
+          updatedAt: current.updatedAt === changes.updatedAt ? oldTag.updatedAt : current.updatedAt
+        }
+      }
+      showError('標籤更新失敗', `標籤「${tagName}」未儲存，請檢查網路連線或稍後重試`)
+      reopenFormCallback(existing, input)
+      console.error('[TagActions] Failed to update tag:', error)
+    } finally {
+      updatingIds.delete(tagId)
+    }
+  }
+
+  const applyCreate = async (input: TagForm, tagName: string) => {
+    const createData = {
+      name: input.name,
+      color: input.color,
+      description: input.description || undefined
+    }
+    const tempId = tempIdCounter--
+    store.tags.unshift({
+      id: tempId,
+      name: createData.name,
+      color: createData.color,
+      description: createData.description || null,
+      teamId: null,
+      isActive: true,
+      createdBy: 'current-user',
+      customerCount: 0,
+      conversationCount: 0,
+      createdAt: nowISO(),
+      updatedAt: nowISO()
+    })
+    closeModalsCallback()
+
+    try {
+      const response = await createTag(createData)
+      if (!response.success || !response.data) {throw new Error('Failed to create tag')}
+      const created = response.data
+      const index = indexOfTag(tempId)
+      if (index !== -1) {
+        store.tags[index] = created
+      } else if (indexOfTag(created.id) === -1) {
+        store.tags.unshift(created)
+      }
+      tagCacheService.optimisticAddTag({ ...created })
+      showSuccess('標籤創建成功', `成功創建標籤「${tagName}」`, { duration: 3000 })
+      frontendLogger.debug('[TagActions] Tag created:', tagName)
+    } catch (error) {
+      removeTag(tempId)
+      showError('標籤創建失敗', `標籤「${tagName}」未建立，請檢查網路連線或稍後重試`)
+      reopenFormCallback(null, input)
+      console.error('[TagActions] Failed to create tag:', error)
+    }
+  }
+
   /**
    * Save tag (create or update)
-   * Uses optimistic UI updates with rollback on failure
    */
   const saveTag = async () => {
-    const isEdit = editingTag.value !== null
-    const tagName = formData.value.name.trim()
+    const existing = editingTag.value
+    const input = { ...formData.value }
+    const tagName = input.name.trim()
 
     // Validation: Empty name
     if (!tagName) {
@@ -154,7 +195,7 @@ export function useTagActions(
     }
 
     // Validation: Duplicate name
-    if (isDuplicateName(tagName, editingTag.value?.id)) {
+    if (isDuplicateName(tagName, existing?.id)) {
       showError(
         '標籤名稱已存在',
         `標籤「${tagName}」已經存在，請使用不同的名稱`,
@@ -163,193 +204,97 @@ export function useTagActions(
       return
     }
 
-    try {
-      if (isEdit && editingTag.value) {
-        // ===== Update Tag - Optimistic =====
-        const tagId = editingTag.value.id
-        const updateData = {
-          name: formData.value.name,
-          color: formData.value.color,
-          description: formData.value.description || undefined
-        }
-
-        const oldTag = optimisticUpdateTag(tagId, {
-          name: updateData.name,
-          color: updateData.color,
-          description: updateData.description || null,
-          updatedAt: nowISO()
-        })
-
-        // Immediate success feedback
-        showSuccess(
-          '標籤更新成功',
-          `成功更新標籤「${tagName}」`,
-          { duration: 3000 }
-        )
-        closeModalsCallback()
-
-        // Background verification
-        try {
-          const response = await updateTag(tagId, updateData)
-          if (response.success && response.data) {
-            tagCacheService.optimisticUpdateTag(response.data)
-          }
-          frontendLogger.debug('[TagActions] Tag updated (verified):', tagName)
-        } catch (error) {
-          // Rollback on failure
-          if (oldTag) {
-            rollbackUpdateTag(oldTag)
-          }
-          showError('標籤更新失敗', '請檢查網路連線或稍後重試')
-          console.error('[TagActions] Failed to update tag:', error)
-        }
-      } else {
-        // ===== Create Tag - Optimistic =====
-        const createData = {
-          name: formData.value.name,
-          color: formData.value.color,
-          description: formData.value.description || undefined
-        }
-
-        const newTag: Tag = {
-          id: 0,
-          name: createData.name,
-          color: createData.color,
-          description: createData.description || null,
-          teamId: null,
-          isActive: true,
-          createdBy: 'current-user',
-          customerCount: 0,
-          conversationCount: 0,
-          createdAt: nowISO(),
-          updatedAt: nowISO()
-        }
-
-        const tempId = optimisticAddTag(newTag)
-
-        // Immediate success feedback
-        showSuccess(
-          '標籤創建成功',
-          `成功創建標籤「${tagName}」`,
-          { duration: 3000 }
-        )
-        closeModalsCallback()
-
-        // Background verification
-        try {
-          const response = await createTag(createData)
-          if (response.success && response.data) {
-            // Replace temp ID with real ID
-            const index = store.tags.findIndex((t: Tag) => t.id === tempId)
-            if (index !== -1) {
-              store.tags[index] = response.data
-            }
-            tagCacheService.optimisticAddTag(response.data)
-            frontendLogger.debug('[TagActions] Tag created (verified):', tagName)
-          }
-        } catch (error) {
-          // Rollback on failure
-          rollbackAddTag(tempId)
-          showError('標籤創建失敗', '請檢查網路連線或稍後重試')
-          console.error('[TagActions] Failed to create tag:', error)
-        }
-      }
-    } catch (error) {
-      console.error('[TagActions] Unexpected error in saveTag:', error)
-      showError(
-        isEdit ? '標籤更新失敗' : '標籤創建失敗',
-        '發生未預期的錯誤'
-      )
+    if (!existing) {
+      await applyCreate(input, tagName)
+    } else if (existing.id < 0) {
+      warnStillCreating()
+    } else if (updatingIds.has(existing.id)) {
+      showError('標籤儲存中', '上一次的變更尚未完成，請稍候')
+    } else {
+      await applyUpdate(existing, input, tagName)
     }
   }
 
   /**
    * Execute delete
-   * Uses optimistic UI update with rollback on failure
    */
   const executeDelete = async () => {
     if (!deletingTag.value) {return}
 
     const tagToDelete = deletingTag.value
-    const tagName = tagToDelete.name
-
-    // Optimistic delete
-    const deletedTag = optimisticDeleteTag(tagToDelete.id)
-
-    // Immediate success feedback
-    showSuccess(
-      '標籤刪除成功',
-      `成功刪除標籤「${tagName}」`,
-      { duration: 3000 }
-    )
-
+    const { id, name: tagName } = tagToDelete
     cancelDeleteCallback()
+    if (id < 0) {
+      warnStillCreating()
+      return
+    }
 
-    // Background verification
+    const current = store.tags[indexOfTag(id)]
+    const oldIndex = removeTag(id)
+
     try {
-      await deleteTag(tagToDelete.id)
-      tagCacheService.optimisticRemoveTag(tagToDelete.id)
-      frontendLogger.debug('[TagActions] Tag deleted (verified):', tagName)
+      const response = await deleteTag(id)
+      if (!response.success) {throw new Error('Failed to delete tag')}
+      removeTag(id)
+      tagCacheService.optimisticRemoveTag(id)
+      showSuccess('標籤刪除成功', `成功刪除標籤「${tagName}」`, { duration: 3000 })
+      frontendLogger.debug('[TagActions] Tag deleted:', tagName)
     } catch (error) {
-      // Rollback on failure
-      if (deletedTag) {
-        rollbackDeleteTag(deletedTag)
-      }
-      showError('標籤刪除失敗', '請檢查網路連線或稍後重試')
+      if (current) {restoreTag(current, oldIndex)}
+      showError('標籤刪除失敗', `標籤「${tagName}」未刪除，請檢查網路連線或稍後重試`)
       console.error('[TagActions] Failed to delete tag:', error)
     }
   }
 
   /**
    * Execute bulk delete
-   * Deletes multiple tags in parallel with optimistic UI updates
+   * Deletes multiple tags in parallel; only the ones that fail come back
    */
   const executeBulkDelete = async (selectedTagIds: number[], clearSelectionCallback: () => void, closeBulkModalCallback: () => void) => {
     if (selectedTagIds.length === 0) {return}
 
-    const tagIdsToDelete = [...selectedTagIds]
-    const tagCount = tagIdsToDelete.length
-
-    // Optimistic bulk delete
-    const deletedTags = tagIdsToDelete.map(id => optimisticDeleteTag(id)).filter(Boolean) as Tag[]
-
-    // Immediate success feedback
-    showSuccess(
-      '批量刪除成功',
-      `成功刪除 ${tagCount} 個標籤`,
-      { duration: 3000 }
-    )
-
+    // A tag still being created has no server id yet
+    const ids = selectedTagIds.filter(id => id > 0)
     closeBulkModalCallback()
     clearSelectionCallback()
+    if (ids.length < selectedTagIds.length) {warnStillCreating()}
+    if (ids.length === 0) {return}
 
-    // Background verification - parallel delete
-    try {
-      const deletePromises = tagIdsToDelete.map(id => deleteTag(id))
-      const results = await Promise.allSettled(deletePromises)
+    const targets = ids.map(id => {
+      const index = indexOfTag(id)
+      return { id, index, tag: store.tags[index] }
+    })
+    ids.forEach(removeTag)
 
-      // Check for failures
-      const failedCount = results.filter(r => r.status === 'rejected').length
+    const results = await Promise.allSettled(ids.map(async id => {
+      const response = await deleteTag(id)
+      if (!response.success) {throw new Error('Failed to delete tag')}
+    }))
 
-      if (failedCount > 0) {
-        console.error(`[TagActions] ${failedCount}/${tagCount} tags failed to delete`)
-        showError(
-          '批量刪除部分失敗',
-          `${failedCount} 個標籤刪除失敗，請重試`
-        )
-        // Reload to ensure data consistency
-        await store.fetchTags()
-      } else {
-        // Update cache - bulk remove
-        tagIdsToDelete.forEach(id => tagCacheService.optimisticRemoveTag(id))
-        frontendLogger.debug(`[TagActions] ${tagCount} tags deleted successfully (verified)`)
-      }
-    } catch (error) {
-      // Rollback all on complete failure
-      deletedTags.forEach(tag => rollbackDeleteTag(tag))
-      showError('批量刪除失敗', '請檢查網路連線或稍後重試')
-      console.error('[TagActions] Failed to bulk delete tags:', error)
+    const failed = targets.filter((_, i) => results[i]?.status === 'rejected')
+    const deleted = targets.filter((_, i) => results[i]?.status === 'fulfilled')
+    deleted.forEach(({ id }) => {
+      removeTag(id)
+      tagCacheService.optimisticRemoveTag(id)
+    })
+
+    if (failed.length === 0) {
+      showSuccess('批量刪除成功', `成功刪除 ${deleted.length} 個標籤`, { duration: 3000 })
+      return
     }
+
+    // Ascending order, discounting the deleted tags that sat before each one
+    failed.sort((a, b) => a.index - b.index).forEach(({ tag, index }) => {
+      if (tag) {restoreTag(tag, index - deleted.filter(d => d.index !== -1 && d.index < index).length)}
+    })
+    const names = failed.map(({ id, tag }) => `「${tag?.name ?? id}」`).join('、')
+    showError(
+      deleted.length > 0 ? '批量刪除部分失敗' : '批量刪除失敗',
+      deleted.length > 0
+        ? `已刪除 ${deleted.length} 個標籤，${names}刪除失敗，請重試`
+        : `${names}刪除失敗，請重試`
+    )
+    console.error(`[TagActions] ${failed.length}/${ids.length} tags failed to delete`)
   }
 
   // ==================== Return Interface ====================

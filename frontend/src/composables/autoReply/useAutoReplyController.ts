@@ -22,7 +22,8 @@ export function useAutoReplyController() {
 
   // Sub-composables
   const ruleEditor = useRuleEditor()
-  const scheduleEditor = useScheduleEditor()
+  // Business-hours status comes from the server's stats
+  const scheduleEditor = useScheduleEditor(() => { void store.fetchStats({ teamId: resolveTeamId() }) })
 
   // Computed
   const filteredRules = computed(() => {

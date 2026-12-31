@@ -28,7 +28,7 @@ describe('useScheduleEditor', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
-    mockSaveSchedules.mockResolvedValue(undefined)
+    mockSaveSchedules.mockResolvedValue({ data: [] })
     mockFetchSchedules.mockResolvedValue(undefined)
     mockShowSuccess.mockReturnValue(undefined)
     mockShowError.mockReturnValue(undefined)
@@ -123,7 +123,7 @@ describe('useScheduleEditor', () => {
     expect(rows[2]!.endTime).toBe('21:00')
   })
 
-  it('save calls saveSchedules with correct payload, then fetchSchedules, and returns true', async () => {
+  it('save calls saveSchedules with correct payload, without refetching, and returns true', async () => {
     const { save, timezone, rows } = useScheduleEditor()
 
     timezone.value = 'Asia/Tokyo'
@@ -142,7 +142,8 @@ describe('useScheduleEditor', () => {
       endTime: '18:00',
       isActive: true,
     })
-    expect(mockFetchSchedules).toHaveBeenCalledOnce()
+    expect(mockFetchSchedules).not.toHaveBeenCalled()
+    expect(mockShowSuccess).toHaveBeenCalledOnce()
   })
 
   it('save handles API error gracefully and shows error toast', async () => {
@@ -178,5 +179,65 @@ describe('useScheduleEditor', () => {
     for (let i = 1; i <= 5; i++) {
       expect(isWeekend(i)).toBe(false)
     }
+  })
+})
+
+describe('useScheduleEditor optimistic saves', () => {
+  const deferred = () => {
+    let resolve!: (_v: unknown) => void
+    let reject!: (_e: Error) => void
+    const promise = new Promise((res, rej) => { resolve = res; reject = rej })
+    return { promise, resolve, reject }
+  }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    mockSaveSchedules.mockResolvedValue({ data: [] })
+  })
+
+  it('flushes a pending time edit on cleanup and still reports failure', async () => {
+    mockSaveSchedules.mockRejectedValueOnce(new Error('500'))
+    const editor = useScheduleEditor()
+    editor.updateTime(1, 'startTime', '10:00')
+    editor.cleanup()
+    expect(mockSaveSchedules).toHaveBeenCalledOnce()
+    await vi.waitFor(() => expect(mockShowError).toHaveBeenCalledOnce())
+  })
+
+  it.each([
+    ['a thrown error', () => Promise.reject(new Error('500'))],
+    ['success: false', () => Promise.reject(new Error('Failed to save'))],
+  ])('restores the saved state after %s', async (_, fail) => {
+    mockSaveSchedules.mockImplementationOnce(fail)
+    const onSaved = vi.fn()
+    const editor = useScheduleEditor(onSaved)
+    editor.toggleDay(1)
+    expect(editor.rows[1]!.isActive).toBe(false)
+    await vi.waitFor(() => expect(editor.rows[1]!.isActive).toBe(true))
+    expect(onSaved).not.toHaveBeenCalled()
+  })
+
+  it('keeps one request in flight and sends the latest state after it, without restoring', async () => {
+    const first = deferred()
+    mockSaveSchedules.mockReturnValueOnce(first.promise)
+    const editor = useScheduleEditor()
+    editor.toggleDay(1)
+    editor.updateTimezone('UTC')
+    expect(mockSaveSchedules).toHaveBeenCalledOnce()
+    first.reject(new Error('500'))
+    await vi.waitFor(() => expect(mockShowSuccess).toHaveBeenCalledOnce())
+    expect(mockSaveSchedules).toHaveBeenCalledTimes(2)
+    expect((mockSaveSchedules.mock.calls[1]![0] as { timezone: string }).timezone).toBe('UTC')
+    expect(editor.rows[1]!.isActive).toBe(false)
+    expect(mockShowError).not.toHaveBeenCalled()
+  })
+
+  it('does not let a reload overwrite an unsaved edit', () => {
+    const editor = useScheduleEditor()
+    editor.updateTime(1, 'startTime', '10:00')
+    editor.loadFromSchedules([])
+    expect(editor.rows[1]!.startTime).toBe('10:00')
+    editor.cleanup()
   })
 })
